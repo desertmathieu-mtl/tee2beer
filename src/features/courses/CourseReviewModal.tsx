@@ -26,10 +26,10 @@ export function CourseReviewModal({
   const [playAgain, setPlayAgain] = useState<PlayAgain>(existingReview?.play_again ?? 'yes');
   const [comment, setComment] = useState(existingReview?.comment ?? '');
   const [ratings, setRatings] = useState<Record<ReviewCriterionKey, number | null>>({
-    accessibility_rating: existingReview?.accessibility_rating ?? 4,
-    course_quality_rating: existingReview?.course_quality_rating ?? 4,
-    greens_quality_rating: existingReview?.greens_quality_rating ?? 4,
-    difficulty_rating: existingReview?.difficulty_rating ?? 3,
+    accessibility: existingReview?.accessibility ?? 4,
+    course_quality: existingReview?.course_quality ?? 4,
+    greens_quality: existingReview?.greens_quality ?? 4,
+    difficulty: existingReview?.difficulty ?? 3,
     practice_rating: existingReview?.practice_rating ?? 3,
     location_rating: existingReview?.location_rating ?? 4,
     value_rating: existingReview?.value_rating ?? 4,

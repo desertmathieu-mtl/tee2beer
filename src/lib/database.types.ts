@@ -1,5 +1,20 @@
 export type GroupRole = 'owner' | 'member';
 export type PlayAgain = 'yes' | 'maybe' | 'no';
+export type BadgePolarity = 'bonus' | 'malus';
+
+export type BadgeCode =
+  | 'remontada'
+  | 'house_of_cards'
+  | 'sniper'
+  | 'lumberjack'
+  | 'metronome'
+  | 'rollercoaster'
+  | 'stroke_winner'
+  | 'red_lantern'
+  | 'match_play_king'
+  | 'duel_victim'
+  | 'clubhouse_pillar'
+  | 'course_ghost';
 
 export interface Player {
   id: string;
@@ -54,10 +69,10 @@ export interface CourseReview {
   course_id: string;
   player_id: string;
   price_per_person: number | null;
-  accessibility_rating: number | null;
-  course_quality_rating: number | null;
-  greens_quality_rating: number | null;
-  difficulty_rating: number | null;
+  accessibility: number | null;
+  course_quality: number | null;
+  greens_quality: number | null;
+  difficulty: number | null;
   practice_rating: number | null;
   location_rating: number | null;
   value_rating: number | null;
@@ -99,6 +114,26 @@ export interface RoundPlayer {
   equiv_18: number;
   score_differential: number;
   is_whs_exact: boolean;
+}
+
+export interface RoundBadge {
+  id: string;
+  round_id: string;
+  player_id: string;
+  badge_code: BadgeCode;
+  polarity: BadgePolarity;
+  meta_json?: Record<string, unknown>;
+  created_at?: string;
+}
+
+export interface SeasonTitle {
+  category_code: string;
+  bonus_title: string;
+  bonus_player_id: string | null;
+  bonus_metric: string | null;
+  malus_title: string;
+  malus_player_id: string | null;
+  malus_metric: string | null;
 }
 
 export interface PlayerStat {

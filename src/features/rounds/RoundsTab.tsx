@@ -1,8 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Calendar, ChevronRight, Flag, Plus } from 'lucide-react';
-import type { Course, Hole, Player, Round, RoundPlayer, RoundScore } from '../../lib/database.types';
+import type {
+  Course,
+  Hole,
+  Player,
+  Round,
+  RoundBadge,
+  RoundPlayer,
+  RoundScore,
+} from '../../lib/database.types';
 import type { SaveRoundPayload } from '../../hooks/useTee2BeerData';
-import { formatDateFr, formatDecimal, formatRelativePar } from '../../lib/format';
+import { BADGE_META, formatDateFr, formatDecimal, formatRelativePar } from '../../lib/format';
 import { BadgePill } from '../../components/BadgePill';
 import { RoundDetailSheet } from './RoundDetailSheet';
 import { RoundEditorModal } from './RoundEditorModal';
@@ -12,6 +20,7 @@ interface RoundsTabProps {
   rounds: Round[];
   roundPlayers: RoundPlayer[];
   roundScores: RoundScore[];
+  roundBadges: RoundBadge[];
   courses: Course[];
   coursesById: Record<string, Course>;
   holes: Hole[];
@@ -21,11 +30,25 @@ interface RoundsTabProps {
   onDeleteRound: (roundId: string) => Promise<void>;
 }
 
+const CARD_BADGE_PRIORITY: Record<string, number> = {
+  stroke_winner: 1,
+  match_play_king: 2,
+  remontada: 3,
+  house_of_cards: 4,
+  sniper: 5,
+  lumberjack: 6,
+  metronome: 7,
+  rollercoaster: 8,
+  red_lantern: 9,
+  duel_victim: 10,
+};
+
 export function RoundsTab({
   groupName,
   rounds,
   roundPlayers,
   roundScores,
+  roundBadges,
   courses,
   coursesById,
   holes,
@@ -65,6 +88,21 @@ export function RoundsTab({
     }
     return map;
   }, [roundPlayers]);
+
+  const roundBadgesMap = useMemo(() => {
+    const map = new Map<string, RoundBadge[]>();
+    for (const rb of roundBadges) {
+      const list = map.get(rb.round_id) ?? [];
+      list.push(rb);
+      map.set(rb.round_id, list);
+    }
+    for (const list of map.values()) {
+      list.sort(
+        (a, b) => (CARD_BADGE_PRIORITY[a.badge_code] ?? 99) - (CARD_BADGE_PRIORITY[b.badge_code] ?? 99)
+      );
+    }
+    return map;
+  }, [roundBadges]);
 
   const selectedRound = useMemo(
     () => rounds.find((r) => r.id === selectedRoundId) ?? null,
@@ -144,12 +182,9 @@ export function RoundsTab({
           {filteredRounds.map((round) => {
             const course = coursesById[round.course_id];
             const participants = roundPlayersMap.get(round.id) ?? [];
-            const strokeWinner = round.stroke_winner_id ? playersById[round.stroke_winner_id] : null;
-            const matchWinner = round.hole_play_winner_id ? playersById[round.hole_play_winner_id] : null;
-            const remontada = round.remontada_player_id ? playersById[round.remontada_player_id] : null;
-            const houseOfCards = round.house_of_cards_player_id
-              ? playersById[round.house_of_cards_player_id]
-              : null;
+            const badges = roundBadgesMap.get(round.id) ?? [];
+            const visibleBadges = badges.slice(0, 6);
+            const hiddenCount = Math.max(0, badges.length - visibleBadges.length);
 
             return (
               <article
@@ -176,23 +211,26 @@ export function RoundsTab({
                   <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[var(--color-muted)]" />
                 </div>
 
-                {/* Vainqueurs & Badges automatiques (calculés côté serveur) */}
-                {(strokeWinner || matchWinner || remontada || houseOfCards) && (
+                {/* Badges Bonus (vert) & Malus (rouge) calculés côté serveur */}
+                {visibleBadges.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">
-                    {strokeWinner && (
-                      <BadgePill kind="stroke" label={`Stroke : ${strokeWinner.display_name}`} />
-                    )}
-                    {matchWinner && (
-                      <BadgePill kind="match" label={`Trous : ${matchWinner.display_name}`} />
-                    )}
-                    {remontada && (
-                      <BadgePill kind="remontada" label={`Remontada : ${remontada.display_name}`} />
-                    )}
-                    {houseOfCards && (
-                      <BadgePill
-                        kind="house_of_cards"
-                        label={`Château : ${houseOfCards.display_name}`}
-                      />
+                    {visibleBadges.map((rb) => {
+                      const meta = BADGE_META[rb.badge_code];
+                      const playerName = playersById[rb.player_id]?.display_name ?? 'Joueur';
+                      return (
+                        <BadgePill
+                          key={rb.id}
+                          kind={rb.polarity}
+                          code={rb.badge_code}
+                          label={`${meta.shortLabel} : ${playerName}`}
+                          title={meta.description}
+                        />
+                      );
+                    })}
+                    {hiddenCount > 0 && (
+                      <span className="inline-flex items-center rounded-full bg-[var(--color-linen)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-muted)]">
+                        +{hiddenCount}
+                      </span>
                     )}
                   </div>
                 )}
@@ -251,6 +289,7 @@ export function RoundsTab({
           course={coursesById[selectedRound.course_id]}
           participants={roundPlayersMap.get(selectedRound.id) ?? []}
           scores={roundScores.filter((s) => s.round_id === selectedRound.id)}
+          badges={roundBadgesMap.get(selectedRound.id) ?? []}
           playersById={playersById}
           onClose={() => setSelectedRoundId(null)}
           onEdit={() => openEditRound(selectedRound)}

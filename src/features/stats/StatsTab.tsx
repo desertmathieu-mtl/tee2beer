@@ -1,25 +1,39 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Crown, Flame, Layers, Swords, Trophy } from 'lucide-react';
-import type { HeadToHeadDuel, Player, PlayerStat } from '../../lib/database.types';
-import { formatDecimal } from '../../lib/format';
+import { Award, Crown, ShieldAlert, Sparkles, Swords, Trophy } from 'lucide-react';
+import type {
+  BadgeCode,
+  HeadToHeadDuel,
+  Player,
+  PlayerStat,
+  Round,
+  RoundBadge,
+  SeasonTitle,
+} from '../../lib/database.types';
+import { BADGE_META, formatDecimal } from '../../lib/format';
 import { BadgePill } from '../../components/BadgePill';
 
 interface StatsTabProps {
   groupId: string;
+  rounds: Round[];
+  roundBadges: RoundBadge[];
   playerStats: PlayerStat[];
   playersById: Record<string, Player>;
   duelsBySeason: Record<number, HeadToHeadDuel[]>;
-  onLoadDuelsForSeason: (groupId: string, seasonYear: number) => Promise<void>;
+  seasonTitlesByYear: Record<number, SeasonTitle[]>;
+  onLoadSeasonDerived: (groupId: string, seasonYear: number) => Promise<void>;
 }
 
 const DEFAULT_SEASONS = [0, 2026, 2025, 2024];
 
 export function StatsTab({
   groupId,
+  rounds,
+  roundBadges,
   playerStats,
   playersById,
   duelsBySeason,
-  onLoadDuelsForSeason,
+  seasonTitlesByYear,
+  onLoadSeasonDerived,
 }: StatsTabProps) {
   const [season, setSeason] = useState<number>(0);
   const [selectedDuelPlayerId, setSelectedDuelPlayerId] = useState<string>('all');
@@ -34,16 +48,15 @@ export function StatsTab({
   }, [playerStats]);
 
   useEffect(() => {
-    if (!duelsBySeason[season]) {
-      void onLoadDuelsForSeason(groupId, season);
+    if (!duelsBySeason[season] || !seasonTitlesByYear[season]) {
+      void onLoadSeasonDerived(groupId, season);
     }
-  }, [groupId, season, duelsBySeason, onLoadDuelsForSeason]);
+  }, [groupId, season, duelsBySeason, seasonTitlesByYear, onLoadSeasonDerived]);
 
   const seasonStats = useMemo(() => {
     return playerStats
       .filter((st) => st.season_year === season)
       .sort((a, b) => {
-        // Classement : index WHS croissant si dispo, sinon avg_equiv_18 croissant
         const idxA = a.handicap_index ?? 999;
         const idxB = b.handicap_index ?? 999;
         if (idxA !== idxB) return idxA - idxB;
@@ -59,9 +72,33 @@ export function StatsTab({
     );
   }, [duels, selectedDuelPlayerId]);
 
-  const badgeRankings = useMemo(() => {
-    return seasonStats.filter((st) => st.remontada_count > 0 || st.house_of_cards_count > 0);
-  }, [seasonStats]);
+  const seasonTitles = seasonTitlesByYear[season] ?? [];
+
+  // Agrégation d'affichage des compteurs de badges Bonus & Malus issus de round_badges pour la saison
+  const badgeCountersByPlayer = useMemo(() => {
+    const allowedRoundIds = new Set(
+      rounds
+        .filter((r) => season === 0 || Number(r.played_on.slice(0, 4)) === season)
+        .map((r) => r.id)
+    );
+    const map = new Map<
+      string,
+      { bonusTotal: number; malusTotal: number; byCode: Partial<Record<BadgeCode, number>> }
+    >();
+
+    for (const rb of roundBadges) {
+      if (!allowedRoundIds.has(rb.round_id)) continue;
+      const entry = map.get(rb.player_id) ?? { bonusTotal: 0, malusTotal: 0, byCode: {} };
+      if (rb.polarity === 'bonus') entry.bonusTotal += 1;
+      else entry.malusTotal += 1;
+      entry.byCode[rb.badge_code] = (entry.byCode[rb.badge_code] ?? 0) + 1;
+      map.set(rb.player_id, entry);
+    }
+
+    return Array.from(map.entries()).sort(
+      (a, b) => b[1].bonusTotal + b[1].malusTotal - (a[1].bonusTotal + a[1].malusTotal)
+    );
+  }, [rounds, roundBadges, season]);
 
   return (
     <section className="space-y-5">
@@ -95,7 +132,7 @@ export function StatsTab({
         })}
       </div>
 
-      {/* Classement général (issu de player_stats) */}
+      {/* 1. Classement général (issu de player_stats) */}
       <div className="overflow-hidden rounded-3xl border border-[var(--color-hairline)] bg-white shadow-2xs">
         <div className="flex items-center justify-between border-b border-[var(--color-hairline)] px-4 py-3">
           <div className="flex items-center gap-2">
@@ -164,7 +201,6 @@ export function StatsTab({
                     </div>
                   </div>
 
-                  {/* Métriques secondaires */}
                   <div className="mt-2.5 grid grid-cols-3 gap-2 rounded-2xl bg-[var(--color-linen)]/75 px-3 py-2 text-center">
                     <div>
                       <p className="text-[10px] font-semibold uppercase text-[var(--color-muted)]">
@@ -200,38 +236,58 @@ export function StatsTab({
         )}
       </div>
 
-      {/* Compteur de Badges (Remontada & Château de carte) */}
+      {/* 2. Titres de saison (Bonus ↔ Malus) */}
       <div className="rounded-3xl border border-[var(--color-hairline)] bg-white p-4 shadow-2xs">
-        <h2 className="text-sm font-bold text-[var(--color-ink)]">Compteur de badges</h2>
-        <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
-          Remontada & Château de carte (avance ≥ 5 coups avant le dernier trou)
-        </p>
+        <div className="flex items-center gap-2">
+          <Award className="h-4 w-4 text-[var(--color-fairway)]" />
+          <h2 className="text-sm font-bold text-[var(--color-ink)]">
+            Titres de saison (Bonus ↔ Malus)
+          </h2>
+        </div>
 
-        {badgeRankings.length === 0 ? (
+        {seasonTitles.length === 0 ? (
           <p className="mt-3 rounded-2xl bg-[var(--color-linen)]/70 p-4 text-center text-xs text-[var(--color-muted)]">
-            Aucun badge attribué sur cette période.
+            Aucun titre calculé pour cette période.
           </p>
         ) : (
-          <div className="mt-3 space-y-2">
-            {badgeRankings.map((st) => {
-              const player = playersById[st.player_id];
+          <div className="mt-3 space-y-2.5">
+            {seasonTitles.map((item) => {
+              const bonusName = item.bonus_player_id
+                ? playersById[item.bonus_player_id]?.display_name ?? '—'
+                : '—';
+              const malusName = item.malus_player_id
+                ? playersById[item.malus_player_id]?.display_name ?? '—'
+                : '—';
+
               return (
                 <div
-                  key={st.player_id}
-                  className="flex items-center justify-between rounded-2xl bg-[var(--color-linen)]/70 px-3.5 py-2.5 text-xs"
+                  key={item.category_code}
+                  className="grid grid-cols-2 gap-2"
                 >
-                  <span className="font-bold text-[var(--color-ink)]">
-                    {player?.display_name ?? 'Joueur'}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    <span className="score-mono inline-flex items-center gap-1 font-bold text-[#9e5d06]">
-                      <Flame className="h-3.5 w-3.5 text-[var(--color-amber)]" />
-                      {st.remontada_count}
-                    </span>
-                    <span className="score-mono inline-flex items-center gap-1 font-bold text-[var(--color-clay)]">
-                      <Layers className="h-3.5 w-3.5" />
-                      {st.house_of_cards_count}
-                    </span>
+                  <div className="rounded-2xl border border-[var(--color-fairway)]/20 bg-[var(--color-fairway-soft)]/55 p-3">
+                    <div className="flex items-start gap-1 text-[11px] font-bold leading-tight text-[var(--color-fairway)]">
+                      <Sparkles className="mt-0.5 h-3 w-3 shrink-0" />
+                      <span>{item.bonus_title}</span>
+                    </div>
+                    <p className="mt-1.5 truncate text-sm font-bold text-[var(--color-ink)]">
+                      {bonusName}
+                    </p>
+                    <p className="score-mono mt-0.5 text-[10px] font-medium text-[var(--color-fairway)]">
+                      {item.bonus_metric ?? '—'}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-[var(--color-clay)]/20 bg-[var(--color-clay-soft)]/60 p-3">
+                    <div className="flex items-start gap-1 text-[11px] font-bold leading-tight text-[var(--color-clay)]">
+                      <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />
+                      <span>{item.malus_title}</span>
+                    </div>
+                    <p className="mt-1.5 truncate text-sm font-bold text-[var(--color-ink)]">
+                      {malusName}
+                    </p>
+                    <p className="score-mono mt-0.5 text-[10px] font-medium text-[var(--color-clay)]">
+                      {item.malus_metric ?? '—'}
+                    </p>
                   </div>
                 </div>
               );
@@ -240,7 +296,59 @@ export function StatsTab({
         )}
       </div>
 
-      {/* Duels face-à-face */}
+      {/* 3. Compteurs de badges Bonus & Malus par joueur */}
+      <div className="rounded-3xl border border-[var(--color-hairline)] bg-white p-4 shadow-2xs">
+        <h2 className="text-sm font-bold text-[var(--color-ink)]">Compteur de badges</h2>
+        <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
+          Cumul des badges Bonus (vert) et Malus (rouge) décrochés sur la période
+        </p>
+
+        {badgeCountersByPlayer.length === 0 ? (
+          <p className="mt-3 rounded-2xl bg-[var(--color-linen)]/70 p-4 text-center text-xs text-[var(--color-muted)]">
+            Aucun badge attribué sur cette période.
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2.5">
+            {badgeCountersByPlayer.map(([playerId, counts]) => {
+              const player = playersById[playerId];
+              const codes = Object.entries(counts.byCode) as Array<[BadgeCode, number]>;
+              return (
+                <div
+                  key={playerId}
+                  className="rounded-2xl bg-[var(--color-linen)]/70 p-3"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[var(--color-ink)]">
+                      {player?.display_name ?? 'Joueur'}
+                    </span>
+                    <div className="score-mono flex items-center gap-2 text-[11px] font-bold">
+                      <span className="text-[var(--color-fairway)]">+{counts.bonusTotal} Bonus</span>
+                      <span className="text-[var(--color-muted)]">•</span>
+                      <span className="text-[var(--color-clay)]">{counts.malusTotal} Malus</span>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {codes.map(([code, qty]) => {
+                      const meta = BADGE_META[code];
+                      return (
+                        <BadgePill
+                          key={code}
+                          kind={meta.polarity}
+                          code={code}
+                          label={`${meta.shortLabel} ×${qty}`}
+                          title={meta.description}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 4. Duels face-à-face */}
       <div className="rounded-3xl border border-[var(--color-hairline)] bg-white p-4 shadow-2xs">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">

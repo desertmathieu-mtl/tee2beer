@@ -1,7 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Calendar, Pencil, Trash2, X } from 'lucide-react';
-import type { Course, Player, Round, RoundPlayer, RoundScore } from '../../lib/database.types';
-import { formatDateFr, formatDecimal, formatRelativePar } from '../../lib/format';
+import type {
+  Course,
+  Player,
+  Round,
+  RoundBadge,
+  RoundPlayer,
+  RoundScore,
+} from '../../lib/database.types';
+import { BADGE_META, formatDateFr, formatDecimal, formatRelativePar } from '../../lib/format';
 import { BadgePill } from '../../components/BadgePill';
 import { ScoreCell } from '../../components/ScoreCell';
 
@@ -10,10 +17,22 @@ interface RoundDetailSheetProps {
   course?: Course;
   participants: RoundPlayer[];
   scores: RoundScore[];
+  badges: RoundBadge[];
   playersById: Record<string, Player>;
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => Promise<void>;
+}
+
+function formatBadgeMeta(badge: RoundBadge): string | null {
+  const m = badge.meta_json;
+  if (!m) return null;
+  if (typeof m.deficit_overcome === 'number') return `+${m.deficit_overcome} coups remontés`;
+  if (typeof m.lost_lead === 'number') return `${m.lost_lead} coups perdus`;
+  if (typeof m.pars_or_better === 'number') return `${m.pars_or_better} pars & mieux`;
+  if (typeof m.big_scores === 'number') return `${m.big_scores} doubles+`;
+  if (typeof m.std_dev === 'number') return `σ ${m.std_dev}`;
+  return null;
 }
 
 export function RoundDetailSheet({
@@ -21,6 +40,7 @@ export function RoundDetailSheet({
   course,
   participants,
   scores,
+  badges,
   playersById,
   onClose,
   onEdit,
@@ -30,11 +50,7 @@ export function RoundDetailSheet({
   const [deleting, setDeleting] = useState(false);
 
   const holeNumbers = useMemo(() => {
-    const maxHole = Math.max(
-      round.holes_played,
-      ...scores.map((s) => s.hole_number),
-      1
-    );
+    const maxHole = Math.max(round.holes_played, ...scores.map((s) => s.hole_number), 1);
     return Array.from({ length: maxHole }, (_, i) => i + 1);
   }, [round.holes_played, scores]);
 
@@ -60,12 +76,8 @@ export function RoundDetailSheet({
   const parBack = backHoles.reduce((acc, h) => acc + (parByHole[h] ?? 4), 0);
   const parTotal = parFront + parBack;
 
-  const strokeWinner = round.stroke_winner_id ? playersById[round.stroke_winner_id] : null;
-  const matchWinner = round.hole_play_winner_id ? playersById[round.hole_play_winner_id] : null;
-  const remontada = round.remontada_player_id ? playersById[round.remontada_player_id] : null;
-  const houseOfCards = round.house_of_cards_player_id
-    ? playersById[round.house_of_cards_player_id]
-    : null;
+  const bonusBadges = badges.filter((b) => b.polarity === 'bonus');
+  const malusBadges = badges.filter((b) => b.polarity === 'malus');
 
   async function handleConfirmDelete() {
     setDeleting(true);
@@ -107,29 +119,50 @@ export function RoundDetailSheet({
 
         {/* Contenu scrollable */}
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-          {/* Badges & Vainqueurs serveur */}
-          {(strokeWinner || matchWinner || remontada || houseOfCards) && (
-            <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-3.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                Résultats & Badges
+          {/* Badges Bonus (vert) & Malus (rouge) */}
+          {badges.length > 0 && (
+            <div className="space-y-2.5 rounded-2xl border border-[var(--color-hairline)] bg-white p-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+                Badges de la partie (Bonus ↔ Malus)
               </p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {strokeWinner && (
-                  <BadgePill kind="stroke" label={`Stroke Play : ${strokeWinner.display_name}`} />
-                )}
-                {matchWinner && (
-                  <BadgePill kind="match" label={`Trou par Trou : ${matchWinner.display_name}`} />
-                )}
-                {remontada && (
-                  <BadgePill kind="remontada" label={`Remontada : ${remontada.display_name}`} />
-                )}
-                {houseOfCards && (
-                  <BadgePill
-                    kind="house_of_cards"
-                    label={`Château de carte : ${houseOfCards.display_name}`}
-                  />
-                )}
-              </div>
+
+              {bonusBadges.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {bonusBadges.map((rb) => {
+                    const meta = BADGE_META[rb.badge_code];
+                    const name = playersById[rb.player_id]?.display_name ?? 'Joueur';
+                    const detail = formatBadgeMeta(rb);
+                    return (
+                      <BadgePill
+                        key={rb.id}
+                        kind="bonus"
+                        code={rb.badge_code}
+                        label={`${meta.label} : ${name}${detail ? ` (${detail})` : ''}`}
+                        title={meta.description}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+
+              {malusBadges.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 border-t border-[var(--color-hairline)]/60 pt-2">
+                  {malusBadges.map((rb) => {
+                    const meta = BADGE_META[rb.badge_code];
+                    const name = playersById[rb.player_id]?.display_name ?? 'Joueur';
+                    const detail = formatBadgeMeta(rb);
+                    return (
+                      <BadgePill
+                        key={rb.id}
+                        kind="malus"
+                        code={rb.badge_code}
+                        label={`${meta.label} : ${name}${detail ? ` (${detail})` : ''}`}
+                        title={meta.description}
+                      />
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -181,7 +214,7 @@ export function RoundDetailSheet({
             </div>
           </div>
 
-          {/* Carte de score trou par trou (scrollable horizontalement) */}
+          {/* Carte de score trou par trou */}
           <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-3">
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">

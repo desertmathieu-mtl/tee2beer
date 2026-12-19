@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BADGE_META,
   classifyHoleScore,
   computeReviewOverall,
   formatRelativePar,
@@ -28,10 +29,10 @@ describe('format helpers', () => {
       course_id: 'c',
       player_id: 'p',
       price_per_person: 80,
-      accessibility_rating: 4,
-      course_quality_rating: 5,
-      greens_quality_rating: 4,
-      difficulty_rating: 3,
+      accessibility: 4,
+      course_quality: 5,
+      greens_quality: 4,
+      difficulty: 3,
       practice_rating: null,
       location_rating: 4,
       value_rating: 4,
@@ -40,5 +41,11 @@ describe('format helpers', () => {
       comment: null,
     });
     expect(overall).toBeCloseTo(29 / 7, 4);
+  });
+
+  it('defines 6 bonus and 6 malus mirror badges', () => {
+    const entries = Object.values(BADGE_META);
+    expect(entries.filter((b) => b.polarity === 'bonus')).toHaveLength(6);
+    expect(entries.filter((b) => b.polarity === 'malus')).toHaveLength(6);
   });
 });

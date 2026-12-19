@@ -1,4 +1,4 @@
-import type { CourseReview } from './database.types';
+import type { BadgeCode, BadgePolarity, CourseReview } from './database.types';
 
 export function formatDateFr(isoDate: string): string {
   const parts = isoDate.split('-').map(Number);
@@ -39,13 +39,13 @@ export function classifyHoleScore(strokes: number, par: number): ScoreKind {
 }
 
 export const REVIEW_CRITERIA = [
-  { key: 'course_quality_rating', label: 'Qualité du golf' },
-  { key: 'greens_quality_rating', label: 'Qualité des greens' },
+  { key: 'course_quality', label: 'Qualité du golf' },
+  { key: 'greens_quality', label: 'Qualité des greens' },
   { key: 'beer_rating', label: "Bière d'après-game" },
   { key: 'location_rating', label: 'Lieu & cadre' },
   { key: 'value_rating', label: 'Rapport qualité / tarif' },
-  { key: 'accessibility_rating', label: 'Accessibilité' },
-  { key: 'difficulty_rating', label: 'Difficulté' },
+  { key: 'accessibility', label: 'Accessibilité' },
+  { key: 'difficulty', label: 'Difficulté' },
   { key: 'practice_rating', label: 'Practice & accueil' },
 ] as const;
 
@@ -67,3 +67,81 @@ export function getInitials(name: string): string {
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('');
 }
+
+export const BADGE_META: Record<
+  BadgeCode,
+  { label: string; shortLabel: string; polarity: BadgePolarity; description: string }
+> = {
+  remontada: {
+    label: 'Remontada',
+    shortLabel: 'Remontada',
+    polarity: 'bonus',
+    description: 'Victoire après avoir été mené de ≥ 5 coups',
+  },
+  house_of_cards: {
+    label: 'Château de carte',
+    shortLabel: 'Château',
+    polarity: 'malus',
+    description: 'Avance de ≥ 5 coups perdue en cours de partie',
+  },
+  sniper: {
+    label: 'Sniper',
+    shortLabel: 'Sniper',
+    polarity: 'bonus',
+    description: 'Plus grand nombre de pars, birdies ou eagles',
+  },
+  lumberjack: {
+    label: 'Bûcheron',
+    shortLabel: 'Bûcheron',
+    polarity: 'malus',
+    description: 'Plus grand nombre de gros scores (double+)',
+  },
+  metronome: {
+    label: 'Métronome',
+    shortLabel: 'Métronome',
+    polarity: 'bonus',
+    description: 'Écart-type le plus régulier trou par trou',
+  },
+  rollercoaster: {
+    label: 'Montagnes russes',
+    shortLabel: 'Grand Huit',
+    polarity: 'malus',
+    description: 'Plus forte volatilité entre meilleur et pire trou',
+  },
+  stroke_winner: {
+    label: 'Stroke Play',
+    shortLabel: 'Stroke',
+    polarity: 'bonus',
+    description: 'Score brut total le plus bas de la partie',
+  },
+  red_lantern: {
+    label: 'Lanterne rouge',
+    shortLabel: 'Lanterne',
+    polarity: 'malus',
+    description: 'Score brut total le plus élevé de la partie',
+  },
+  match_play_king: {
+    label: 'Roi Match Play',
+    shortLabel: 'Trous',
+    polarity: 'bonus',
+    description: 'Plus grand nombre de trous gagnés seul',
+  },
+  duel_victim: {
+    label: 'Victime des duels',
+    shortLabel: 'Victime',
+    polarity: 'malus',
+    description: 'Moins de trous gagnés seul sur la partie',
+  },
+  clubhouse_pillar: {
+    label: 'Pilier Clubhouse',
+    shortLabel: 'Clubhouse',
+    polarity: 'bonus',
+    description: 'Meilleure participation et avis bière',
+  },
+  course_ghost: {
+    label: 'Fantôme',
+    shortLabel: 'Fantôme',
+    polarity: 'malus',
+    description: 'Plus faible présence sur la saison',
+  },
+};

@@ -12,8 +12,10 @@ import type {
   Player,
   PlayerStat,
   Round,
+  RoundBadge,
   RoundPlayer,
   RoundScore,
+  SeasonTitle,
 } from '../lib/database.types';
 import {
   DEMO_COURSES,
@@ -25,8 +27,10 @@ import {
   DEMO_PLAYER_STATS,
   DEMO_REVIEWS,
   DEMO_ROUNDS,
+  DEMO_ROUND_BADGES,
   DEMO_ROUND_PLAYERS,
   DEMO_ROUND_SCORES,
+  DEMO_SEASON_TITLES,
 } from '../lib/demoData';
 
 export interface SaveRoundPayload {
@@ -44,10 +48,10 @@ export interface SaveRoundPayload {
 export interface UpsertReviewPayload {
   course_id: string;
   price_per_person: number | null;
-  accessibility_rating: number | null;
-  course_quality_rating: number | null;
-  greens_quality_rating: number | null;
-  difficulty_rating: number | null;
+  accessibility: number | null;
+  course_quality: number | null;
+  greens_quality: number | null;
+  difficulty: number | null;
   practice_rating: number | null;
   location_rating: number | null;
   value_rating: number | null;
@@ -86,8 +90,10 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const [rounds, setRounds] = useState<Round[]>([]);
   const [roundPlayers, setRoundPlayers] = useState<RoundPlayer[]>([]);
   const [roundScores, setRoundScores] = useState<RoundScore[]>([]);
+  const [roundBadges, setRoundBadges] = useState<RoundBadge[]>([]);
   const [playerStats, setPlayerStats] = useState<PlayerStat[]>([]);
   const [duelsBySeason, setDuelsBySeason] = useState<Record<number, HeadToHeadDuel[]>>({});
+  const [seasonTitlesByYear, setSeasonTitlesByYear] = useState<Record<number, SeasonTitle[]>>({});
 
   const activeGroup = useMemo(
     () => groups.find((g) => g.id === activeGroupId) ?? groups[0] ?? null,
@@ -109,19 +115,37 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     return map;
   }, [courses]);
 
-  const loadDuelsForSeason = useCallback(
+  const loadSeasonDerived = useCallback(
     async (groupId: string, seasonYear: number) => {
       if (isDemo) {
         setDuelsBySeason((prev) => ({ ...prev, [seasonYear]: DEMO_DUELS }));
+        setSeasonTitlesByYear((prev) => ({ ...prev, [seasonYear]: DEMO_SEASON_TITLES }));
         return;
       }
       if (!supabase) return;
-      const { data, error: rpcError } = await supabase.rpc('get_head_to_head_duels', {
-        p_group_id: groupId,
-        p_season_year: seasonYear,
-      });
-      if (!rpcError && Array.isArray(data)) {
-        setDuelsBySeason((prev) => ({ ...prev, [seasonYear]: data as HeadToHeadDuel[] }));
+
+      const [duelsRes, titlesRes] = await Promise.all([
+        supabase.rpc('get_head_to_head_duels', {
+          p_group_id: groupId,
+          p_season_year: seasonYear,
+        }),
+        supabase.rpc('get_season_titles', {
+          p_group_id: groupId,
+          p_season_year: seasonYear,
+        }),
+      ]);
+
+      if (!duelsRes.error && Array.isArray(duelsRes.data)) {
+        setDuelsBySeason((prev) => ({
+          ...prev,
+          [seasonYear]: duelsRes.data as HeadToHeadDuel[],
+        }));
+      }
+      if (!titlesRes.error && Array.isArray(titlesRes.data)) {
+        setSeasonTitlesByYear((prev) => ({
+          ...prev,
+          [seasonYear]: titlesRes.data as SeasonTitle[],
+        }));
       }
     },
     [isDemo]
@@ -139,8 +163,10 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       setRounds(DEMO_ROUNDS);
       setRoundPlayers(DEMO_ROUND_PLAYERS);
       setRoundScores(DEMO_ROUND_SCORES);
+      setRoundBadges(DEMO_ROUND_BADGES);
       setPlayerStats(DEMO_PLAYER_STATS);
       setDuelsBySeason({ 0: DEMO_DUELS, 2026: DEMO_DUELS.slice(0, 4), 2025: DEMO_DUELS.slice(1, 2) });
+      setSeasonTitlesByYear({ 0: DEMO_SEASON_TITLES, 2026: DEMO_SEASON_TITLES, 2025: DEMO_SEASON_TITLES });
       setError(null);
       return;
     }
@@ -150,6 +176,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       setGroups([]);
       setMembers([]);
       setRounds([]);
+      setRoundBadges([]);
       return;
     }
 
@@ -171,7 +198,6 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       }
       setCurrentPlayer(playerRow as Player);
 
-      // Récupère les groupes de l'utilisateur
       const { data: membershipRows, error: memErr } = await supabase
         .from('group_members')
         .select('group_id, role, groups(*)')
@@ -195,6 +221,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         setRounds([]);
         setRoundPlayers([]);
         setRoundScores([]);
+        setRoundBadges([]);
         setPlayerStats([]);
         setReviews([]);
         return;
@@ -241,31 +268,34 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       const roundIds = loadedRounds.map((r) => r.id);
       if (roundIds.length > 0) {
-        const [rpRes, rsRes] = await Promise.all([
+        const [rpRes, rsRes, rbRes] = await Promise.all([
           supabase.from('round_players').select('*').in('round_id', roundIds),
           supabase
             .from('round_scores')
             .select('*')
             .in('round_id', roundIds)
             .order('hole_number', { ascending: true }),
+          supabase.from('round_badges').select('*').in('round_id', roundIds),
         ]);
         if (rpRes.error) throw rpRes.error;
         if (rsRes.error) throw rsRes.error;
         setRoundPlayers((rpRes.data ?? []) as RoundPlayer[]);
         setRoundScores((rsRes.data ?? []) as RoundScore[]);
+        // Tolère l'absence éventuelle de round_badges sur une ancienne base
+        setRoundBadges(!rbRes.error ? ((rbRes.data ?? []) as RoundBadge[]) : []);
       } else {
         setRoundPlayers([]);
         setRoundScores([]);
+        setRoundBadges([]);
       }
 
-      // Charge les duels toutes saisons (0) côté serveur
-      await loadDuelsForSeason(targetGroupId, 0);
+      await loadSeasonDerived(targetGroupId, 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur de chargement Supabase.');
     } finally {
       setLoading(false);
     }
-  }, [isDemo, session, activeGroupId, loadDuelsForSeason]);
+  }, [isDemo, session, activeGroupId, loadSeasonDerived]);
 
   useEffect(() => {
     void refresh();
@@ -308,7 +338,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           const total = list.reduce((a, b) => a + b.strokes, 0);
           const parTotal = list.reduce((a, b) => a + b.par, 0);
           const hc = list.length;
-          const equiv18 = Number(((total * 18) / hc).toFixed(2));
+          const equiv18 = Number(((total * 18) / hc).toFixed(1));
           const isExact = Boolean(
             course?.course_rating && course?.slope_rating && hc >= course.hole_count
           );
@@ -327,10 +357,28 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           });
         }
 
+        const nextBadges: RoundBadge[] = [];
         if (nextRp.length >= 2) {
           const sorted = [...nextRp].sort((a, b) => a.total_strokes - b.total_strokes);
           if (sorted[0].total_strokes < sorted[1].total_strokes) {
             nextRound.stroke_winner_id = sorted[0].player_id;
+            nextBadges.push({
+              id: `rb-demo-sw-${roundId}`,
+              round_id: roundId,
+              player_id: sorted[0].player_id,
+              badge_code: 'stroke_winner',
+              polarity: 'bonus',
+            });
+          }
+          const last = sorted[sorted.length - 1];
+          if (last.total_strokes > sorted[0].total_strokes) {
+            nextBadges.push({
+              id: `rb-demo-rl-${roundId}`,
+              round_id: roundId,
+              player_id: last.player_id,
+              badge_code: 'red_lantern',
+              polarity: 'malus',
+            });
           }
         }
 
@@ -340,6 +388,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           )
         );
         setRoundPlayers((prev) => [...prev.filter((rp) => rp.round_id !== roundId), ...nextRp]);
+        setRoundBadges((prev) => [...prev.filter((rb) => rb.round_id !== roundId), ...nextBadges]);
         setRoundScores((prev) => [
           ...prev.filter((rs) => rs.round_id !== roundId),
           ...payload.scores.map((s) => ({ ...s, round_id: roundId })),
@@ -349,7 +398,6 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       if (!supabase) throw new Error('Supabase non configuré.');
 
-      // 1. Tente la RPC atomique idempotente save_round_with_scores
       const rpcRes = await supabase.rpc('save_round_with_scores', {
         p_group_id: activeGroup.id,
         p_course_id: payload.courseId,
@@ -363,7 +411,6 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return rpcRes.data as string;
       }
 
-      // 2. Fallback compatible avec une base existante n'ayant que finalize_round_outcomes
       const { data: roundRow, error: roundErr } = await supabase
         .from('rounds')
         .upsert(
@@ -418,6 +465,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         setRounds((prev) => prev.filter((r) => r.id !== roundId));
         setRoundPlayers((prev) => prev.filter((rp) => rp.round_id !== roundId));
         setRoundScores((prev) => prev.filter((rs) => rs.round_id !== roundId));
+        setRoundBadges((prev) => prev.filter((rb) => rb.round_id !== roundId));
         return;
       }
       if (!supabase) return;
@@ -594,9 +642,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     rounds,
     roundPlayers,
     roundScores,
+    roundBadges,
     playerStats,
     duelsBySeason,
-    loadDuelsForSeason,
+    seasonTitlesByYear,
+    loadSeasonDerived,
     refresh,
     saveRound,
     deleteRound,

@@ -130,6 +130,7 @@ export function App() {
                 rounds={data.rounds}
                 roundPlayers={data.roundPlayers}
                 roundScores={data.roundScores}
+                roundBadges={data.roundBadges}
                 courses={data.courses}
                 coursesById={data.coursesById}
                 holes={data.holes}
@@ -166,10 +167,13 @@ export function App() {
             {activeTab === 'stats' && data.activeGroup && (
               <StatsTab
                 groupId={data.activeGroup.id}
+                rounds={data.rounds}
+                roundBadges={data.roundBadges}
                 playerStats={data.playerStats}
                 playersById={data.playersById}
                 duelsBySeason={data.duelsBySeason}
-                onLoadDuelsForSeason={data.loadDuelsForSeason}
+                seasonTitlesByYear={data.seasonTitlesByYear}
+                onLoadSeasonDerived={data.loadSeasonDerived}
               />
             )}
 

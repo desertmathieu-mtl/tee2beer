@@ -10,8 +10,10 @@ PWA mobile-first de suivi de parties de golf entre amis (**Les Golfeurs du diman
 
 ## Structure
 - `src/` : Application PWA mobile-first (5 onglets : `rounds`, `courses`, `scan`, `stats`, `profile`)
-- `supabase/migrations/0001_init.sql` : Schéma, index et politiques RLS multi-groupes
-- `supabase/migrations/0002_rpc_stats.sql` : RPC PostgreSQL (Équiv. 18, différentiel & index WHS, vainqueurs Stroke/Match Play, Remontada/Château de carte, duels face-à-face)
+- `supabase/migrations/0001_init.sql` : Schéma (11 tables dont `round_badges`), index, `GRANT` explicites et politiques RLS multi-groupes
+- `supabase/migrations/0002_rpc_stats.sql` : RPC PostgreSQL (`recompute_player_handicap`, `finalize_round_outcomes`, `get_season_titles`, `get_head_to_head_duels`, `save_round_with_scores`)
+- `scripts/seed-users.mjs` : Provisionne le groupe *Les Golfeurs du dimanche*, les comptes Auth (`must_change_password = true`) et les invités (`npm run seed:users`)
+- `scripts/import-sheet.mjs` : Importe les CSV Google Sheets (`data/recap.csv` et `data/donnees_brut.csv`) de façon idempotente (`npm run import:sheet`)
 - `worker-scan/` : Cloudflare Worker (`POST /api/scan-scorecard`, `GET /api/geocode`, `GET /health`)
 
 ## Configuration locale
