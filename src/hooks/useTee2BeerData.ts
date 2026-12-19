@@ -66,13 +66,25 @@ export interface CreateCoursePayload {
   par_total: number;
   course_rating?: number | null;
   slope_rating?: number | null;
+  address?: string | null;
   city?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  website_url?: string | null;
   holes: Array<{
     hole_number: number;
     par: number;
     distance_yards: number | null;
     stroke_index: number | null;
   }>;
+}
+
+export interface UpdateCourseGeoPayload {
+  latitude: number;
+  longitude: number;
+  address?: string | null;
+  city?: string | null;
+  website_url?: string | null;
 }
 
 export function useTee2BeerData(session: Session | null, isDemo: boolean) {
@@ -544,9 +556,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           par_total: payload.par_total,
           course_rating: payload.course_rating ?? null,
           slope_rating: payload.slope_rating ?? null,
-          latitude: null,
-          longitude: null,
+          latitude: payload.latitude ?? null,
+          longitude: payload.longitude ?? null,
+          address: payload.address ?? null,
           city: payload.city ?? null,
+          website_url: payload.website_url ?? null,
         };
         const newHoles: Hole[] = payload.holes.map((h) => ({
           id: `h-${newCourse.id}-${h.hole_number}`,
@@ -568,7 +582,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           par_total: payload.par_total,
           course_rating: payload.course_rating ?? null,
           slope_rating: payload.slope_rating ?? null,
+          address: payload.address ?? null,
           city: payload.city ?? null,
+          latitude: payload.latitude ?? null,
+          longitude: payload.longitude ?? null,
+          website_url: payload.website_url ?? null,
         })
         .select('*')
         .single();
@@ -591,6 +609,61 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       return courseRow as Course;
     },
     [isDemo, refresh]
+  );
+
+  const updateCourseGeo = useCallback(
+    async (courseId: string, payload: UpdateCourseGeoPayload): Promise<void> => {
+      if (isDemo) {
+        setCourses((prev) =>
+          prev.map((c) =>
+            c.id === courseId
+              ? {
+                  ...c,
+                  latitude: payload.latitude,
+                  longitude: payload.longitude,
+                  address: payload.address ?? c.address ?? null,
+                  city: payload.city ?? c.city ?? null,
+                  website_url: payload.website_url ?? c.website_url ?? null,
+                }
+              : c
+          )
+        );
+        return;
+      }
+
+      if (!supabase) throw new Error('Supabase non configuré.');
+
+      const patch: Record<string, unknown> = {
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+      };
+      if (payload.address !== undefined) patch.address = payload.address;
+      if (payload.city !== undefined) patch.city = payload.city;
+      if (payload.website_url !== undefined) patch.website_url = payload.website_url;
+
+      const { error: updErr } = await supabase
+        .from('courses')
+        .update(patch)
+        .eq('id', courseId);
+      if (updErr) throw updErr;
+
+      setCourses((prev) =>
+        prev.map((c) =>
+          c.id === courseId
+            ? {
+                ...c,
+                latitude: payload.latitude,
+                longitude: payload.longitude,
+                address: payload.address !== undefined ? payload.address : c.address,
+                city: payload.city !== undefined ? payload.city : c.city,
+                website_url:
+                  payload.website_url !== undefined ? payload.website_url : c.website_url,
+              }
+            : c
+        )
+      );
+    },
+    [isDemo]
   );
 
   const completeFirstPasswordChange = useCallback(
@@ -665,6 +738,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     deleteRound,
     upsertReview,
     createCourseWithHoles,
+    updateCourseGeo,
     completeFirstPasswordChange,
     joinGroupByCode,
     toggleDemoFirstLoginModal,

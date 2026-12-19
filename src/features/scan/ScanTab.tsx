@@ -4,6 +4,8 @@ import {
   Camera,
   CheckCircle2,
   Loader2,
+  LocateFixed,
+  MapPin,
   RotateCcw,
   Save,
   Sparkles,
@@ -13,6 +15,7 @@ import type { Course, Player, ScannedScorecard } from '../../lib/database.types'
 import type { CreateCoursePayload, SaveRoundPayload } from '../../hooks/useTee2BeerData';
 import {
   compressScorecardImage,
+  geocodeCourseWithWorker,
   isScanWorkerConfigured,
   scanScorecardWithWorker,
 } from '../../lib/scanApi';
@@ -73,6 +76,14 @@ export function ScanTab({
   const [scanned, setScanned] = useState<ScannedScorecard | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [newCourseName, setNewCourseName] = useState('');
+  const [newCourseAddress, setNewCourseAddress] = useState('');
+  const [newCourseCity, setNewCourseCity] = useState('');
+  const [newCourseWebsite, setNewCourseWebsite] = useState('');
+  const [newCourseLat, setNewCourseLat] = useState<number | null>(null);
+  const [newCourseLng, setNewCourseLng] = useState<number | null>(null);
+  const [geocoding, setGeocoding] = useState(false);
+  const [geocodeMsg, setGeocodeMsg] = useState<string | null>(null);
+
   const [playedOn, setPlayedOn] = useState(new Date().toISOString().slice(0, 10));
   const [playerMapping, setPlayerMapping] = useState<Record<number, string>>({});
   const [editablePars, setEditablePars] = useState<Record<number, number>>({});
@@ -83,6 +94,12 @@ export function ScanTab({
     const matchedCourse = fuzzyMatchCourse(card.course_name, courses);
     setSelectedCourseId(matchedCourse);
     setNewCourseName(card.course_name ?? '');
+    setNewCourseAddress(card.course_address ?? '');
+    setNewCourseCity(card.course_city ?? '');
+    setNewCourseWebsite(card.course_website ?? '');
+    setNewCourseLat(null);
+    setNewCourseLng(null);
+    setGeocodeMsg(null);
     setPlayedOn(card.played_on ?? new Date().toISOString().slice(0, 10));
 
     const map: Record<number, string> = {};
@@ -108,6 +125,34 @@ export function ScanTab({
       }
     });
     setEditableScores(grid);
+  }
+
+  async function handleGeocodeNewCourse() {
+    if (!newCourseName.trim()) {
+      setGeocodeMsg("Indique d'abord le nom du parcours.");
+      return;
+    }
+    setGeocoding(true);
+    setGeocodeMsg(null);
+    try {
+      const res = await geocodeCourseWithWorker({
+        name: newCourseName.trim(),
+        address: newCourseAddress.trim() || null,
+        city: newCourseCity.trim() || null,
+        accessToken,
+      });
+      setNewCourseLat(res.latitude);
+      setNewCourseLng(res.longitude);
+      if (!newCourseAddress.trim() && res.address) setNewCourseAddress(res.address);
+      if (!newCourseCity.trim() && res.city) setNewCourseCity(res.city);
+      setGeocodeMsg(`GPS trouvé (${res.latitude.toFixed(4)}, ${res.longitude.toFixed(4)})`);
+    } catch (err) {
+      setGeocodeMsg(
+        err instanceof Error ? err.message : 'Géocodage impossible — le parcours restera enregistrable.'
+      );
+    } finally {
+      setGeocoding(false);
+    }
   }
 
   async function handleImagePicked(e: ChangeEvent<HTMLInputElement>) {
@@ -145,6 +190,9 @@ export function ScanTab({
     setPreviewUrl(null);
     const simulated: ScannedScorecard = {
       course_name: courses[0]?.name ?? 'Club de Golf Saint-Raphaël (Bleu)',
+      course_address: '1111 Montée de l’Église',
+      course_city: "L'Île-Bizard, QC",
+      course_website: 'https://www.golfstraphael.com',
       played_on: new Date().toISOString().slice(0, 10),
       holes_played: 9,
       holes: [
@@ -184,6 +232,7 @@ export function ScanTab({
     setPreviewUrl(null);
     setError(null);
     setSuccessMsg(null);
+    setGeocodeMsg(null);
   }
 
   const holeNumbers = useMemo(
@@ -202,11 +251,40 @@ export function ScanTab({
         if (!newCourseName.trim()) {
           throw new Error('Indique le nom du nouveau parcours.');
         }
+
+        let lat = newCourseLat;
+        let lng = newCourseLng;
+        let resolvedAddress = newCourseAddress.trim() || null;
+        let resolvedCity = newCourseCity.trim() || null;
+
+        // Géocodage automatique non-bloquant si le Worker est configuré et les coords absentes
+        if (lat === null && lng === null && isScanWorkerConfigured && !isDemo) {
+          try {
+            const geo = await geocodeCourseWithWorker({
+              name: newCourseName.trim(),
+              address: resolvedAddress,
+              city: resolvedCity,
+              accessToken,
+            });
+            lat = geo.latitude;
+            lng = geo.longitude;
+            if (!resolvedAddress && geo.address) resolvedAddress = geo.address;
+            if (!resolvedCity && geo.city) resolvedCity = geo.city;
+          } catch {
+            // Ne jamais bloquer l'enregistrement d'une partie si Nominatim échoue
+          }
+        }
+
         const parTotal = holeNumbers.reduce((acc, h) => acc + (editablePars[h] ?? 4), 0);
         const created = await onCreateCourse({
           name: newCourseName.trim(),
-          hole_count: scanned.holes_played <= 9 ? 9 : 18,
+          hole_count: scanned.holes_played <= 11 ? scanned.holes_played : 18,
           par_total: parTotal,
+          address: resolvedAddress,
+          city: resolvedCity,
+          latitude: lat,
+          longitude: lng,
+          website_url: newCourseWebsite.trim() || null,
           holes: holeNumbers.map((h) => {
             const orig = scanned.holes.find((item) => item.hole_number === h);
             return {
@@ -264,7 +342,7 @@ export function ScanTab({
     <section className="space-y-4">
       <header>
         <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--color-amber)]">
-          Cloudflare Worker • Gemini Flash
+          Cloudflare Worker • Gemini Flash + GPS
         </p>
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--color-ink)]">
           Scanner une carte
@@ -305,8 +383,8 @@ export function ScanTab({
                 : 'Photographie ta carte de score papier'}
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-muted)]">
-              Le worker IA extrait automatiquement le parcours, la date, le par par trou et les
-              scores de chaque joueur. Tu valides chaque chiffre avant sauvegarde.
+              Le worker IA extrait le parcours, son adresse/ville (pour la carte GPS), la date, le
+              par par trou et les scores de chaque joueur. Tu valides avant sauvegarde.
             </p>
 
             <div className="mt-5 grid grid-cols-2 gap-2.5">
@@ -360,6 +438,18 @@ export function ScanTab({
                 </button>
               )}
             </div>
+          )}
+
+          {isDemo && isScanWorkerConfigured && (
+            <button
+              id="simulate-scan-btn"
+              type="button"
+              onClick={runDemoScanSimulation}
+              className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[var(--color-ink)] py-3 text-xs font-semibold text-white"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[var(--color-amber)]" />
+              Simuler un scan IA (aperçu démo)
+            </button>
           )}
 
           {error && (
@@ -424,17 +514,91 @@ export function ScanTab({
             </div>
 
             {selectedCourseId === '__new__' && (
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-                  Nom du nouveau parcours
-                </label>
-                <input
-                  type="text"
-                  value={newCourseName}
-                  onChange={(e) => setNewCourseName(e.target.value)}
-                  placeholder="Nom détecté sur la carte"
-                  className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm outline-none focus:border-[var(--color-fairway)]"
-                />
+              <div className="space-y-2.5 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/45 p-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+                    Nom du nouveau parcours
+                  </label>
+                  <input
+                    type="text"
+                    value={newCourseName}
+                    onChange={(e) => {
+                      setNewCourseName(e.target.value);
+                      setNewCourseLat(null);
+                      setNewCourseLng(null);
+                    }}
+                    placeholder="Nom détecté sur la carte"
+                    className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm outline-none focus:border-[var(--color-fairway)]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+                      Adresse (optionnel)
+                    </label>
+                    <input
+                      type="text"
+                      value={newCourseAddress}
+                      onChange={(e) => setNewCourseAddress(e.target.value)}
+                      placeholder="Ex. 1295 Rang St-Raphaël"
+                      className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[var(--color-fairway)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+                      Ville (optionnel)
+                    </label>
+                    <input
+                      type="text"
+                      value={newCourseCity}
+                      onChange={(e) => setNewCourseCity(e.target.value)}
+                      placeholder="Ex. La Prairie, QC"
+                      className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[var(--color-fairway)]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+                    Site web / réservation (optionnel)
+                  </label>
+                  <input
+                    type="url"
+                    value={newCourseWebsite}
+                    onChange={(e) => setNewCourseWebsite(e.target.value)}
+                    placeholder="https://..."
+                    className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[var(--color-fairway)]"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[var(--color-muted)]">
+                    <MapPin className="h-3.5 w-3.5 text-[var(--color-fairway)]" />
+                    {newCourseLat !== null && newCourseLng !== null
+                      ? `GPS prêt (${newCourseLat.toFixed(4)}, ${newCourseLng.toFixed(4)})`
+                      : 'Géocodage auto à la sauvegarde'}
+                  </span>
+                  {isScanWorkerConfigured && (
+                    <button
+                      type="button"
+                      disabled={geocoding}
+                      onClick={() => void handleGeocodeNewCourse()}
+                      className="inline-flex items-center gap-1 rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[var(--color-fairway)] ring-1 ring-[var(--color-fairway)]/30 hover:bg-[var(--color-fairway-soft)] disabled:opacity-60"
+                    >
+                      {geocoding ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <LocateFixed className="h-3 w-3" />
+                      )}
+                      Géocoder
+                    </button>
+                  )}
+                </div>
+
+                {geocodeMsg && (
+                  <p className="text-[11px] font-medium text-[var(--color-fairway)]">{geocodeMsg}</p>
+                )}
               </div>
             )}
 

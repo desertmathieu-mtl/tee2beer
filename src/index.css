@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 @theme {
   --font-display: "Fraunces", Georgia, serif;
@@ -65,4 +66,25 @@
 
 .safe-bottom {
   padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+}
+
+/* Clubhouse styling for Leaflet popups & markers */
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 1;
+}
+.leaflet-popup-content-wrapper {
+  border-radius: 1rem !important;
+  padding: 0 !important;
+  box-shadow: 0 12px 28px -8px rgba(20, 32, 27, 0.22) !important;
+  border: 1px solid #e4e0d6;
+}
+.leaflet-popup-content {
+  margin: 0 !important;
+  width: 248px !important;
+}
+.leaflet-popup-close-button {
+  top: 8px !important;
+  right: 8px !important;
+  color: #5a6a62 !important;
 }

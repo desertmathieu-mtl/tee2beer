@@ -51,7 +51,9 @@ export interface Course {
   slope_rating: number | null;
   latitude: number | null;
   longitude: number | null;
+  address?: string | null;
   city?: string | null;
+  website_url?: string | null;
 }
 
 export interface Hole {
@@ -176,6 +178,9 @@ export interface ScannedPlayerRow {
 
 export interface ScannedScorecard {
   course_name: string | null;
+  course_address?: string | null;
+  course_city?: string | null;
+  course_website?: string | null;
   played_on: string | null;
   holes_played: number;
   holes: ScannedHole[];

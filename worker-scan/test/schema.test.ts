@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { normalizeScannedScorecard } from '../src/schema';
 
 describe('normalizeScannedScorecard', () => {
-  it('normalizes structured Gemini output with array-of-objects scores', () => {
+  it('normalizes structured Gemini output with array-of-objects scores and course geo fields', () => {
     const result = normalizeScannedScorecard({
       course_name: 'Club de Golf Saint-Raphaël',
+      course_address: '1111 Montée de l’Église',
+      course_city: "L'Île-Bizard, QC",
+      course_website: 'golfstraphael.com',
       played_on: '2026-09-14',
       holes_played: 9,
       holes: [
@@ -25,6 +28,9 @@ describe('normalizeScannedScorecard', () => {
     });
 
     expect(result.course_name).toBe('Club de Golf Saint-Raphaël');
+    expect(result.course_address).toBe('1111 Montée de l’Église');
+    expect(result.course_city).toBe("L'Île-Bizard, QC");
+    expect(result.course_website).toBe('https://golfstraphael.com/');
     expect(result.played_on).toBe('2026-09-14');
     expect(result.holes_played).toBe(9);
     expect(result.holes).toHaveLength(9);

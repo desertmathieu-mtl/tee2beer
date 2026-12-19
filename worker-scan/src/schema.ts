@@ -12,6 +12,9 @@ export interface ScannedPlayerRow {
 
 export interface ScannedScorecard {
   course_name: string | null;
+  course_address: string | null;
+  course_city: string | null;
+  course_website: string | null;
   played_on: string | null;
   holes_played: number;
   holes: ScannedHole[];
@@ -40,6 +43,24 @@ function normalizeIsoDate(value: unknown): string | null {
   return null;
 }
 
+function normalizeOptionalString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+function normalizeOptionalUrl(value: unknown): string | null {
+  const raw = normalizeOptionalString(value);
+  if (!raw) return null;
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const parsed = new URL(withProto);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Normalise et sécurise la réponse JSON issue de Gemini Flash
  * avant de la renvoyer à l'écran de validation humaine.
@@ -48,11 +69,10 @@ export function normalizeScannedScorecard(raw: unknown): ScannedScorecard {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const notes: string[] = [];
 
-  const courseName =
-    typeof obj.course_name === 'string' && obj.course_name.trim()
-      ? obj.course_name.trim()
-      : null;
-
+  const courseName = normalizeOptionalString(obj.course_name);
+  const courseAddress = normalizeOptionalString(obj.course_address);
+  const courseCity = normalizeOptionalString(obj.course_city);
+  const courseWebsite = normalizeOptionalUrl(obj.course_website);
   const playedOn = normalizeIsoDate(obj.played_on);
 
   const rawHoles = Array.isArray(obj.holes) ? obj.holes : [];
@@ -84,7 +104,6 @@ export function normalizeScannedScorecard(raw: unknown): ScannedScorecard {
 
     const scores: Record<number, number | null> = {};
     if (Array.isArray(p.scores)) {
-      // Supporte [{ hole_number, strokes }] ou tableau indexé [4, 5, ...]
       p.scores.forEach((entry, idx) => {
         if (entry && typeof entry === 'object') {
           const e = entry as Record<string, unknown>;
@@ -147,6 +166,9 @@ export function normalizeScannedScorecard(raw: unknown): ScannedScorecard {
 
   return {
     course_name: courseName,
+    course_address: courseAddress,
+    course_city: courseCity,
+    course_website: courseWebsite,
     played_on: playedOn,
     holes_played: holesPlayed,
     holes,

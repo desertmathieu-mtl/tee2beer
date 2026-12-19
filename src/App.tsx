@@ -169,9 +169,13 @@ export function App() {
                 courses={data.courses}
                 holes={data.holes}
                 reviews={data.reviews}
+                rounds={data.rounds}
+                roundPlayers={data.roundPlayers}
                 playersById={data.playersById}
                 currentPlayerId={data.currentPlayer?.id ?? null}
+                accessToken={session?.access_token}
                 onUpsertReview={data.upsertReview}
+                onUpdateCourseGeo={data.updateCourseGeo}
               />
             )}
 

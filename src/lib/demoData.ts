@@ -85,7 +85,9 @@ export const DEMO_COURSES: Course[] = [
     slope_rating: 126,
     latitude: 45.4892,
     longitude: -73.9228,
+    address: '1111 Montée de l’Église',
     city: "L'Île-Bizard, QC",
+    website_url: 'https://www.golfstraphael.com',
   },
   {
     id: 'c-la-prairie',
@@ -96,7 +98,9 @@ export const DEMO_COURSES: Course[] = [
     slope_rating: 121,
     latitude: 45.3987,
     longitude: -73.4951,
+    address: '900 Chemin Saint-José',
     city: 'La Prairie, QC',
+    website_url: 'https://www.golflaprairie.com',
   },
   {
     id: 'c-parc-olympique',
@@ -107,7 +111,9 @@ export const DEMO_COURSES: Course[] = [
     slope_rating: null,
     latitude: 45.5635,
     longitude: -73.5536,
+    address: '4235 Rue Viau',
     city: 'Montréal, QC',
+    website_url: 'https://www.golfmontreal.com',
   },
 ];
 

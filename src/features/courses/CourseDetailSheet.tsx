@@ -1,27 +1,66 @@
-import { useState } from 'react';
-import { Beer, ExternalLink, MapPin, MessageSquarePlus, Star, X } from 'lucide-react';
-import type { Course, CourseReview, Hole, Player } from '../../lib/database.types';
-import type { UpsertReviewPayload } from '../../hooks/useTee2BeerData';
+import { useMemo, useState } from 'react';
+import {
+  Beer,
+  Calendar,
+  ExternalLink,
+  Flag,
+  Globe,
+  Loader2,
+  LocateFixed,
+  MapPin,
+  MessageSquarePlus,
+  Navigation,
+  Star,
+  Trophy,
+  X,
+} from 'lucide-react';
+import type {
+  Course,
+  CourseReview,
+  Hole,
+  Player,
+  Round,
+  RoundPlayer,
+} from '../../lib/database.types';
+import type {
+  UpdateCourseGeoPayload,
+  UpsertReviewPayload,
+} from '../../hooks/useTee2BeerData';
 import {
   REVIEW_CRITERIA,
   computeReviewOverall,
+  formatDateFr,
   formatDecimal,
   formatPriceCad,
 } from '../../lib/format';
+import {
+  VERDICT_META,
+  buildDirectionsUrl,
+  formatDistanceKm,
+  type GroupVerdict,
+} from '../../lib/geo';
+import { geocodeCourseWithWorker, isScanWorkerConfigured } from '../../lib/scanApi';
 import { RatingBar } from '../../components/StarRating';
+import { CourseMiniMap } from './CoursesMapView';
 import { CourseReviewModal } from './CourseReviewModal';
 
 interface CourseDetailSheetProps {
   course: Course;
   holes: Hole[];
   reviews: CourseReview[];
+  rounds: Round[];
+  roundPlayers: RoundPlayer[];
   avgOverall: number | null;
   avgBeer: number | null;
   avgPrice: number | null;
+  verdict: GroupVerdict;
+  distanceKm: number | null;
   playersById: Record<string, Player>;
   currentPlayerId: string | null;
+  accessToken?: string;
   onClose: () => void;
   onUpsertReview: (payload: UpsertReviewPayload) => Promise<void>;
+  onUpdateCourseGeo: (courseId: string, payload: UpdateCourseGeoPayload) => Promise<void>;
 }
 
 const PLAY_AGAIN_LABELS: Record<CourseReview['play_again'], { text: string; cls: string }> = {
@@ -34,15 +73,23 @@ export function CourseDetailSheet({
   course,
   holes,
   reviews,
+  rounds,
+  roundPlayers,
   avgOverall,
   avgBeer,
   avgPrice,
+  verdict,
+  distanceKm,
   playersById,
   currentPlayerId,
+  accessToken,
   onClose,
   onUpsertReview,
+  onUpdateCourseGeo,
 }: CourseDetailSheetProps) {
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [geocoding, setGeocoding] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
 
   const myReview = reviews.find((r) => r.player_id === currentPlayerId) ?? null;
 
@@ -54,10 +101,45 @@ export function CourseDetailSheet({
     return { ...criterion, avg };
   });
 
-  const hasCoords = course.latitude !== null && course.longitude !== null;
-  const mapsUrl = hasCoords
-    ? `https://www.google.com/maps/search/?api=1&query=${course.latitude},${course.longitude}`
-    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(course.name)}`;
+  const courseRounds = useMemo(
+    () =>
+      rounds
+        .filter((r) => r.course_id === course.id)
+        .sort((a, b) => b.played_on.localeCompare(a.played_on)),
+    [rounds, course.id]
+  );
+
+  const hasCoords = typeof course.latitude === 'number' && typeof course.longitude === 'number';
+  const directionsUrl = hasCoords
+    ? buildDirectionsUrl(course.latitude as number, course.longitude as number)
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        [course.name, course.address, course.city].filter(Boolean).join(', ')
+      )}`;
+
+  const verdictMeta = VERDICT_META[verdict];
+
+  async function handleGeocodeCourse() {
+    setGeocoding(true);
+    setGeoError(null);
+    try {
+      const result = await geocodeCourseWithWorker({
+        name: course.name,
+        address: course.address ?? null,
+        city: course.city ?? null,
+        accessToken,
+      });
+      await onUpdateCourseGeo(course.id, {
+        latitude: result.latitude,
+        longitude: result.longitude,
+        address: course.address || result.address,
+        city: course.city || result.city,
+      });
+    } catch (err) {
+      setGeoError(err instanceof Error ? err.message : 'Localisation GPS impossible.');
+    } finally {
+      setGeocoding(false);
+    }
+  }
 
   return (
     <div
@@ -69,12 +151,24 @@ export function CourseDetailSheet({
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[var(--color-hairline)] bg-white px-5 py-4">
           <div className="min-w-0">
-            <h2 className="font-display truncate text-xl font-bold text-[var(--color-ink)]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${verdictMeta.pillClass}`}>
+                {verdictMeta.label}
+              </span>
+              {distanceKm !== null && (
+                <span className="score-mono rounded-full bg-[var(--color-linen)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-ink)]">
+                  {formatDistanceKm(distanceKm)}
+                </span>
+              )}
+            </div>
+            <h2 className="font-display mt-1 truncate text-xl font-bold text-[var(--color-ink)]">
               {course.name}
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--color-muted)]">
-              <MapPin className="h-3.5 w-3.5" />
-              {course.city || 'Parcours'} • {course.hole_count} trous • Par {course.par_total}
+              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {course.city || 'Parcours'} • {course.hole_count} trous • Par {course.par_total}
+              </span>
             </p>
           </div>
           <button
@@ -118,37 +212,88 @@ export function CourseDetailSheet({
             </div>
           </div>
 
-          {/* Fiche technique + GPS */}
-          <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
+          {/* Fiche technique + Mini-carte GPS + Réservation */}
+          <div className="space-y-3 rounded-2xl border border-[var(--color-hairline)] bg-white p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-                  Caractéristiques WHS & GPS
+                  Localisation & Caractéristiques WHS
                 </p>
+                {course.address && (
+                  <p className="mt-1 text-xs font-medium text-[var(--color-ink)]">
+                    {course.address}
+                    {course.city ? `, ${course.city}` : ''}
+                  </p>
+                )}
                 <p className="score-mono mt-1 text-xs font-semibold text-[var(--color-ink)]">
                   Rating : {course.course_rating ?? '—'} • Slope : {course.slope_rating ?? '—'}
                 </p>
                 {hasCoords && (
                   <p className="score-mono mt-0.5 text-[11px] text-[var(--color-muted)]">
-                    {course.latitude?.toFixed(4)}, {course.longitude?.toFixed(4)}
+                    GPS : {course.latitude?.toFixed(4)}, {course.longitude?.toFixed(4)}
                   </p>
                 )}
               </div>
-
-              <a
-                href={mapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-fairway-soft)] px-3 py-2 text-xs font-semibold text-[var(--color-fairway)] hover:bg-[var(--color-fairway)] hover:text-white transition"
-              >
-                <MapPin className="h-3.5 w-3.5" />
-                Carte
-                <ExternalLink className="h-3 w-3" />
-              </a>
             </div>
 
+            {hasCoords && (
+              <CourseMiniMap
+                latitude={course.latitude as number}
+                longitude={course.longitude as number}
+                verdict={verdict}
+              />
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={directionsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--color-fairway-soft)] px-3 py-2 text-xs font-semibold text-[var(--color-fairway)] transition hover:bg-[var(--color-fairway)] hover:text-white"
+              >
+                <Navigation className="h-3.5 w-3.5" />
+                Itinéraire
+                <ExternalLink className="h-3 w-3" />
+              </a>
+
+              {course.website_url && (
+                <a
+                  href={course.website_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)] px-3 py-2 text-xs font-semibold text-[var(--color-ink)] transition hover:bg-white"
+                >
+                  <Globe className="h-3.5 w-3.5 text-[var(--color-fairway)]" />
+                  Réserver
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+
+              {!hasCoords && isScanWorkerConfigured && (
+                <button
+                  type="button"
+                  disabled={geocoding}
+                  onClick={() => void handleGeocodeCourse()}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--color-fairway)]/35 bg-white px-3 py-2 text-xs font-semibold text-[var(--color-fairway)] transition hover:bg-[var(--color-fairway-soft)] disabled:opacity-60"
+                >
+                  {geocoding ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <LocateFixed className="h-3.5 w-3.5" />
+                  )}
+                  {geocoding ? 'Géocodage…' : 'Localiser GPS'}
+                </button>
+              )}
+            </div>
+
+            {geoError && (
+              <p className="rounded-xl bg-[var(--color-clay-soft)] px-3 py-2 text-[11px] font-medium text-[var(--color-clay)]">
+                {geoError}
+              </p>
+            )}
+
             {holes.length > 0 && (
-              <div className="scorecard-scroll mt-3 overflow-x-auto border-t border-[var(--color-hairline)] pt-2.5">
+              <div className="scorecard-scroll overflow-x-auto border-t border-[var(--color-hairline)] pt-2.5">
                 <table className="w-max min-w-full text-center text-[11px]">
                   <thead>
                     <tr className="text-[var(--color-muted)]">
@@ -181,6 +326,74 @@ export function CourseDetailSheet({
                     )}
                   </tbody>
                 </table>
+              </div>
+            )}
+          </div>
+
+          {/* Historique des parties du groupe sur ce parcours */}
+          <div className="space-y-2 rounded-2xl border border-[var(--color-hairline)] bg-white p-4">
+            <div className="flex items-center justify-between">
+              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+                <Flag className="h-3.5 w-3.5 text-[var(--color-fairway)]" />
+                Historique du groupe ({courseRounds.length})
+              </p>
+            </div>
+
+            {courseRounds.length === 0 ? (
+              <p className="py-2 text-xs text-[var(--color-muted)]">
+                Aucune partie enregistrée sur ce parcours pour le moment.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--color-hairline)]/70">
+                {courseRounds.map((round) => {
+                  const rPlayers = roundPlayers
+                    .filter((rp) => rp.round_id === round.id)
+                    .sort((a, b) => a.total_strokes - b.total_strokes);
+                  const winner = round.stroke_winner_id
+                    ? playersById[round.stroke_winner_id]
+                    : null;
+                  const bestRp = rPlayers[0];
+
+                  return (
+                    <div key={round.id} className="py-2.5 first:pt-1 last:pb-0">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-ink)]">
+                          <Calendar className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+                          {formatDateFr(round.played_on)}
+                          <span className="score-mono text-[11px] font-normal text-[var(--color-muted)]">
+                            • {round.holes_played}T
+                          </span>
+                        </span>
+                        {winner && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-fairway-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-fairway)]">
+                            <Trophy className="h-3 w-3" />
+                            {winner.display_name}
+                            {bestRp ? ` (${bestRp.total_strokes})` : ''}
+                          </span>
+                        )}
+                      </div>
+
+                      {rPlayers.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {rPlayers.map((rp) => {
+                            const p = playersById[rp.player_id];
+                            return (
+                              <span
+                                key={rp.player_id}
+                                className="score-mono rounded-lg bg-[var(--color-linen)] px-2 py-0.5 text-[11px] text-[var(--color-ink)]"
+                              >
+                                {p?.display_name ?? 'Joueur'} : <strong>{rp.total_strokes}</strong>{' '}
+                                <span className="text-[var(--color-muted)]">
+                                  (éq.{formatDecimal(rp.equiv_18, 1)})
+                                </span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

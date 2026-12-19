@@ -2,6 +2,7 @@ import { normalizeScannedScorecard } from './schema';
 
 interface ScanWorkerEnv extends Env {
   GEMINI_API_KEY: string;
+  GOOGLE_MAPS_API_KEY?: string;
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
 }
@@ -12,6 +13,9 @@ const GEMINI_RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
     course_name: { type: 'STRING', nullable: true },
+    course_address: { type: 'STRING', nullable: true, description: 'Adresse postale du club si visible sur la carte' },
+    course_city: { type: 'STRING', nullable: true, description: 'Ville / municipalité du club si visible' },
+    course_website: { type: 'STRING', nullable: true, description: 'Site web du club si imprimé sur la carte' },
     played_on: { type: 'STRING', nullable: true, description: 'Format YYYY-MM-DD si lisible' },
     holes_played: { type: 'INTEGER' },
     holes: {
@@ -110,6 +114,151 @@ async function verifySupabaseJwtIfConfigured(
   return verifyRes.ok;
 }
 
+async function geocodeSingleQuery(
+  query: string,
+  env: ScanWorkerEnv
+): Promise<{
+  latitude: number;
+  longitude: number;
+  address: string | null;
+  city: string | null;
+  display_name: string;
+  provider: 'google' | 'nominatim';
+} | null> {
+  if (env.GOOGLE_MAPS_API_KEY) {
+    const gUrl = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+    gUrl.searchParams.set('address', query);
+    gUrl.searchParams.set('key', env.GOOGLE_MAPS_API_KEY);
+    const gRes = await fetch(gUrl.toString());
+    if (gRes.ok) {
+      const gJson = (await gRes.json()) as {
+        results?: Array<{
+          formatted_address: string;
+          geometry: { location: { lat: number; lng: number } };
+          address_components?: Array<{ long_name: string; types: string[] }>;
+        }>;
+      };
+      const first = gJson.results?.[0];
+      if (first) {
+        const locality = first.address_components?.find((c) =>
+          c.types.includes('locality')
+        )?.long_name;
+        return {
+          latitude: Number(first.geometry.location.lat.toFixed(6)),
+          longitude: Number(first.geometry.location.lng.toFixed(6)),
+          address: first.formatted_address,
+          city: locality ?? null,
+          display_name: first.formatted_address,
+          provider: 'google',
+        };
+      }
+    }
+  }
+
+  const nominatimUrl = new URL('https://nominatim.openstreetmap.org/search');
+  nominatimUrl.searchParams.set('q', query);
+  nominatimUrl.searchParams.set('format', 'json');
+  nominatimUrl.searchParams.set('addressdetails', '1');
+  nominatimUrl.searchParams.set('limit', '1');
+
+  const res = await fetch(nominatimUrl.toString(), {
+    headers: {
+      'User-Agent': 'Tee2Beer-Golf-PWA/1.0 (https://tee2beer.pages.dev)',
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) return null;
+
+  const items = (await res.json()) as Array<{
+    display_name: string;
+    lat: string;
+    lon: string;
+    address?: {
+      house_number?: string;
+      road?: string;
+      city?: string;
+      town?: string;
+      village?: string;
+      municipality?: string;
+      state?: string;
+    };
+  }>;
+  const first = items[0];
+  if (!first) return null;
+
+  const addr = first.address ?? {};
+  const street = [addr.house_number, addr.road].filter(Boolean).join(' ').trim();
+  const city = addr.city || addr.town || addr.village || addr.municipality || null;
+
+  return {
+    latitude: Number(Number(first.lat).toFixed(6)),
+    longitude: Number(Number(first.lon).toFixed(6)),
+    address: street || first.display_name,
+    city: city ? (addr.state ? `${city}, ${addr.state}` : city) : null,
+    display_name: first.display_name,
+    provider: 'nominatim',
+  };
+}
+
+async function handleGeocodeCourse(
+  request: Request,
+  env: ScanWorkerEnv,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const authorized = await verifySupabaseJwtIfConfigured(request, env);
+  if (!authorized) {
+    return jsonResponse({ error: 'Authentification requise.' }, 401, corsHeaders);
+  }
+
+  let body: { name?: string; address?: string | null; city?: string | null };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return jsonResponse({ error: 'Corps JSON invalide.' }, 400, corsHeaders);
+  }
+
+  const name = body.name?.trim() ?? '';
+  const address = body.address?.trim() ?? '';
+  const city = body.city?.trim() ?? '';
+
+  if (!name && !address) {
+    return jsonResponse({ error: 'Nom ou adresse du parcours requis.' }, 400, corsHeaders);
+  }
+
+  const candidates = Array.from(
+    new Set(
+      [
+        [name, address, city, 'Québec, Canada'].filter(Boolean).join(', '),
+        [address, city, 'Québec, Canada'].filter(Boolean).join(', '),
+        [name, city, 'Canada'].filter(Boolean).join(', '),
+        name,
+      ].filter((q) => q.length >= 3)
+    )
+  );
+
+  for (const q of candidates) {
+    const found = await geocodeSingleQuery(q, env);
+    if (found) {
+      console.log(
+        JSON.stringify({
+          event: 'course_geocoded',
+          query: q,
+          provider: found.provider,
+          latitude: found.latitude,
+          longitude: found.longitude,
+        })
+      );
+      return jsonResponse(found, 200, corsHeaders);
+    }
+  }
+
+  return jsonResponse(
+    { error: 'Impossible de localiser ce parcours automatiquement. Précise la ville ou l’adresse.' },
+    404,
+    corsHeaders
+  );
+}
+
 async function handleScanScorecard(
   request: Request,
   env: ScanWorkerEnv,
@@ -157,19 +306,24 @@ async function handleScanScorecard(
       ? body.mime_type
       : 'image/jpeg';
 
-  const knownPlayersHint = Array.isArray(body.known_players) && body.known_players.length > 0
-    ? `Joueurs habituels du groupe : ${body.known_players.join(', ')}.`
-    : '';
-  const knownCoursesHint = Array.isArray(body.known_courses) && body.known_courses.length > 0
-    ? `Parcours connus du groupe : ${body.known_courses.join(', ')}.`
-    : '';
+  const knownPlayersHint =
+    Array.isArray(body.known_players) && body.known_players.length > 0
+      ? `Joueurs habituels du groupe : ${body.known_players.join(', ')}.`
+      : '';
+  const knownCoursesHint =
+    Array.isArray(body.known_courses) && body.known_courses.length > 0
+      ? `Parcours connus du groupe : ${body.known_courses.join(', ')}.`
+      : '';
 
   const prompt = [
     'Tu es un expert en lecture OCR de cartes de score de golf (Québec / francophone / anglophone).',
     'Extrais fidèlement toutes les informations visibles sur cette photo de carte de score :',
     '- course_name : nom du club / parcours si lisible, sinon null.',
+    '- course_address : adresse postale du club si imprimée sur la carte, sinon null.',
+    '- course_city : ville du club si visible, sinon null.',
+    '- course_website : site web du club si imprimé sur la carte, sinon null.',
     '- played_on : date au format YYYY-MM-DD si lisible, sinon null.',
-    '- holes_played : 9 ou 18 selon le nombre de trous joués.',
+    '- holes_played : 9, 10, 11 ou 18 selon le nombre de trous joués.',
     '- holes : par, distance en verges (distance_yards) et handicap/stroke_index pour chaque trou visible.',
     '- players : pour chaque ligne de joueur manuscrite ou imprimée, son nom (raw_name) et son score brut par numéro de trou.',
     '- confidence_notes : liste brève en français de tout chiffre ambigu ou rature à faire vérifier par l’utilisateur.',
@@ -263,48 +417,17 @@ async function handleScanScorecard(
   return jsonResponse({ scorecard }, 200, corsHeaders);
 }
 
-async function handleGeocode(
+async function handleLegacyGeocode(
   url: URL,
+  env: ScanWorkerEnv,
   corsHeaders: Record<string, string>
 ): Promise<Response> {
   const query = url.searchParams.get('q')?.trim();
   if (!query || query.length < 3) {
     return jsonResponse({ error: 'Paramètre q requis (min 3 caractères).' }, 400, corsHeaders);
   }
-
-  const nominatimUrl = new URL('https://nominatim.openstreetmap.org/search');
-  nominatimUrl.searchParams.set('q', query);
-  nominatimUrl.searchParams.set('format', 'json');
-  nominatimUrl.searchParams.set('limit', '3');
-
-  const res = await fetch(nominatimUrl.toString(), {
-    headers: {
-      'User-Agent': 'Tee2Beer-Golf-PWA/1.0 (https://tee2beer.pages.dev)',
-      Accept: 'application/json',
-    },
-  });
-
-  if (!res.ok) {
-    return jsonResponse({ error: 'Service de géocodage indisponible.' }, 502, corsHeaders);
-  }
-
-  const items = (await res.json()) as Array<{
-    display_name: string;
-    lat: string;
-    lon: string;
-  }>;
-
-  return jsonResponse(
-    {
-      results: items.map((item) => ({
-        display_name: item.display_name,
-        latitude: Number(item.lat),
-        longitude: Number(item.lon),
-      })),
-    },
-    200,
-    corsHeaders
-  );
+  const found = await geocodeSingleQuery(query, env);
+  return jsonResponse({ results: found ? [found] : [] }, 200, corsHeaders);
 }
 
 export default {
@@ -319,7 +442,13 @@ export default {
 
     if (request.method === 'GET' && url.pathname === '/health') {
       return jsonResponse(
-        { ok: true, service: 'tee2beer-scan', model: env.GEMINI_MODEL },
+        {
+          ok: true,
+          service: 'tee2beer-scan',
+          model: env.GEMINI_MODEL,
+          gemini_configured: Boolean(env.GEMINI_API_KEY),
+          geocode_provider: env.GOOGLE_MAPS_API_KEY ? 'google' : 'nominatim',
+        },
         200,
         corsHeaders
       );
@@ -329,8 +458,12 @@ export default {
       return handleScanScorecard(request, env, corsHeaders);
     }
 
+    if (request.method === 'POST' && url.pathname === '/api/geocode-course') {
+      return handleGeocodeCourse(request, env, corsHeaders);
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/geocode') {
-      return handleGeocode(url, corsHeaders);
+      return handleLegacyGeocode(url, env, corsHeaders);
     }
 
     return jsonResponse({ error: 'Route introuvable.' }, 404, corsHeaders);
