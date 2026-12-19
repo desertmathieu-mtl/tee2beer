@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-fairway: #104431;
+  --color-fairway-dark: #0a3022;
+  --color-fairway-soft: #e6f0eb;
+  --color-linen: #f6f5f0;
+  --color-card: #ffffff;
+  --color-hairline: #e4e0d6;
+  --color-ink: #14201b;
+  --color-muted: #5a6a62;
+  --color-amber: #d48417;
+  --color-amber-soft: #fdf3e1;
+  --color-clay: #c44536;
+  --color-clay-soft: #fbece9;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-linen);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-image: radial-gradient(
+      circle at 50% -20%,
+      rgba(16, 68, 49, 0.06),
+      transparent 55%
+    );
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.score-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom thin horizontal scroll for hole-by-hole scorecards */
+.scorecard-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+.scorecard-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scorecard-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(20, 32, 27, 0.18);
+  border-radius: 9999px;
+}
+
+.safe-bottom {
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+}

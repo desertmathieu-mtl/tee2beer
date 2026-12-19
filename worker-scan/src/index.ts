@@ -1,0 +1,338 @@
+import { normalizeScannedScorecard } from './schema';
+
+interface ScanWorkerEnv extends Env {
+  GEMINI_API_KEY: string;
+  SUPABASE_URL?: string;
+  SUPABASE_ANON_KEY?: string;
+}
+
+const MAX_IMAGE_BASE64_BYTES = 8 * 1024 * 1024; // 8 Mo max
+
+const GEMINI_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    course_name: { type: 'STRING', nullable: true },
+    played_on: { type: 'STRING', nullable: true, description: 'Format YYYY-MM-DD si lisible' },
+    holes_played: { type: 'INTEGER' },
+    holes: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          hole_number: { type: 'INTEGER' },
+          par: { type: 'INTEGER' },
+          distance_yards: { type: 'INTEGER', nullable: true },
+          stroke_index: { type: 'INTEGER', nullable: true },
+        },
+        required: ['hole_number', 'par'],
+      },
+    },
+    players: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          raw_name: { type: 'STRING' },
+          scores: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                hole_number: { type: 'INTEGER' },
+                strokes: { type: 'INTEGER' },
+              },
+              required: ['hole_number', 'strokes'],
+            },
+          },
+        },
+        required: ['raw_name', 'scores'],
+      },
+    },
+    confidence_notes: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+    },
+  },
+  required: ['holes_played', 'holes', 'players'],
+};
+
+function buildCorsHeaders(request: Request, env: ScanWorkerEnv): Record<string, string> {
+  const origin = request.headers.get('Origin') ?? '';
+  const allowed = (env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const allowOrigin =
+    allowed.length === 0 || allowed.includes('*')
+      ? '*'
+      : allowed.includes(origin)
+        ? origin
+        : allowed[0];
+
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    Vary: 'Origin',
+  };
+}
+
+function jsonResponse(
+  body: unknown,
+  status: number,
+  corsHeaders: Record<string, string>
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...corsHeaders,
+    },
+  });
+}
+
+async function verifySupabaseJwtIfConfigured(
+  request: Request,
+  env: ScanWorkerEnv
+): Promise<boolean> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return true;
+  const authHeader = request.headers.get('Authorization');
+  if (!authHeader?.startsWith('Bearer ')) return false;
+
+  const verifyRes = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/auth/v1/user`, {
+    method: 'GET',
+    headers: {
+      Authorization: authHeader,
+      apikey: env.SUPABASE_ANON_KEY,
+    },
+  });
+  return verifyRes.ok;
+}
+
+async function handleScanScorecard(
+  request: Request,
+  env: ScanWorkerEnv,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  if (!env.GEMINI_API_KEY) {
+    return jsonResponse(
+      { error: 'GEMINI_API_KEY manquant sur le Worker Cloudflare.' },
+      500,
+      corsHeaders
+    );
+  }
+
+  const authorized = await verifySupabaseJwtIfConfigured(request, env);
+  if (!authorized) {
+    return jsonResponse({ error: 'Authentification requise.' }, 401, corsHeaders);
+  }
+
+  const contentLength = Number(request.headers.get('Content-Length') ?? '0');
+  if (contentLength > MAX_IMAGE_BASE64_BYTES + 65536) {
+    return jsonResponse({ error: 'Image trop volumineuse (max 8 Mo).' }, 413, corsHeaders);
+  }
+
+  let body: {
+    image_base64?: string;
+    mime_type?: string;
+    known_players?: string[];
+    known_courses?: string[];
+  };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return jsonResponse({ error: 'Corps JSON invalide.' }, 400, corsHeaders);
+  }
+
+  if (!body.image_base64 || typeof body.image_base64 !== 'string') {
+    return jsonResponse({ error: 'Champ image_base64 requis.' }, 400, corsHeaders);
+  }
+  if (body.image_base64.length > MAX_IMAGE_BASE64_BYTES) {
+    return jsonResponse({ error: 'Image encodée trop volumineuse.' }, 413, corsHeaders);
+  }
+
+  const mimeType =
+    typeof body.mime_type === 'string' && body.mime_type.startsWith('image/')
+      ? body.mime_type
+      : 'image/jpeg';
+
+  const knownPlayersHint = Array.isArray(body.known_players) && body.known_players.length > 0
+    ? `Joueurs habituels du groupe : ${body.known_players.join(', ')}.`
+    : '';
+  const knownCoursesHint = Array.isArray(body.known_courses) && body.known_courses.length > 0
+    ? `Parcours connus du groupe : ${body.known_courses.join(', ')}.`
+    : '';
+
+  const prompt = [
+    'Tu es un expert en lecture OCR de cartes de score de golf (Québec / francophone / anglophone).',
+    'Extrais fidèlement toutes les informations visibles sur cette photo de carte de score :',
+    '- course_name : nom du club / parcours si lisible, sinon null.',
+    '- played_on : date au format YYYY-MM-DD si lisible, sinon null.',
+    '- holes_played : 9 ou 18 selon le nombre de trous joués.',
+    '- holes : par, distance en verges (distance_yards) et handicap/stroke_index pour chaque trou visible.',
+    '- players : pour chaque ligne de joueur manuscrite ou imprimée, son nom (raw_name) et son score brut par numéro de trou.',
+    '- confidence_notes : liste brève en français de tout chiffre ambigu ou rature à faire vérifier par l’utilisateur.',
+    'Ne jamais inventer de scores manquants : omettre un trou illisible et le signaler dans confidence_notes.',
+    knownPlayersHint,
+    knownCoursesHint,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  const startedAt = Date.now();
+  const geminiRes = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': env.GEMINI_API_KEY,
+    },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: prompt },
+            {
+              inline_data: {
+                mime_type: mimeType,
+                data: body.image_base64,
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema: GEMINI_RESPONSE_SCHEMA,
+      },
+    }),
+  });
+
+  if (!geminiRes.ok) {
+    const errText = await geminiRes.text();
+    console.error(
+      JSON.stringify({
+        event: 'gemini_scan_error',
+        status: geminiRes.status,
+        duration_ms: Date.now() - startedAt,
+        detail: errText.slice(0, 400),
+      })
+    );
+    return jsonResponse(
+      { error: `Gemini API indisponible (HTTP ${geminiRes.status}).` },
+      502,
+      corsHeaders
+    );
+  }
+
+  const geminiJson = (await geminiRes.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+  const rawText = geminiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
+
+  let parsedRaw: unknown;
+  try {
+    parsedRaw = JSON.parse(rawText);
+  } catch {
+    return jsonResponse(
+      { error: 'Réponse IA non structurée. Réessaie avec une photo mieux éclairée.' },
+      502,
+      corsHeaders
+    );
+  }
+
+  const scorecard = normalizeScannedScorecard(parsedRaw);
+
+  console.log(
+    JSON.stringify({
+      event: 'scorecard_scanned',
+      model,
+      duration_ms: Date.now() - startedAt,
+      holes_played: scorecard.holes_played,
+      players_detected: scorecard.players.length,
+    })
+  );
+
+  return jsonResponse({ scorecard }, 200, corsHeaders);
+}
+
+async function handleGeocode(
+  url: URL,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const query = url.searchParams.get('q')?.trim();
+  if (!query || query.length < 3) {
+    return jsonResponse({ error: 'Paramètre q requis (min 3 caractères).' }, 400, corsHeaders);
+  }
+
+  const nominatimUrl = new URL('https://nominatim.openstreetmap.org/search');
+  nominatimUrl.searchParams.set('q', query);
+  nominatimUrl.searchParams.set('format', 'json');
+  nominatimUrl.searchParams.set('limit', '3');
+
+  const res = await fetch(nominatimUrl.toString(), {
+    headers: {
+      'User-Agent': 'Tee2Beer-Golf-PWA/1.0 (https://tee2beer.pages.dev)',
+      Accept: 'application/json',
+    },
+  });
+
+  if (!res.ok) {
+    return jsonResponse({ error: 'Service de géocodage indisponible.' }, 502, corsHeaders);
+  }
+
+  const items = (await res.json()) as Array<{
+    display_name: string;
+    lat: string;
+    lon: string;
+  }>;
+
+  return jsonResponse(
+    {
+      results: items.map((item) => ({
+        display_name: item.display_name,
+        latitude: Number(item.lat),
+        longitude: Number(item.lon),
+      })),
+    },
+    200,
+    corsHeaders
+  );
+}
+
+export default {
+  async fetch(request: Request, env: ScanWorkerEnv): Promise<Response> {
+    const corsHeaders = buildCorsHeaders(request, env);
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
+
+    const url = new URL(request.url);
+
+    if (request.method === 'GET' && url.pathname === '/health') {
+      return jsonResponse(
+        { ok: true, service: 'tee2beer-scan', model: env.GEMINI_MODEL },
+        200,
+        corsHeaders
+      );
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/scan-scorecard') {
+      return handleScanScorecard(request, env, corsHeaders);
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/geocode') {
+      return handleGeocode(url, corsHeaders);
+    }
+
+    return jsonResponse({ error: 'Route introuvable.' }, 404, corsHeaders);
+  },
+} satisfies ExportedHandler<ScanWorkerEnv>;

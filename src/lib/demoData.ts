@@ -1,0 +1,332 @@
+import type {
+  Course,
+  CourseReview,
+  Group,
+  GroupMember,
+  HeadToHeadDuel,
+  Hole,
+  Player,
+  PlayerStat,
+  Round,
+  RoundPlayer,
+  RoundScore,
+} from './database.types';
+
+/**
+ * Jeu de données d'aperçu utilisé UNIQUEMENT en mode démo hors-ligne
+ * lorsque VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY ne sont pas encore configurés.
+ */
+export const DEMO_PLAYERS: Player[] = [
+  {
+    id: 'p-mathieu',
+    auth_user_id: 'auth-mathieu',
+    display_name: 'Mathieu',
+    email: 'mathieu@tee2beer.club',
+    must_change_password: false,
+    is_guest: false,
+  },
+  {
+    id: 'p-pierre',
+    auth_user_id: 'auth-pierre',
+    display_name: 'Pierre',
+    email: 'pierre@tee2beer.club',
+    must_change_password: true,
+    is_guest: false,
+  },
+  {
+    id: 'p-laurence',
+    auth_user_id: 'auth-laurence',
+    display_name: 'Laurence',
+    email: 'laurence@tee2beer.club',
+    must_change_password: true,
+    is_guest: false,
+  },
+  {
+    id: 'p-marc',
+    auth_user_id: null,
+    display_name: 'Marc',
+    email: null,
+    must_change_password: false,
+    is_guest: true,
+  },
+  {
+    id: 'p-nicolas',
+    auth_user_id: null,
+    display_name: 'Nicolas',
+    email: null,
+    must_change_password: false,
+    is_guest: true,
+  },
+];
+
+export const DEMO_GROUP: Group = {
+  id: 'g-dimanche',
+  name: 'Les Golfeurs du dimanche',
+  invite_code: 'TEE2BEER',
+  created_by: 'p-mathieu',
+};
+
+export const DEMO_MEMBERS: GroupMember[] = DEMO_PLAYERS.map((player) => ({
+  group_id: DEMO_GROUP.id,
+  player_id: player.id,
+  role: player.id === 'p-mathieu' ? 'owner' : 'member',
+  player,
+}));
+
+export const DEMO_COURSES: Course[] = [
+  {
+    id: 'c-st-raphael',
+    name: 'Club de Golf Saint-Raphaël (Bleu)',
+    hole_count: 18,
+    par_total: 72,
+    course_rating: 70.4,
+    slope_rating: 126,
+    latitude: 45.4892,
+    longitude: -73.9228,
+    city: "L'Île-Bizard, QC",
+  },
+  {
+    id: 'c-la-prairie',
+    name: 'Golf La Prairie',
+    hole_count: 18,
+    par_total: 71,
+    course_rating: 69.2,
+    slope_rating: 121,
+    latitude: 45.3987,
+    longitude: -73.4951,
+    city: 'La Prairie, QC',
+  },
+  {
+    id: 'c-parc-olympique',
+    name: 'Golf Municipal de Montréal',
+    hole_count: 9,
+    par_total: 32,
+    course_rating: null,
+    slope_rating: null,
+    latitude: 45.5635,
+    longitude: -73.5536,
+    city: 'Montréal, QC',
+  },
+];
+
+const PARS_ST_RAPHAEL = [4, 5, 3, 4, 4, 3, 5, 4, 4, 4, 4, 3, 5, 4, 4, 3, 5, 4];
+const YARDS_ST_RAPHAEL = [375, 508, 162, 392, 355, 148, 515, 381, 404, 368, 395, 174, 522, 360, 412, 155, 498, 405];
+
+const PARS_LA_PRAIRIE = [4, 4, 3, 5, 4, 4, 3, 4, 4, 4, 5, 3, 4, 4, 3, 5, 4, 4];
+const YARDS_LA_PRAIRIE = [362, 384, 158, 496, 370, 344, 165, 391, 378, 350, 502, 149, 388, 366, 172, 510, 374, 396];
+
+const PARS_MTL = [4, 3, 4, 3, 4, 3, 4, 3, 4];
+const YARDS_MTL = [312, 142, 325, 136, 308, 155, 340, 128, 318];
+
+export const DEMO_HOLES: Hole[] = [
+  ...PARS_ST_RAPHAEL.map((par, idx) => ({
+    id: `h-sr-${idx + 1}`,
+    course_id: 'c-st-raphael',
+    hole_number: idx + 1,
+    par,
+    stroke_index: ((idx * 5) % 18) + 1,
+    distance_yards: YARDS_ST_RAPHAEL[idx],
+  })),
+  ...PARS_LA_PRAIRIE.map((par, idx) => ({
+    id: `h-lp-${idx + 1}`,
+    course_id: 'c-la-prairie',
+    hole_number: idx + 1,
+    par,
+    stroke_index: ((idx * 7) % 18) + 1,
+    distance_yards: YARDS_LA_PRAIRIE[idx],
+  })),
+  ...PARS_MTL.map((par, idx) => ({
+    id: `h-mt-${idx + 1}`,
+    course_id: 'c-parc-olympique',
+    hole_number: idx + 1,
+    par,
+    stroke_index: idx + 1,
+    distance_yards: YARDS_MTL[idx],
+  })),
+];
+
+export const DEMO_REVIEWS: CourseReview[] = [
+  {
+    id: 'rev-1',
+    group_id: DEMO_GROUP.id,
+    course_id: 'c-st-raphael',
+    player_id: 'p-mathieu',
+    price_per_person: 88,
+    accessibility_rating: 4.5,
+    course_quality_rating: 4.5,
+    greens_quality_rating: 4.8,
+    difficulty_rating: 4.0,
+    practice_rating: 4.2,
+    location_rating: 4.7,
+    value_rating: 4.0,
+    beer_rating: 4.8,
+    play_again: 'yes',
+    comment: 'Superbes greens rapides et terrasse parfaite pour la pinte d’après-partie.',
+  },
+  {
+    id: 'rev-2',
+    group_id: DEMO_GROUP.id,
+    course_id: 'c-st-raphael',
+    player_id: 'p-pierre',
+    price_per_person: 88,
+    accessibility_rating: 4.0,
+    course_quality_rating: 4.6,
+    greens_quality_rating: 4.5,
+    difficulty_rating: 4.2,
+    practice_rating: 4.0,
+    location_rating: 4.6,
+    value_rating: 3.8,
+    beer_rating: 4.5,
+    play_again: 'yes',
+    comment: 'Le 17 pardonne zéro slice mais super entretien.',
+  },
+  {
+    id: 'rev-3',
+    group_id: DEMO_GROUP.id,
+    course_id: 'c-la-prairie',
+    player_id: 'p-laurence',
+    price_per_person: 72,
+    accessibility_rating: 4.8,
+    course_quality_rating: 4.0,
+    greens_quality_rating: 3.9,
+    difficulty_rating: 3.5,
+    practice_rating: 3.5,
+    location_rating: 4.1,
+    value_rating: 4.5,
+    beer_rating: 4.2,
+    play_again: 'yes',
+    comment: 'Bon rapport qualité/prix sur la Rive-Sud, rythme de jeu fluide.',
+  },
+  {
+    id: 'rev-4',
+    group_id: DEMO_GROUP.id,
+    course_id: 'c-parc-olympique',
+    player_id: 'p-mathieu',
+    price_per_person: 34,
+    accessibility_rating: 5.0,
+    course_quality_rating: 3.2,
+    greens_quality_rating: 3.0,
+    difficulty_rating: 2.5,
+    practice_rating: 2.5,
+    location_rating: 4.2,
+    value_rating: 4.6,
+    beer_rating: 3.6,
+    play_again: 'maybe',
+    comment: 'Idéal en fin d’après-midi pour un 9 trous rapide en ville.',
+  },
+];
+
+// Round 1: Remontada spectaculaire de Mathieu sur Pierre (Pierre menait de 5 coups au trou 11!)
+const R1_MATHIEU = [6, 6, 4, 5, 5, 4, 6, 5, 5, 5, 5, 3, 4, 4, 4, 3, 5, 4]; // 83
+const R1_PIERRE =  [4, 5, 3, 4, 5, 3, 5, 4, 4, 4, 4, 5, 7, 6, 6, 5, 6, 5]; // 85 (menait 45 vs 56 = +11 au trou 11!)
+const R1_LAURENCE = [5, 6, 4, 5, 5, 4, 6, 5, 5, 5, 5, 4, 5, 5, 5, 4, 6, 5]; // 89
+
+// Round 2: La Prairie 18 trous
+const R2_MATHIEU = [5, 5, 3, 6, 5, 4, 4, 5, 5, 4, 6, 4, 5, 5, 4, 5, 5, 4]; // 84
+const R2_PIERRE =  [4, 5, 4, 5, 4, 5, 3, 4, 5, 5, 5, 3, 5, 4, 4, 6, 4, 5]; // 80
+const R2_MARC =    [6, 5, 4, 6, 5, 5, 4, 6, 5, 5, 6, 4, 6, 5, 4, 6, 5, 5]; // 92
+
+// Round 3: 9 trous rapide
+const R3_LAURENCE = [4, 4, 5, 3, 5, 3, 4, 4, 4]; // 36
+const R3_MATHIEU =  [5, 3, 4, 4, 5, 4, 5, 3, 5]; // 38
+const R3_NICOLAS =  [5, 4, 5, 4, 5, 4, 5, 4, 5]; // 41
+
+function buildScores(roundId: string, playerId: string, pars: number[], strokes: number[]): RoundScore[] {
+  return strokes.map((s, idx) => ({
+    id: `${roundId}-${playerId}-${idx + 1}`,
+    round_id: roundId,
+    player_id: playerId,
+    hole_number: idx + 1,
+    par: pars[idx],
+    strokes: s,
+  }));
+}
+
+export const DEMO_ROUNDS: Round[] = [
+  {
+    id: 'r-2026-09-14',
+    group_id: DEMO_GROUP.id,
+    course_id: 'c-st-raphael',
+    played_on: '2026-09-14',
+    holes_played: 18,
+    stroke_winner_id: 'p-mathieu',
+    hole_play_winner_id: 'p-pierre',
+    remontada_player_id: 'p-mathieu',
+    house_of_cards_player_id: 'p-pierre',
+  },
+  {
+    id: 'r-2026-08-22',
+    group_id: DEMO_GROUP.id,
+    course_id: 'c-la-prairie',
+    played_on: '2026-08-22',
+    holes_played: 18,
+    stroke_winner_id: 'p-pierre',
+    hole_play_winner_id: 'p-pierre',
+    remontada_player_id: null,
+    house_of_cards_player_id: null,
+  },
+  {
+    id: 'r-2025-10-04',
+    group_id: DEMO_GROUP.id,
+    course_id: 'c-parc-olympique',
+    played_on: '2025-10-04',
+    holes_played: 9,
+    stroke_winner_id: 'p-laurence',
+    hole_play_winner_id: 'p-laurence',
+    remontada_player_id: null,
+    house_of_cards_player_id: null,
+  },
+];
+
+export const DEMO_ROUND_SCORES: RoundScore[] = [
+  ...buildScores('r-2026-09-14', 'p-mathieu', PARS_ST_RAPHAEL, R1_MATHIEU),
+  ...buildScores('r-2026-09-14', 'p-pierre', PARS_ST_RAPHAEL, R1_PIERRE),
+  ...buildScores('r-2026-09-14', 'p-laurence', PARS_ST_RAPHAEL, R1_LAURENCE),
+  ...buildScores('r-2026-08-22', 'p-mathieu', PARS_LA_PRAIRIE, R2_MATHIEU),
+  ...buildScores('r-2026-08-22', 'p-pierre', PARS_LA_PRAIRIE, R2_PIERRE),
+  ...buildScores('r-2026-08-22', 'p-marc', PARS_LA_PRAIRIE, R2_MARC),
+  ...buildScores('r-2025-10-04', 'p-laurence', PARS_MTL, R3_LAURENCE),
+  ...buildScores('r-2025-10-04', 'p-mathieu', PARS_MTL, R3_MATHIEU),
+  ...buildScores('r-2025-10-04', 'p-nicolas', PARS_MTL, R3_NICOLAS),
+];
+
+export const DEMO_ROUND_PLAYERS: RoundPlayer[] = [
+  { round_id: 'r-2026-09-14', player_id: 'p-mathieu', holes_completed: 18, total_strokes: 83, par_total: 72, equiv_18: 83, score_differential: 11.3, is_whs_exact: true },
+  { round_id: 'r-2026-09-14', player_id: 'p-pierre', holes_completed: 18, total_strokes: 85, par_total: 72, equiv_18: 85, score_differential: 13.1, is_whs_exact: true },
+  { round_id: 'r-2026-09-14', player_id: 'p-laurence', holes_completed: 18, total_strokes: 89, par_total: 72, equiv_18: 89, score_differential: 16.7, is_whs_exact: true },
+
+  { round_id: 'r-2026-08-22', player_id: 'p-pierre', holes_completed: 18, total_strokes: 80, par_total: 71, equiv_18: 80, score_differential: 10.1, is_whs_exact: true },
+  { round_id: 'r-2026-08-22', player_id: 'p-mathieu', holes_completed: 18, total_strokes: 84, par_total: 71, equiv_18: 84, score_differential: 13.8, is_whs_exact: true },
+  { round_id: 'r-2026-08-22', player_id: 'p-marc', holes_completed: 18, total_strokes: 92, par_total: 71, equiv_18: 92, score_differential: 21.3, is_whs_exact: true },
+
+  { round_id: 'r-2025-10-04', player_id: 'p-laurence', holes_completed: 9, total_strokes: 36, par_total: 32, equiv_18: 72, score_differential: 8.0, is_whs_exact: false },
+  { round_id: 'r-2025-10-04', player_id: 'p-mathieu', holes_completed: 9, total_strokes: 38, par_total: 32, equiv_18: 76, score_differential: 12.0, is_whs_exact: false },
+  { round_id: 'r-2025-10-04', player_id: 'p-nicolas', holes_completed: 9, total_strokes: 41, par_total: 32, equiv_18: 82, score_differential: 18.0, is_whs_exact: false },
+];
+
+export const DEMO_PLAYER_STATS: PlayerStat[] = [
+  // Saison 0 (Toutes saisons)
+  { group_id: DEMO_GROUP.id, player_id: 'p-mathieu', season_year: 0, rounds_played: 3, avg_equiv_18: 81.0, best_equiv_18: 76.0, stroke_wins: 1, hole_play_wins: 0, remontada_count: 1, house_of_cards_count: 0, handicap_index: 9.3, handicap_is_estimated: true },
+  { group_id: DEMO_GROUP.id, player_id: 'p-pierre', season_year: 0, rounds_played: 2, avg_equiv_18: 82.5, best_equiv_18: 80.0, stroke_wins: 1, hole_play_wins: 2, remontada_count: 0, house_of_cards_count: 1, handicap_index: null, handicap_is_estimated: false },
+  { group_id: DEMO_GROUP.id, player_id: 'p-laurence', season_year: 0, rounds_played: 2, avg_equiv_18: 80.5, best_equiv_18: 72.0, stroke_wins: 1, hole_play_wins: 1, remontada_count: 0, house_of_cards_count: 0, handicap_index: null, handicap_is_estimated: true },
+  { group_id: DEMO_GROUP.id, player_id: 'p-marc', season_year: 0, rounds_played: 1, avg_equiv_18: 92.0, best_equiv_18: 92.0, stroke_wins: 0, hole_play_wins: 0, remontada_count: 0, house_of_cards_count: 0, handicap_index: null, handicap_is_estimated: false },
+  { group_id: DEMO_GROUP.id, player_id: 'p-nicolas', season_year: 0, rounds_played: 1, avg_equiv_18: 82.0, best_equiv_18: 82.0, stroke_wins: 0, hole_play_wins: 0, remontada_count: 0, house_of_cards_count: 0, handicap_index: null, handicap_is_estimated: true },
+  // 2026
+  { group_id: DEMO_GROUP.id, player_id: 'p-pierre', season_year: 2026, rounds_played: 2, avg_equiv_18: 82.5, best_equiv_18: 80.0, stroke_wins: 1, hole_play_wins: 2, remontada_count: 0, house_of_cards_count: 1, handicap_index: null, handicap_is_estimated: false },
+  { group_id: DEMO_GROUP.id, player_id: 'p-mathieu', season_year: 2026, rounds_played: 2, avg_equiv_18: 83.5, best_equiv_18: 83.0, stroke_wins: 1, hole_play_wins: 0, remontada_count: 1, house_of_cards_count: 0, handicap_index: null, handicap_is_estimated: false },
+  { group_id: DEMO_GROUP.id, player_id: 'p-laurence', season_year: 2026, rounds_played: 1, avg_equiv_18: 89.0, best_equiv_18: 89.0, stroke_wins: 0, hole_play_wins: 0, remontada_count: 0, house_of_cards_count: 0, handicap_index: null, handicap_is_estimated: false },
+  { group_id: DEMO_GROUP.id, player_id: 'p-marc', season_year: 2026, rounds_played: 1, avg_equiv_18: 92.0, best_equiv_18: 92.0, stroke_wins: 0, hole_play_wins: 0, remontada_count: 0, house_of_cards_count: 0, handicap_index: null, handicap_is_estimated: false },
+  // 2025
+  { group_id: DEMO_GROUP.id, player_id: 'p-laurence', season_year: 2025, rounds_played: 1, avg_equiv_18: 72.0, best_equiv_18: 72.0, stroke_wins: 1, hole_play_wins: 1, remontada_count: 0, house_of_cards_count: 0, handicap_index: null, handicap_is_estimated: true },
+  { group_id: DEMO_GROUP.id, player_id: 'p-mathieu', season_year: 2025, rounds_played: 1, avg_equiv_18: 76.0, best_equiv_18: 76.0, stroke_wins: 0, hole_play_wins: 0, remontada_count: 0, house_of_cards_count: 0, handicap_index: null, handicap_is_estimated: true },
+  { group_id: DEMO_GROUP.id, player_id: 'p-nicolas', season_year: 2025, rounds_played: 1, avg_equiv_18: 82.0, best_equiv_18: 82.0, stroke_wins: 0, hole_play_wins: 0, remontada_count: 0, house_of_cards_count: 0, handicap_index: null, handicap_is_estimated: true },
+];
+
+export const DEMO_DUELS: HeadToHeadDuel[] = [
+  { player_a_id: 'p-mathieu', player_b_id: 'p-pierre', matches_played: 2, player_a_wins: 1, player_b_wins: 1, ties: 0, avg_stroke_diff: -1.0 },
+  { player_a_id: 'p-laurence', player_b_id: 'p-mathieu', matches_played: 2, player_a_wins: 1, player_b_wins: 1, ties: 0, avg_stroke_diff: -2.0 },
+  { player_a_id: 'p-laurence', player_b_id: 'p-pierre', matches_played: 1, player_a_wins: 0, player_b_wins: 1, ties: 0, avg_stroke_diff: -4.0 },
+  { player_a_id: 'p-marc', player_b_id: 'p-mathieu', matches_played: 1, player_a_wins: 0, player_b_wins: 1, ties: 0, avg_stroke_diff: -8.0 },
+  { player_a_id: 'p-marc', player_b_id: 'p-pierre', matches_played: 1, player_a_wins: 0, player_b_wins: 1, ties: 0, avg_stroke_diff: -12.0 },
+  { player_a_id: 'p-mathieu', player_b_id: 'p-nicolas', matches_played: 1, player_a_wins: 1, player_b_wins: 0, ties: 0, avg_stroke_diff: 3.0 },
+];
