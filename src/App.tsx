@@ -103,16 +103,27 @@ export function App() {
 
       {/* Erreur globale de chargement */}
       {data.error && (
-        <div className="mx-4 mt-4 flex items-center justify-between gap-2 rounded-2xl border border-[var(--color-clay)]/25 bg-[var(--color-clay-soft)] px-3.5 py-2.5 text-xs text-[var(--color-clay)]">
-          <span>{data.error}</span>
-          <button
-            type="button"
-            onClick={() => void data.refresh()}
-            className="inline-flex shrink-0 items-center gap-1 font-semibold underline"
-          >
-            <RefreshCw className="h-3 w-3" />
-            Réessayer
-          </button>
+        <div className="mx-4 mt-4 space-y-2 rounded-2xl border border-[var(--color-clay)]/25 bg-[var(--color-clay-soft)] px-3.5 py-3 text-xs text-[var(--color-clay)]">
+          <p className="break-words leading-relaxed">{data.error}</p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void data.refresh()}
+              className="inline-flex shrink-0 items-center gap-1 font-semibold underline"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Réessayer
+            </button>
+            {!data.currentPlayer && (
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="font-semibold underline opacity-80 hover:opacity-100"
+              >
+                Se déconnecter
+              </button>
+            )}
+          </div>
         </div>
       )}
 

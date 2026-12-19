@@ -184,16 +184,29 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     setError(null);
 
     try {
-      const { data: playerRow, error: playerErr } = await supabase
+      let { data: playerRow, error: playerErr } = await supabase
         .from('players')
         .select('*')
         .eq('auth_user_id', session.user.id)
         .maybeSingle();
 
       if (playerErr) throw playerErr;
+
+      // Fallback si auth_user_id n'est pas encore lié mais que l'email correspond
+      if (!playerRow && session.user.email) {
+        const byEmail = await supabase
+          .from('players')
+          .select('*')
+          .ilike('email', session.user.email)
+          .maybeSingle();
+        if (!byEmail.error && byEmail.data) {
+          playerRow = byEmail.data;
+        }
+      }
+
       if (!playerRow) {
         throw new Error(
-          "Aucun profil joueur n'est lié à ce compte. Demande à l'administrateur du groupe de lier ton compte."
+          `Aucun profil joueur lié à ${session.user.email ?? 'ce compte'} (auth_user_id: ${session.user.id}). Vérifie public.players.auth_user_id et les politiques RLS dans Supabase.`
         );
       }
       setCurrentPlayer(playerRow as Player);
