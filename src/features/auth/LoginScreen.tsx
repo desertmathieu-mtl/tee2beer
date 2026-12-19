@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Beer, Flag, Lock, Mail, Sparkles } from 'lucide-react';
+import { Beer, Flag, Lock, Mail, Sparkles, UserPlus } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 interface LoginScreenProps {
@@ -7,10 +7,12 @@ interface LoginScreenProps {
 }
 
 export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -23,17 +25,40 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
 
     setSubmitting(true);
     setError(null);
-    const { error: authErr } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    if (authErr) {
-      setError(
-        authErr.message === 'Invalid login credentials'
-          ? 'Courriel ou mot de passe incorrect.'
-          : authErr.message
-      );
+    setNotice(null);
+
+    if (mode === 'signin') {
+      const { error: authErr } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (authErr) {
+        setError(
+          authErr.message === 'Invalid login credentials'
+            ? 'Courriel ou mot de passe incorrect. Si c’est ta 1re visite, utilise « Activer mon compte ».'
+            : authErr.message
+        );
+      }
+    } else {
+      if (password.length < 8) {
+        setError('Choisis un mot de passe d’au moins 8 caractères.');
+        setSubmitting(false);
+        return;
+      }
+      const { data, error: signUpErr } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+      });
+      if (signUpErr) {
+        setError(signUpErr.message);
+      } else if (!data.session) {
+        setNotice(
+          'Compte créé ! Vérifie ta boîte courriel pour confirmer ton adresse, puis connecte-toi.'
+        );
+        setMode('signin');
+      }
     }
+
     setSubmitting(false);
   }
 
@@ -60,9 +85,44 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
           du 19e trou.
         </p>
 
+        {/* Sélecteur Connexion / 1re activation */}
+        <div className="mt-6 grid grid-cols-2 gap-1 rounded-2xl border border-[var(--color-hairline)] bg-white p-1">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signin');
+              setError(null);
+              setNotice(null);
+            }}
+            className={`rounded-xl py-2 text-xs font-semibold transition ${
+              mode === 'signin'
+                ? 'bg-[var(--color-fairway)] text-white shadow-2xs'
+                : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+            }`}
+          >
+            Connexion
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signup');
+              setError(null);
+              setNotice(null);
+            }}
+            className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
+              mode === 'signup'
+                ? 'bg-[var(--color-fairway)] text-white shadow-2xs'
+                : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+            }`}
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            Activer mon compte
+          </button>
+        </div>
+
         <form
           onSubmit={handleSubmit}
-          className="mt-7 space-y-4 rounded-3xl border border-[var(--color-hairline)] bg-white p-5 shadow-xs"
+          className="mt-3 space-y-4 rounded-3xl border border-[var(--color-hairline)] bg-white p-5 shadow-xs"
         >
           <div>
             <label htmlFor="login-email" className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
@@ -77,7 +137,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="mathieu@exemple.com"
+                placeholder="desert.mathieu@gmail.com"
                 className="w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 py-3 pl-10 pr-3.5 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-fairway)] focus:bg-white"
               />
             </div>
@@ -93,10 +153,11 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
                 id="login-password"
                 type="password"
                 required
-                autoComplete="current-password"
+                minLength={mode === 'signup' ? 8 : undefined}
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder={mode === 'signup' ? '8 caractères minimum' : '••••••••'}
                 className="w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 py-3 pl-10 pr-3.5 text-sm text-[var(--color-ink)] outline-none transition focus:border-[var(--color-fairway)] focus:bg-white"
               />
             </div>
@@ -108,13 +169,25 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
             </div>
           )}
 
+          {notice && (
+            <div className="rounded-xl border border-[var(--color-fairway)]/25 bg-[var(--color-fairway-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-fairway)]">
+              {notice}
+            </div>
+          )}
+
           <button
             id="login-submit"
             type="submit"
             disabled={submitting}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--color-fairway)] py-3.5 text-sm font-semibold text-white transition hover:bg-[var(--color-fairway-dark)] active:scale-[0.99] disabled:opacity-60"
           >
-            {submitting ? 'Connexion…' : 'Se connecter'}
+            {submitting
+              ? mode === 'signin'
+                ? 'Connexion…'
+                : 'Activation…'
+              : mode === 'signin'
+                ? 'Se connecter'
+                : 'Activer et lier mon profil'}
           </button>
         </form>
 
