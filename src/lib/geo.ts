@@ -63,23 +63,23 @@ export const VERDICT_META: Record<
 > = {
   yes: {
     label: 'À refaire',
-    color: '#104431',
-    pillClass: 'bg-[#e6f0eb] text-[#104431]',
+    color: '#059669',
+    pillClass: 'bg-emerald-100 text-emerald-800',
   },
   maybe: {
     label: 'Peut-être',
-    color: '#d48417',
-    pillClass: 'bg-[#fdf3e1] text-[#9e5d06]',
+    color: '#f59e0b',
+    pillClass: 'bg-amber-100 text-amber-800',
   },
   no: {
     label: 'À éviter',
-    color: '#c44536',
-    pillClass: 'bg-[#fbece9] text-[#c44536]',
+    color: '#e11d48',
+    pillClass: 'bg-rose-100 text-rose-700',
   },
   unrated: {
     label: 'Non évalué',
-    color: '#6b7280',
-    pillClass: 'bg-[#ecebe6] text-[#5a6a62]',
+    color: '#64748b',
+    pillClass: 'bg-slate-100 text-slate-600',
   },
 };
 

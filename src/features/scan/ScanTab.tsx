@@ -257,7 +257,6 @@ export function ScanTab({
         let resolvedAddress = newCourseAddress.trim() || null;
         let resolvedCity = newCourseCity.trim() || null;
 
-        // Géocodage automatique non-bloquant si le Worker est configuré et les coords absentes
         if (lat === null && lng === null && isScanWorkerConfigured && !isDemo) {
           try {
             const geo = await geocodeCourseWithWorker({
@@ -271,7 +270,7 @@ export function ScanTab({
             if (!resolvedAddress && geo.address) resolvedAddress = geo.address;
             if (!resolvedCity && geo.city) resolvedCity = geo.city;
           } catch {
-            // Ne jamais bloquer l'enregistrement d'une partie si Nominatim échoue
+            // Non-bloquant
           }
         }
 
@@ -339,17 +338,33 @@ export function ScanTab({
   }
 
   return (
-    <section className="space-y-4">
-      <header>
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--color-amber)]">
-          Cloudflare Worker • Gemini Flash + GPS
-        </p>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--color-ink)]">
-          Scanner une carte
-        </h1>
+    <section className="space-y-5">
+      {/* Bannière Hero */}
+      <header className="hero-fairway relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-6">
+        <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
+              Cloudflare Worker • Gemini Flash + GPS
+            </p>
+            <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Scanner une carte de score
+            </h1>
+          </div>
+          {scanned && (
+            <button
+              type="button"
+              onClick={resetScan}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl bg-white/15 px-3.5 text-xs font-extrabold text-white transition hover:bg-white/25"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Nouveau scan
+            </button>
+          )}
+        </div>
       </header>
 
-      {/* Inputs fichiers cachés (caméra native + galerie) */}
+      {/* Inputs fichiers cachés */}
       <input
         ref={cameraInputRef}
         type="file"
@@ -367,35 +382,35 @@ export function ScanTab({
       />
 
       {!scanned ? (
-        <div className="space-y-4">
-          <div className="rounded-3xl border border-[var(--color-hairline)] bg-white p-5 text-center shadow-2xs">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-[var(--color-fairway-soft)] text-[var(--color-fairway)]">
+        <div className="mx-auto max-w-2xl space-y-4">
+          <div className="fun-card rounded-3xl p-6 text-center sm:p-8">
+            <div className="hero-fairway mx-auto flex h-18 w-18 items-center justify-center rounded-3xl text-white shadow-md">
               {scanning ? (
-                <Loader2 className="h-8 w-8 animate-spin" />
+                <Loader2 className="h-9 w-9 animate-spin text-amber-300" />
               ) : (
-                <Camera className="h-8 w-8" />
+                <Camera className="h-9 w-9 text-amber-300" />
               )}
             </div>
 
-            <h2 className="mt-4 text-base font-bold text-[var(--color-ink)]">
+            <h2 className="font-display mt-5 text-xl font-extrabold text-[var(--color-ink)]">
               {scanning
                 ? 'Analyse Gemini Flash en cours…'
                 : 'Photographie ta carte de score papier'}
             </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-muted)]">
-              Le worker IA extrait le parcours, son adresse/ville (pour la carte GPS), la date, le
-              par par trou et les scores de chaque joueur. Tu valides avant sauvegarde.
+            <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[var(--color-muted)] sm:text-sm">
+              L'IA lit le parcours, son adresse/ville (pour la carte GPS), la date, le par par trou
+              et tous les scores. Tu vérifies et ajustes avant de calculer les badges !
             </p>
 
-            <div className="mt-5 grid grid-cols-2 gap-2.5">
+            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 id="scan-camera-btn"
                 type="button"
                 disabled={scanning}
                 onClick={() => cameraInputRef.current?.click()}
-                className="flex items-center justify-center gap-2 rounded-2xl bg-[var(--color-fairway)] py-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--color-fairway-dark)] active:scale-[0.99] disabled:opacity-60"
+                className="hero-fairway flex min-h-[52px] items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
               >
-                <Camera className="h-4 w-4" />
+                <Camera className="h-5 w-5" />
                 Prendre photo
               </button>
 
@@ -404,25 +419,23 @@ export function ScanTab({
                 type="button"
                 disabled={scanning}
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)] py-3.5 text-xs font-semibold text-[var(--color-ink)] transition hover:bg-white active:scale-[0.99] disabled:opacity-60"
+                className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border-2 border-[var(--color-hairline)] bg-[var(--color-linen)] px-4 text-sm font-extrabold text-[var(--color-ink)] transition hover:border-emerald-300 hover:bg-white active:scale-[0.99] disabled:opacity-60"
               >
-                <Upload className="h-4 w-4" />
-                Importer photo
+                <Upload className="h-5 w-5 text-emerald-600" />
+                Importer une image
               </button>
             </div>
           </div>
 
           {!isScanWorkerConfigured && (
-            <div className="rounded-2xl border border-[var(--color-amber)]/35 bg-[var(--color-amber-soft)]/70 p-4 text-xs text-[#704204]">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-amber)]" />
+            <div className="rounded-3xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <div>
-                  <p className="font-semibold">Worker de scan non configuré</p>
+                  <p className="font-bold">Worker de scan non configuré</p>
                   <p className="mt-0.5 leading-relaxed">
-                    Déploie <code className="rounded bg-white/70 px-1">worker-scan</code> sur
-                    Cloudflare avec le secret{' '}
-                    <code className="rounded bg-white/70 px-1">GEMINI_API_KEY</code>, puis renseigne{' '}
-                    <code className="rounded bg-white/70 px-1">VITE_SCAN_WORKER_URL</code>.
+                    Configure <code className="rounded bg-white/80 px-1">VITE_SCAN_WORKER_URL</code>{' '}
+                    avec le secret <code className="rounded bg-white/80 px-1">GEMINI_API_KEY</code>.
                   </p>
                 </div>
               </div>
@@ -431,9 +444,9 @@ export function ScanTab({
                   id="simulate-scan-btn"
                   type="button"
                   onClick={runDemoScanSimulation}
-                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--color-ink)] py-2.5 text-xs font-semibold text-white"
+                  className="hero-beer mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl text-xs font-extrabold text-slate-950 shadow-sm"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--color-amber)]" />
+                  <Sparkles className="h-4 w-4" />
                   Simuler un scan IA (tester la validation)
                 </button>
               )}
@@ -445,304 +458,329 @@ export function ScanTab({
               id="simulate-scan-btn"
               type="button"
               onClick={runDemoScanSimulation}
-              className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[var(--color-ink)] py-3 text-xs font-semibold text-white"
+              className="hero-beer flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[var(--color-amber)]" />
+              <Sparkles className="h-4 w-4" />
               Simuler un scan IA (aperçu démo)
             </button>
           )}
 
           {error && (
-            <div className="rounded-2xl border border-[var(--color-clay)]/25 bg-[var(--color-clay-soft)] p-3.5 text-xs font-medium text-[var(--color-clay)]">
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-700">
               {error}
             </div>
           )}
         </div>
       ) : (
-        /* Écran de validation / correction humaine avant enregistrement */
-        <div className="space-y-4">
-          {previewUrl && (
-            <div className="overflow-hidden rounded-2xl border border-[var(--color-hairline)] bg-white">
-              <img
-                src={previewUrl}
-                alt="Aperçu de la carte scannée"
-                className="max-h-44 w-full object-cover"
-              />
-            </div>
-          )}
-
-          {scanned.confidence_notes && scanned.confidence_notes.length > 0 && (
-            <div className="rounded-2xl bg-[var(--color-amber-soft)]/80 px-3.5 py-2.5 text-xs text-[#704204]">
-              {scanned.confidence_notes.map((note, idx) => (
-                <p key={idx}>• {note}</p>
-              ))}
-            </div>
-          )}
-
-          {/* Validation Parcours & Date */}
-          <div className="space-y-3 rounded-3xl border border-[var(--color-hairline)] bg-white p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-[var(--color-ink)]">
-                1. Vérifie le parcours & la date
-              </h2>
-              <button
-                type="button"
-                onClick={resetScan}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-muted)] hover:text-[var(--color-ink)]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Refaire
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-                Parcours
-              </label>
-              <select
-                value={selectedCourseId}
-                onChange={(e) => setSelectedCourseId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 px-3 py-2 text-sm font-medium outline-none focus:border-[var(--color-fairway)]"
-              >
-                {courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-                <option value="__new__">+ Créer un nouveau parcours…</option>
-              </select>
-            </div>
-
-            {selectedCourseId === '__new__' && (
-              <div className="space-y-2.5 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/45 p-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-                    Nom du nouveau parcours
-                  </label>
-                  <input
-                    type="text"
-                    value={newCourseName}
-                    onChange={(e) => {
-                      setNewCourseName(e.target.value);
-                      setNewCourseLat(null);
-                      setNewCourseLng(null);
-                    }}
-                    placeholder="Nom détecté sur la carte"
-                    className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm outline-none focus:border-[var(--color-fairway)]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-                      Adresse (optionnel)
-                    </label>
-                    <input
-                      type="text"
-                      value={newCourseAddress}
-                      onChange={(e) => setNewCourseAddress(e.target.value)}
-                      placeholder="Ex. 1295 Rang St-Raphaël"
-                      className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[var(--color-fairway)]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-                      Ville (optionnel)
-                    </label>
-                    <input
-                      type="text"
-                      value={newCourseCity}
-                      onChange={(e) => setNewCourseCity(e.target.value)}
-                      placeholder="Ex. La Prairie, QC"
-                      className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[var(--color-fairway)]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-                    Site web / réservation (optionnel)
-                  </label>
-                  <input
-                    type="url"
-                    value={newCourseWebsite}
-                    onChange={(e) => setNewCourseWebsite(e.target.value)}
-                    placeholder="https://..."
-                    className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[var(--color-fairway)]"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="inline-flex items-center gap-1 text-[11px] text-[var(--color-muted)]">
-                    <MapPin className="h-3.5 w-3.5 text-[var(--color-fairway)]" />
-                    {newCourseLat !== null && newCourseLng !== null
-                      ? `GPS prêt (${newCourseLat.toFixed(4)}, ${newCourseLng.toFixed(4)})`
-                      : 'Géocodage auto à la sauvegarde'}
-                  </span>
-                  {isScanWorkerConfigured && (
-                    <button
-                      type="button"
-                      disabled={geocoding}
-                      onClick={() => void handleGeocodeNewCourse()}
-                      className="inline-flex items-center gap-1 rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[var(--color-fairway)] ring-1 ring-[var(--color-fairway)]/30 hover:bg-[var(--color-fairway-soft)] disabled:opacity-60"
-                    >
-                      {geocoding ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <LocateFixed className="h-3 w-3" />
-                      )}
-                      Géocoder
-                    </button>
-                  )}
-                </div>
-
-                {geocodeMsg && (
-                  <p className="text-[11px] font-medium text-[var(--color-fairway)]">{geocodeMsg}</p>
-                )}
+        /* Écran de validation responsive : 2 colonnes sur Desktop, empilé sur Mobile */
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+          {/* Colonne gauche : Aperçu + Étapes 1 & 2 */}
+          <div className="space-y-4 lg:col-span-5">
+            {previewUrl && (
+              <div className="fun-card overflow-hidden rounded-3xl">
+                <img
+                  src={previewUrl}
+                  alt="Aperçu de la carte scannée"
+                  className="max-h-56 w-full object-cover"
+                />
               </div>
             )}
 
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-                Date de la partie
-              </label>
-              <input
-                type="date"
-                value={playedOn}
-                onChange={(e) => setPlayedOn(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 px-3 py-2 text-sm outline-none focus:border-[var(--color-fairway)]"
-              />
+            {scanned.confidence_notes && scanned.confidence_notes.length > 0 && (
+              <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950">
+                {scanned.confidence_notes.map((note, idx) => (
+                  <p key={idx}>• {note}</p>
+                ))}
+              </div>
+            )}
+
+            {/* Étape 1 : Parcours & Date */}
+            <div className="fun-card space-y-3 rounded-3xl p-4 sm:p-5">
+              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                1. Parcours & Date
+              </h2>
+
+              <div>
+                <label
+                  htmlFor="scan-course-select"
+                  className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+                >
+                  Parcours
+                </label>
+                <select
+                  id="scan-course-select"
+                  value={selectedCourseId}
+                  onChange={(e) => setSelectedCourseId(e.target.value)}
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-3 py-2 text-sm font-semibold focus:border-emerald-500 focus:bg-white"
+                >
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                  <option value="__new__">+ Créer un nouveau parcours…</option>
+                </select>
+              </div>
+
+              {selectedCourseId === '__new__' && (
+                <div className="space-y-3 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3.5">
+                  <div>
+                    <label
+                      htmlFor="scan-new-course-name"
+                      className="block text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+                    >
+                      Nom du nouveau parcours
+                    </label>
+                    <input
+                      id="scan-new-course-name"
+                      type="text"
+                      value={newCourseName}
+                      onChange={(e) => {
+                        setNewCourseName(e.target.value);
+                        setNewCourseLat(null);
+                        setNewCourseLng(null);
+                      }}
+                      placeholder="Nom détecté sur la carte"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="scan-new-course-address"
+                        className="block text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+                      >
+                        Adresse (optionnel)
+                      </label>
+                      <input
+                        id="scan-new-course-address"
+                        type="text"
+                        value={newCourseAddress}
+                        onChange={(e) => setNewCourseAddress(e.target.value)}
+                        placeholder="Ex. 1295 Rang St-Raphaël"
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs focus:border-emerald-500"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="scan-new-course-city"
+                        className="block text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+                      >
+                        Ville (optionnel)
+                      </label>
+                      <input
+                        id="scan-new-course-city"
+                        type="text"
+                        value={newCourseCity}
+                        onChange={(e) => setNewCourseCity(e.target.value)}
+                        placeholder="Ex. La Prairie, QC"
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs focus:border-emerald-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="scan-new-course-website"
+                      className="block text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+                    >
+                      Site web / réservation (optionnel)
+                    </label>
+                    <input
+                      id="scan-new-course-website"
+                      type="url"
+                      value={newCourseWebsite}
+                      onChange={(e) => setNewCourseWebsite(e.target.value)}
+                      placeholder="https://..."
+                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-1.5 text-xs focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-muted)]">
+                      <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                      {newCourseLat !== null && newCourseLng !== null
+                        ? `GPS prêt (${newCourseLat.toFixed(4)}, ${newCourseLng.toFixed(4)})`
+                        : 'Géocodage auto à la sauvegarde'}
+                    </span>
+                    {isScanWorkerConfigured && (
+                      <button
+                        type="button"
+                        disabled={geocoding}
+                        onClick={() => void handleGeocodeNewCourse()}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-extrabold text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-50 disabled:opacity-60"
+                      >
+                        {geocoding ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <LocateFixed className="h-3.5 w-3.5" />
+                        )}
+                        Géocoder
+                      </button>
+                    )}
+                  </div>
+
+                  {geocodeMsg && (
+                    <p className="text-[11px] font-bold text-emerald-700">{geocodeMsg}</p>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="scan-played-on"
+                  className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+                >
+                  Date de la partie
+                </label>
+                <input
+                  id="scan-played-on"
+                  type="date"
+                  value={playedOn}
+                  onChange={(e) => setPlayedOn(e.target.value)}
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-3 py-2 text-sm focus:border-emerald-500 focus:bg-white"
+                />
+              </div>
+            </div>
+
+            {/* Étape 2 : Association des joueurs */}
+            <div className="fun-card space-y-2.5 rounded-3xl p-4 sm:p-5">
+              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                2. Associe les joueurs détectés
+              </h2>
+              {scanned.players.map((row, idx) => (
+                <div key={idx} className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor={`scan-player-map-${idx}`}
+                    className="truncate text-xs font-semibold text-[var(--color-muted)]"
+                  >
+                    Carte : <strong className="text-[var(--color-ink)]">{row.raw_name}</strong>
+                  </label>
+                  <select
+                    id={`scan-player-map-${idx}`}
+                    value={playerMapping[idx] ?? ''}
+                    onChange={(e) =>
+                      setPlayerMapping((prev) => ({ ...prev, [idx]: e.target.value }))
+                    }
+                    className="min-h-[40px] w-44 rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-2.5 py-1.5 text-xs font-bold"
+                  >
+                    <option value="">Ignorer cette ligne</option>
+                    {players.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.display_name} {p.is_guest ? '(invité)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* Correspondance joueurs */}
-          <div className="space-y-2.5 rounded-3xl border border-[var(--color-hairline)] bg-white p-4">
-            <h2 className="text-sm font-bold text-[var(--color-ink)]">
-              2. Associe les joueurs détectés
-            </h2>
-            {scanned.players.map((row, idx) => (
-              <div key={idx} className="flex items-center justify-between gap-3">
-                <span className="truncate text-xs font-semibold text-[var(--color-muted)]">
-                  Carte : <strong className="text-[var(--color-ink)]">{row.raw_name}</strong>
-                </span>
-                <select
-                  value={playerMapping[idx] ?? ''}
-                  onChange={(e) =>
-                    setPlayerMapping((prev) => ({ ...prev, [idx]: e.target.value }))
-                  }
-                  className="w-44 rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 px-2.5 py-1.5 text-xs font-semibold outline-none"
-                >
-                  <option value="">Ignorer cette ligne</option>
-                  {players.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.display_name} {p.is_guest ? '(invité)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
-          </div>
+          {/* Colonne droite : Étape 3 (Grille trou par trou + Sauvegarde) */}
+          <div className="space-y-4 lg:col-span-7">
+            <div className="fun-card rounded-3xl p-4 sm:p-5">
+              <h2 className="mb-3 font-display text-base font-extrabold text-[var(--color-ink)]">
+                3. Corrige les scores ({scanned.holes_played} trous)
+              </h2>
 
-          {/* Correction trou par trou */}
-          <div className="rounded-3xl border border-[var(--color-hairline)] bg-white p-4">
-            <h2 className="mb-2 text-sm font-bold text-[var(--color-ink)]">
-              3. Corrige les scores ({scanned.holes_played} trous)
-            </h2>
-
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-center text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--color-hairline)] text-[10px] font-bold uppercase text-[var(--color-muted)]">
-                    <th className="py-1.5 text-left">Trou</th>
-                    <th className="py-1.5">Par</th>
-                    {scanned.players.map((row, idx) => {
-                      const matched = players.find((p) => p.id === playerMapping[idx]);
-                      return (
-                        <th key={idx} className="max-w-[68px] truncate px-1 py-1.5">
-                          {matched?.display_name ?? row.raw_name}
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--color-hairline)]/50">
-                  {holeNumbers.map((h) => (
-                    <tr key={h}>
-                      <td className="score-mono py-1.5 text-left font-bold text-[var(--color-muted)]">
-                        #{h}
-                      </td>
-                      <td className="px-1 py-1">
-                        <select
-                          value={editablePars[h] ?? 4}
-                          onChange={(e) =>
-                            setEditablePars((prev) => ({ ...prev, [h]: Number(e.target.value) }))
-                          }
-                          className="score-mono rounded-lg border border-[var(--color-hairline)] bg-[var(--color-linen)] px-1.5 py-1 text-xs font-semibold"
-                        >
-                          {[3, 4, 5, 6].map((v) => (
-                            <option key={v} value={v}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      {scanned.players.map((_row, pIdx) => {
-                        const val = editableScores[`${pIdx}:${h}`] ?? '';
+              <div className="scorecard-scroll overflow-x-auto pb-1">
+                <table className="w-full min-w-[260px] border-collapse text-center text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--color-hairline)] text-[10px] font-extrabold uppercase text-[var(--color-muted)]">
+                      <th className="py-2 text-left">Trou</th>
+                      <th className="py-2">Par</th>
+                      {scanned.players.map((row, idx) => {
+                        const matched = players.find((p) => p.id === playerMapping[idx]);
                         return (
-                          <td key={pIdx} className="px-1 py-1">
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min={1}
-                              max={20}
-                              value={val}
-                              onChange={(e) => {
-                                const parsed = Number.parseInt(e.target.value, 10);
-                                setEditableScores((prev) => {
-                                  const next = { ...prev };
-                                  if (Number.isNaN(parsed) || parsed < 1) {
-                                    delete next[`${pIdx}:${h}`];
-                                  } else {
-                                    next[`${pIdx}:${h}`] = Math.min(20, parsed);
-                                  }
-                                  return next;
-                                });
-                              }}
-                              className="score-mono w-12 rounded-lg border border-[var(--color-hairline)] bg-white py-1 text-center text-sm font-bold text-[var(--color-ink)] outline-none focus:border-[var(--color-fairway)]"
-                            />
-                          </td>
+                          <th key={idx} className="max-w-[76px] truncate px-1 py-2">
+                            {matched?.display_name ?? row.raw_name}
+                          </th>
                         );
                       })}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--color-hairline)]/60">
+                    {holeNumbers.map((h) => (
+                      <tr key={h}>
+                        <td className="score-mono py-1.5 text-left font-extrabold text-[var(--color-muted)]">
+                          #{h}
+                        </td>
+                        <td className="px-1 py-1">
+                          <select
+                            aria-label={`Par trou ${h}`}
+                            value={editablePars[h] ?? 4}
+                            onChange={(e) =>
+                              setEditablePars((prev) => ({ ...prev, [h]: Number(e.target.value) }))
+                            }
+                            className="score-mono min-h-[38px] rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)] px-2 text-xs font-bold"
+                          >
+                            {[3, 4, 5, 6].map((v) => (
+                              <option key={v} value={v}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        {scanned.players.map((row, pIdx) => {
+                          const val = editableScores[`${pIdx}:${h}`] ?? '';
+                          return (
+                            <td key={pIdx} className="px-1 py-1">
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                aria-label={`Score ${row.raw_name} trou ${h}`}
+                                min={1}
+                                max={20}
+                                value={val}
+                                onChange={(e) => {
+                                  const parsed = Number.parseInt(e.target.value, 10);
+                                  setEditableScores((prev) => {
+                                    const next = { ...prev };
+                                    if (Number.isNaN(parsed) || parsed < 1) {
+                                      delete next[`${pIdx}:${h}`];
+                                    } else {
+                                      next[`${pIdx}:${h}`] = Math.min(20, parsed);
+                                    }
+                                    return next;
+                                  });
+                                }}
+                                className="score-mono min-h-[40px] w-14 rounded-xl border border-[var(--color-hairline)] bg-white py-1 text-center text-sm font-extrabold text-[var(--color-ink)] focus:border-emerald-500"
+                              />
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
+
+            {error && (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+                {error}
+              </div>
+            )}
+
+            {successMsg && (
+              <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                {successMsg}
+              </div>
+            )}
+
+            <button
+              id="confirm-scan-save-btn"
+              type="button"
+              disabled={saving}
+              onClick={handleConfirmAndSave}
+              className="hero-fairway flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:brightness-105 disabled:opacity-60"
+            >
+              <Save className="h-4 w-4" />
+              {saving ? 'Enregistrement & calcul serveur…' : 'Valider et enregistrer la partie'}
+            </button>
           </div>
-
-          {error && (
-            <div className="rounded-2xl bg-[var(--color-clay-soft)] px-4 py-3 text-xs font-medium text-[var(--color-clay)]">
-              {error}
-            </div>
-          )}
-
-          {successMsg && (
-            <div className="flex items-center gap-2 rounded-2xl bg-[var(--color-fairway-soft)] px-4 py-3 text-xs font-semibold text-[var(--color-fairway)]">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              {successMsg}
-            </div>
-          )}
-
-          <button
-            id="confirm-scan-save-btn"
-            type="button"
-            disabled={saving}
-            onClick={handleConfirmAndSave}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-fairway)] py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--color-fairway-dark)] disabled:opacity-60"
-          >
-            <Save className="h-4 w-4" />
-            {saving ? 'Enregistrement & calcul serveur…' : 'Valider et enregistrer la partie'}
-          </button>
         </div>
       )}
     </section>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Crown, ShieldAlert, Sparkles, Swords, Trophy } from 'lucide-react';
+import { Award, Crown, Medal, ShieldAlert, Sparkles, Swords, Trophy } from 'lucide-react';
 import type {
   BadgeCode,
   HeadToHeadDuel,
@@ -9,7 +9,7 @@ import type {
   RoundBadge,
   SeasonTitle,
 } from '../../lib/database.types';
-import { BADGE_META, formatDecimal } from '../../lib/format';
+import { BADGE_META, formatDecimal, getInitials } from '../../lib/format';
 import { BadgePill } from '../../components/BadgePill';
 
 interface StatsTabProps {
@@ -64,6 +64,8 @@ export function StatsTab({
       });
   }, [playerStats, season]);
 
+  const topThree = seasonStats.slice(0, 3);
+
   const duels = duelsBySeason[season] ?? [];
   const filteredDuels = useMemo(() => {
     if (selectedDuelPlayerId === 'all') return duels;
@@ -74,7 +76,6 @@ export function StatsTab({
 
   const seasonTitles = seasonTitlesByYear[season] ?? [];
 
-  // Agrégation d'affichage des compteurs de badges Bonus & Malus issus de round_badges pour la saison
   const badgeCountersByPlayer = useMemo(() => {
     const allowedRoundIds = new Set(
       rounds
@@ -102,155 +103,317 @@ export function StatsTab({
 
   return (
     <section className="space-y-5">
-      <header>
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--color-fairway)]">
-          Calculs serveur Supabase (RPC)
-        </p>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--color-ink)]">
-          Palmarès & Duels
-        </h1>
+      {/* Bannière Hero Fun */}
+      <header className="hero-fairway relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-6">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-amber-300/20 blur-2xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
+              Classement officiel • Calculs serveur Supabase
+            </p>
+            <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Palmarès & Duels
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {availableSeasons.map((yr) => {
+              const active = season === yr;
+              return (
+                <button
+                  key={yr}
+                  type="button"
+                  onClick={() => setSeason(yr)}
+                  className={`min-h-[44px] shrink-0 rounded-full px-4 text-xs font-extrabold transition ${
+                    active
+                      ? 'hero-beer text-slate-950 shadow-sm'
+                      : 'bg-white/15 text-emerald-50 hover:bg-white/25'
+                  }`}
+                >
+                  {yr === 0 ? 'Toutes' : yr}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </header>
 
-      {/* Filtre de saison */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {availableSeasons.map((yr) => {
-          const active = season === yr;
-          return (
-            <button
-              key={yr}
-              type="button"
-              onClick={() => setSeason(yr)}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                active
-                  ? 'bg-[var(--color-ink)] text-white'
-                  : 'border border-[var(--color-hairline)] bg-white text-[var(--color-muted)] hover:text-[var(--color-ink)]'
-              }`}
-            >
-              {yr === 0 ? 'Toutes' : yr}
-            </button>
-          );
-        })}
-      </div>
+      {/* Podium Top 3 ludique */}
+      {topThree.length >= 2 && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {topThree.map((st, idx) => {
+            const player = playersById[st.player_id];
+            const podiumStyles = [
+              {
+                border: 'border-amber-300 bg-gradient-to-b from-amber-50 to-white',
+                badge: 'bg-amber-400 text-slate-950',
+                label: '1er • Leader',
+              },
+              {
+                border: 'border-slate-300 bg-gradient-to-b from-slate-50 to-white',
+                badge: 'bg-slate-300 text-slate-900',
+                label: '2e place',
+              },
+              {
+                border: 'border-orange-300 bg-gradient-to-b from-orange-50 to-white',
+                badge: 'bg-orange-300 text-slate-950',
+                label: '3e place',
+              },
+            ][idx];
 
-      {/* 1. Classement général (issu de player_stats) */}
-      <div className="overflow-hidden rounded-3xl border border-[var(--color-hairline)] bg-white shadow-2xs">
-        <div className="flex items-center justify-between border-b border-[var(--color-hairline)] px-4 py-3">
+            return (
+              <div
+                key={st.player_id}
+                className={`fun-card rounded-3xl border-2 p-4 ${podiumStyles.border}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${podiumStyles.badge}`}
+                  >
+                    <Medal className="h-3.5 w-3.5" />
+                    {podiumStyles.label}
+                  </span>
+                  {st.handicap_index !== null && (
+                    <BadgePill
+                      kind={st.handicap_is_estimated ? 'estimated' : 'whs'}
+                      label={st.handicap_is_estimated ? 'Estimé' : 'WHS'}
+                    />
+                  )}
+                </div>
+
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="hero-fairway flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl font-display text-sm font-extrabold text-white">
+                    {getInitials(player?.display_name ?? 'J')}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-display text-base font-extrabold text-[var(--color-ink)]">
+                      {player?.display_name ?? 'Joueur'}
+                    </p>
+                    <p className="text-xs font-medium text-[var(--color-muted)]">
+                      {st.rounds_played} {st.rounds_played > 1 ? 'parties' : 'partie'} • Moy.{' '}
+                      <span className="score-mono font-bold text-[var(--color-ink)]">
+                        {formatDecimal(st.avg_equiv_18, 1)}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between rounded-2xl bg-white/90 px-3 py-2 text-xs ring-1 ring-slate-200/70">
+                  <span className="font-semibold text-[var(--color-muted)]">Index</span>
+                  <span className="score-mono text-base font-extrabold text-emerald-700">
+                    {st.handicap_index !== null ? formatDecimal(st.handicap_index, 1) : '< 3p'}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 1. Classement complet — Tableau sur Desktop/Tablette, Cartes sur Mobile */}
+      <div className="fun-card overflow-hidden rounded-3xl">
+        <div className="flex items-center justify-between border-b border-[var(--color-hairline)] px-4 py-3.5 sm:px-5">
           <div className="flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-[var(--color-amber)]" />
-            <h2 className="text-sm font-bold text-[var(--color-ink)]">Classement du groupe</h2>
+            <Trophy className="h-4 w-4 text-amber-500" />
+            <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+              Classement du groupe
+            </h2>
           </div>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+          <span className="rounded-full bg-[var(--color-linen)] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
             {season === 0 ? 'Cumul' : `Saison ${season}`}
           </span>
         </div>
 
         {seasonStats.length === 0 ? (
-          <p className="p-6 text-center text-xs text-[var(--color-muted)]">
+          <p className="p-8 text-center text-xs text-[var(--color-muted)]">
             Aucune statistique enregistrée pour cette saison.
           </p>
         ) : (
-          <div className="divide-y divide-[var(--color-hairline)]/60">
-            {seasonStats.map((st, idx) => {
-              const player = playersById[st.player_id];
-              return (
-                <div key={st.player_id} className="px-4 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`score-mono flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                          idx === 0
-                            ? 'bg-[var(--color-amber-soft)] text-[#9e5d06]'
-                            : 'bg-[var(--color-linen)] text-[var(--color-muted)]'
-                        }`}
-                      >
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-[var(--color-ink)]">
-                          {player?.display_name ?? 'Joueur'}
-                        </p>
-                        <p className="text-[11px] text-[var(--color-muted)]">
-                          {st.rounds_played} {st.rounds_played > 1 ? 'parties' : 'partie'}
-                          {player?.is_guest ? ' • Invité' : ''}
-                        </p>
-                      </div>
-                    </div>
+          <>
+            {/* Tableau Desktop & Tablette (md+) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--color-hairline)] bg-[var(--color-linen)]/80 text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
+                    <th className="px-4 py-3 text-left">#</th>
+                    <th className="px-4 py-3 text-left">Joueur</th>
+                    <th className="px-3 py-3 text-right">Parties</th>
+                    <th className="px-3 py-3 text-right">Index</th>
+                    <th className="px-3 py-3 text-right">Moy. Éq.18</th>
+                    <th className="px-3 py-3 text-right">Record Éq.18</th>
+                    <th className="px-3 py-3 text-right">Stroke Play</th>
+                    <th className="px-4 py-3 text-right">Match Play</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-hairline)]/60">
+                  {seasonStats.map((st, idx) => {
+                    const player = playersById[st.player_id];
+                    return (
+                      <tr key={st.player_id} className="hover:bg-emerald-50/40">
+                        <td className="px-4 py-3">
+                          <span
+                            className={`score-mono flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ${
+                              idx === 0
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-[var(--color-linen)] text-[var(--color-muted)]'
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="font-bold text-[var(--color-ink)]">
+                            {player?.display_name ?? 'Joueur'}
+                          </span>
+                          {player?.is_guest && (
+                            <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                              Invité
+                            </span>
+                          )}
+                        </td>
+                        <td className="score-mono px-3 py-3 text-right font-semibold text-[var(--color-muted)]">
+                          {st.rounds_played}
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          {st.handicap_index !== null ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <BadgePill
+                                kind={st.handicap_is_estimated ? 'estimated' : 'whs'}
+                                label={st.handicap_is_estimated ? 'Estimé' : 'WHS'}
+                              />
+                              <span className="score-mono text-base font-extrabold text-emerald-700">
+                                {formatDecimal(st.handicap_index, 1)}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="score-mono text-xs text-[var(--color-muted)]">
+                              &lt; 3 parties
+                            </span>
+                          )}
+                        </td>
+                        <td className="score-mono px-3 py-3 text-right font-bold text-[var(--color-ink)]">
+                          {formatDecimal(st.avg_equiv_18, 1)}
+                        </td>
+                        <td className="score-mono px-3 py-3 text-right font-bold text-emerald-700">
+                          {formatDecimal(st.best_equiv_18, 1)}
+                        </td>
+                        <td className="score-mono px-3 py-3 text-right font-extrabold text-emerald-700">
+                          <span className="inline-flex items-center gap-1">
+                            <Crown className="h-3.5 w-3.5 text-amber-500" />
+                            {st.stroke_wins}
+                          </span>
+                        </td>
+                        <td className="score-mono px-4 py-3 text-right font-extrabold text-sky-700">
+                          <span className="inline-flex items-center gap-1">
+                            <Swords className="h-3.5 w-3.5" />
+                            {st.hole_play_wins}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      {st.handicap_index !== null ? (
-                        <div className="text-right">
+            {/* Cartes Mobile (< md) */}
+            <div className="divide-y divide-[var(--color-hairline)]/60 md:hidden">
+              {seasonStats.map((st, idx) => {
+                const player = playersById[st.player_id];
+                return (
+                  <div key={st.player_id} className="px-4 py-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`score-mono flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
+                            idx === 0
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-[var(--color-linen)] text-[var(--color-muted)]'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-extrabold text-[var(--color-ink)]">
+                            {player?.display_name ?? 'Joueur'}
+                          </p>
+                          <p className="text-[11px] font-medium text-[var(--color-muted)]">
+                            {st.rounds_played} {st.rounds_played > 1 ? 'parties' : 'partie'}
+                            {player?.is_guest ? ' • Invité' : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        {st.handicap_index !== null ? (
                           <div className="flex items-center justify-end gap-1.5">
                             <BadgePill
                               kind={st.handicap_is_estimated ? 'estimated' : 'whs'}
                               label={st.handicap_is_estimated ? 'Estimé' : 'WHS'}
                             />
-                            <span className="score-mono text-base font-bold text-[var(--color-fairway)]">
+                            <span className="score-mono text-base font-extrabold text-emerald-700">
                               {formatDecimal(st.handicap_index, 1)}
                             </span>
                           </div>
-                          <p className="text-[10px] text-[var(--color-muted)]">Index</p>
-                        </div>
-                      ) : (
-                        <div className="text-right">
+                        ) : (
                           <span className="score-mono text-xs font-semibold text-[var(--color-muted)]">
                             &lt; 3 parties
                           </span>
-                          <p className="text-[10px] text-[var(--color-muted)]">Index WHS</p>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="mt-2.5 grid grid-cols-3 gap-2 rounded-2xl bg-[var(--color-linen)]/75 px-3 py-2 text-center">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase text-[var(--color-muted)]">
-                        Moy. Éq.18
-                      </p>
-                      <p className="score-mono text-xs font-bold text-[var(--color-ink)]">
-                        {formatDecimal(st.avg_equiv_18, 1)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase text-[var(--color-muted)]">
-                        Stroke Play
-                      </p>
-                      <p className="score-mono inline-flex items-center gap-1 text-xs font-bold text-[var(--color-fairway)]">
-                        <Crown className="h-3 w-3" />
-                        {st.stroke_wins}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase text-[var(--color-muted)]">
-                        Match Play
-                      </p>
-                      <p className="score-mono inline-flex items-center gap-1 text-xs font-bold text-[#1e4b7a]">
-                        <Swords className="h-3 w-3" />
-                        {st.hole_play_wins}
-                      </p>
+                    <div className="mt-2.5 grid grid-cols-3 gap-2 rounded-2xl bg-[var(--color-linen)] px-3 py-2 text-center">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-[var(--color-muted)]">
+                          Moy. Éq.18
+                        </p>
+                        <p className="score-mono text-xs font-extrabold text-[var(--color-ink)]">
+                          {formatDecimal(st.avg_equiv_18, 1)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-[var(--color-muted)]">
+                          Stroke Play
+                        </p>
+                        <p className="score-mono inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700">
+                          <Crown className="h-3 w-3 text-amber-500" />
+                          {st.stroke_wins}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-[var(--color-muted)]">
+                          Match Play
+                        </p>
+                        <p className="score-mono inline-flex items-center gap-1 text-xs font-extrabold text-sky-700">
+                          <Swords className="h-3 w-3" />
+                          {st.hole_play_wins}
+                        </p>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 
-      {/* 2. Titres de saison (Bonus ↔ Malus) */}
-      <div className="rounded-3xl border border-[var(--color-hairline)] bg-white p-4 shadow-2xs">
+      {/* 2. Titres de saison (Bonus ↔ Malus) — Grille 2 colonnes sur Desktop */}
+      <div className="fun-card rounded-3xl p-4 sm:p-5">
         <div className="flex items-center gap-2">
-          <Award className="h-4 w-4 text-[var(--color-fairway)]" />
-          <h2 className="text-sm font-bold text-[var(--color-ink)]">
+          <Award className="h-5 w-5 text-emerald-600" />
+          <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
             Titres de saison (Bonus ↔ Malus)
           </h2>
         </div>
 
         {seasonTitles.length === 0 ? (
-          <p className="mt-3 rounded-2xl bg-[var(--color-linen)]/70 p-4 text-center text-xs text-[var(--color-muted)]">
+          <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
             Aucun titre calculé pour cette période.
           </p>
         ) : (
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-3.5 grid grid-cols-1 gap-3 xl:grid-cols-2">
             {seasonTitles.map((item) => {
               const bonusName = item.bonus_player_id
                 ? playersById[item.bonus_player_id]?.display_name ?? '—'
@@ -260,32 +423,29 @@ export function StatsTab({
                 : '—';
 
               return (
-                <div
-                  key={item.category_code}
-                  className="grid grid-cols-2 gap-2"
-                >
-                  <div className="rounded-2xl border border-[var(--color-fairway)]/20 bg-[var(--color-fairway-soft)]/55 p-3">
-                    <div className="flex items-start gap-1 text-[11px] font-bold leading-tight text-[var(--color-fairway)]">
-                      <Sparkles className="mt-0.5 h-3 w-3 shrink-0" />
+                <div key={item.category_code} className="grid grid-cols-2 gap-2">
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-3.5">
+                    <div className="flex items-start gap-1.5 text-[11px] font-extrabold leading-tight text-emerald-800">
+                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       <span>{item.bonus_title}</span>
                     </div>
-                    <p className="mt-1.5 truncate text-sm font-bold text-[var(--color-ink)]">
+                    <p className="mt-2 truncate font-display text-base font-extrabold text-[var(--color-ink)]">
                       {bonusName}
                     </p>
-                    <p className="score-mono mt-0.5 text-[10px] font-medium text-[var(--color-fairway)]">
+                    <p className="score-mono mt-0.5 text-[11px] font-bold text-emerald-700">
                       {item.bonus_metric ?? '—'}
                     </p>
                   </div>
 
-                  <div className="rounded-2xl border border-[var(--color-clay)]/20 bg-[var(--color-clay-soft)]/60 p-3">
-                    <div className="flex items-start gap-1 text-[11px] font-bold leading-tight text-[var(--color-clay)]">
-                      <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />
+                  <div className="rounded-2xl border border-rose-200 bg-rose-50/75 p-3.5">
+                    <div className="flex items-start gap-1.5 text-[11px] font-extrabold leading-tight text-rose-700">
+                      <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
                       <span>{item.malus_title}</span>
                     </div>
-                    <p className="mt-1.5 truncate text-sm font-bold text-[var(--color-ink)]">
+                    <p className="mt-2 truncate font-display text-base font-extrabold text-[var(--color-ink)]">
                       {malusName}
                     </p>
-                    <p className="score-mono mt-0.5 text-[10px] font-medium text-[var(--color-clay)]">
+                    <p className="score-mono mt-0.5 text-[11px] font-bold text-rose-600">
                       {item.malus_metric ?? '—'}
                     </p>
                   </div>
@@ -296,130 +456,128 @@ export function StatsTab({
         )}
       </div>
 
-      {/* 3. Compteurs de badges Bonus & Malus par joueur */}
-      <div className="rounded-3xl border border-[var(--color-hairline)] bg-white p-4 shadow-2xs">
-        <h2 className="text-sm font-bold text-[var(--color-ink)]">Compteur de badges</h2>
-        <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
-          Cumul des badges Bonus (vert) et Malus (rouge) décrochés sur la période
-        </p>
-
-        {badgeCountersByPlayer.length === 0 ? (
-          <p className="mt-3 rounded-2xl bg-[var(--color-linen)]/70 p-4 text-center text-xs text-[var(--color-muted)]">
-            Aucun badge attribué sur cette période.
+      {/* 3 & 4. Compteurs de badges + Duels face-à-face côte à côte sur Desktop */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
+        {/* Compteurs de badges */}
+        <div className="fun-card rounded-3xl p-4 sm:p-5">
+          <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+            Compteur de badges
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--color-muted)]">
+            Cumul des badges Bonus (vert) et Malus (corail) sur la période
           </p>
-        ) : (
-          <div className="mt-3 space-y-2.5">
-            {badgeCountersByPlayer.map(([playerId, counts]) => {
-              const player = playersById[playerId];
-              const codes = Object.entries(counts.byCode) as Array<[BadgeCode, number]>;
-              return (
-                <div
-                  key={playerId}
-                  className="rounded-2xl bg-[var(--color-linen)]/70 p-3"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-[var(--color-ink)]">
-                      {player?.display_name ?? 'Joueur'}
-                    </span>
-                    <div className="score-mono flex items-center gap-2 text-[11px] font-bold">
-                      <span className="text-[var(--color-fairway)]">+{counts.bonusTotal} Bonus</span>
-                      <span className="text-[var(--color-muted)]">•</span>
-                      <span className="text-[var(--color-clay)]">{counts.malusTotal} Malus</span>
+
+          {badgeCountersByPlayer.length === 0 ? (
+            <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
+              Aucun badge attribué sur cette période.
+            </p>
+          ) : (
+            <div className="mt-3.5 space-y-2.5">
+              {badgeCountersByPlayer.map(([playerId, counts]) => {
+                const player = playersById[playerId];
+                const codes = Object.entries(counts.byCode) as Array<[BadgeCode, number]>;
+                return (
+                  <div key={playerId} className="rounded-2xl bg-[var(--color-linen)] p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-display text-sm font-extrabold text-[var(--color-ink)]">
+                        {player?.display_name ?? 'Joueur'}
+                      </span>
+                      <div className="score-mono flex items-center gap-2 text-[11px] font-extrabold">
+                        <span className="text-emerald-700">+{counts.bonusTotal} Bonus</span>
+                        <span className="text-slate-300">•</span>
+                        <span className="text-rose-600">{counts.malusTotal} Malus</span>
+                      </div>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {codes.map(([code, qty]) => {
+                        const meta = BADGE_META[code];
+                        return (
+                          <BadgePill
+                            key={code}
+                            kind={meta.polarity}
+                            code={code}
+                            label={`${meta.shortLabel} ×${qty}`}
+                            title={meta.description}
+                          />
+                        );
+                      })}
                     </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {codes.map(([code, qty]) => {
-                      const meta = BADGE_META[code];
-                      return (
-                        <BadgePill
-                          key={code}
-                          kind={meta.polarity}
-                          code={code}
-                          label={`${meta.shortLabel} ×${qty}`}
-                          title={meta.description}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 4. Duels face-à-face */}
-      <div className="rounded-3xl border border-[var(--color-hairline)] bg-white p-4 shadow-2xs">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Swords className="h-4 w-4 text-[var(--color-fairway)]" />
-            <h2 className="text-sm font-bold text-[var(--color-ink)]">Duels face-à-face</h2>
-          </div>
-
-          <select
-            aria-label="Filtrer les duels par joueur"
-            value={selectedDuelPlayerId}
-            onChange={(e) => setSelectedDuelPlayerId(e.target.value)}
-            className="rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 px-2.5 py-1 text-xs font-semibold text-[var(--color-ink)] outline-none"
-          >
-            <option value="all">Tous les duels</option>
-            {Object.values(playersById).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.display_name}
-              </option>
-            ))}
-          </select>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {filteredDuels.length === 0 ? (
-          <p className="mt-3 rounded-2xl bg-[var(--color-linen)]/70 p-4 text-center text-xs text-[var(--color-muted)]">
-            Aucun duel disponible pour cette sélection.
-          </p>
-        ) : (
-          <div className="mt-3 space-y-2">
-            {filteredDuels.map((d) => {
-              const pA = playersById[d.player_a_id]?.display_name ?? 'Joueur A';
-              const pB = playersById[d.player_b_id]?.display_name ?? 'Joueur B';
-              const total = Math.max(1, d.matches_played);
-              const pctA = Math.round((d.player_a_wins / total) * 100);
-              const pctB = Math.round((d.player_b_wins / total) * 100);
+        {/* Duels face-à-face */}
+        <div className="fun-card rounded-3xl p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Swords className="h-5 w-5 text-sky-600" />
+              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                Duels face-à-face
+              </h2>
+            </div>
 
-              return (
-                <div
-                  key={`${d.player_a_id}-${d.player_b_id}`}
-                  className="rounded-2xl border border-[var(--color-hairline)]/70 bg-[var(--color-linen)]/45 p-3"
-                >
-                  <div className="flex items-center justify-between text-xs font-bold text-[var(--color-ink)]">
-                    <span className="truncate">{pA}</span>
-                    <span className="score-mono rounded-full bg-white px-2.5 py-0.5 text-[11px] shadow-2xs">
-                      {d.player_a_wins} – {d.ties} – {d.player_b_wins}
-                    </span>
-                    <span className="truncate text-right">{pB}</span>
-                  </div>
-
-                  <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-[var(--color-hairline)]">
-                    <div
-                      style={{ width: `${pctA}%` }}
-                      className="bg-[var(--color-fairway)] transition-all"
-                    />
-                    <div
-                      style={{ width: `${Math.max(0, 100 - pctA - pctB)}%` }}
-                      className="bg-[var(--color-muted)]/35"
-                    />
-                    <div
-                      style={{ width: `${pctB}%` }}
-                      className="bg-[var(--color-amber)] transition-all"
-                    />
-                  </div>
-
-                  <p className="mt-1.5 text-center text-[10px] text-[var(--color-muted)]">
-                    {d.matches_played} {d.matches_played > 1 ? 'confrontations' : 'confrontation'}
-                  </p>
-                </div>
-              );
-            })}
+            <select
+              aria-label="Filtrer les duels par joueur"
+              value={selectedDuelPlayerId}
+              onChange={(e) => setSelectedDuelPlayerId(e.target.value)}
+              className="min-h-[40px] rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)] px-3 py-1.5 text-xs font-bold text-[var(--color-ink)]"
+            >
+              <option value="all">Tous les duels</option>
+              {Object.values(playersById).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.display_name}
+                </option>
+              ))}
+            </select>
           </div>
-        )}
+
+          {filteredDuels.length === 0 ? (
+            <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
+              Aucun duel disponible pour cette sélection.
+            </p>
+          ) : (
+            <div className="mt-3.5 space-y-2.5">
+              {filteredDuels.map((d) => {
+                const pA = playersById[d.player_a_id]?.display_name ?? 'Joueur A';
+                const pB = playersById[d.player_b_id]?.display_name ?? 'Joueur B';
+                const total = Math.max(1, d.matches_played);
+                const pctA = Math.round((d.player_a_wins / total) * 100);
+                const pctB = Math.round((d.player_b_wins / total) * 100);
+
+                return (
+                  <div
+                    key={`${d.player_a_id}-${d.player_b_id}`}
+                    className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[var(--color-ink)]">
+                      <span className="truncate">{pA}</span>
+                      <span className="score-mono shrink-0 rounded-full bg-white px-3 py-1 text-xs shadow-2xs ring-1 ring-slate-200/80">
+                        {d.player_a_wins} – {d.ties} – {d.player_b_wins}
+                      </span>
+                      <span className="truncate text-right">{pB}</span>
+                    </div>
+
+                    <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-slate-200">
+                      <div style={{ width: `${pctA}%` }} className="bg-emerald-500 transition-all" />
+                      <div
+                        style={{ width: `${Math.max(0, 100 - pctA - pctB)}%` }}
+                        className="bg-slate-400/50"
+                      />
+                      <div style={{ width: `${pctB}%` }} className="bg-amber-400 transition-all" />
+                    </div>
+
+                    <p className="mt-1.5 text-center text-[11px] font-medium text-[var(--color-muted)]">
+                      {d.matches_played} {d.matches_played > 1 ? 'confrontations' : 'confrontation'}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

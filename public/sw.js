@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tee2beer-v1';
+const CACHE_NAME = 'tee2beer-static-v2';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -19,18 +19,50 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok && response.type === 'basic') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
+  const url = new URL(event.request.url);
+  // Ne jamais mettre en cache d'appels externes (Supabase, Worker scan/geocoding, tuiles OSM)
+  if (url.origin !== self.location.origin) return;
+  // Ne jamais mettre en cache d'éventuelles routes API locales
+  if (url.pathname.startsWith('/api/')) return;
+
+  const isNavigation = event.request.mode === 'navigate';
+  const isStaticAsset =
+    url.pathname.startsWith('/assets/') ||
+    url.pathname === '/icon.svg' ||
+    url.pathname === '/manifest.webmanifest';
+
+  // Network-first pour HTML (évite les versions périmées après déploiement Cloudflare Pages)
+  if (isNavigation) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match('/'))
+    );
+    return;
+  }
+
+  // Stale-while-revalidate uniquement pour les assets statiques hashés de l'app shell
+  if (isStaticAsset) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        const networkFetch = fetch(event.request)
+          .then((response) => {
+            if (response.ok && response.type === 'basic') {
+              const clone = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            }
+            return response;
+          })
+          .catch(() => cached);
+        return cached || networkFetch;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('/')))
-  );
+    );
+  }
 });

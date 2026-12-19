@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw, WifiOff } from 'lucide-react';
 import type { ActiveTab } from './lib/database.types';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
-import { BottomNav } from './components/BottomNav';
+import { AppHeader, BottomNav } from './components/BottomNav';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { ForcePasswordChangeModal } from './features/auth/ForcePasswordChangeModal';
 import { RoundsTab } from './features/rounds/RoundsTab';
@@ -18,6 +18,20 @@ export function App() {
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [isDemo, setIsDemo] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('rounds');
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!supabase) {
@@ -64,8 +78,9 @@ export function App() {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <Loader2 className="h-7 w-7 animate-spin text-[var(--color-fairway)]" />
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        <p className="text-xs font-semibold text-[var(--color-muted)]">Préparation du départ…</p>
       </div>
     );
   }
@@ -74,7 +89,7 @@ export function App() {
     return <LoginScreen onEnterDemo={() => setIsDemo(true)} />;
   }
 
-  // Blocage strict 1re connexion tant que player.must_change_password === true
+  // Blocage strict 1re connexion tant que player.must_change_password === true (écran plein, sans modale)
   if (data.currentPlayer?.must_change_password) {
     return (
       <ForcePasswordChangeModal
@@ -86,52 +101,66 @@ export function App() {
   }
 
   return (
-    <div className="mx-auto min-h-dvh max-w-[460px] pb-24">
-      {/* Bandeau démo discret si non relié à Supabase */}
-      {isDemo && (
-        <div className="sticky top-0 z-30 flex items-center justify-between bg-[var(--color-ink)] px-4 py-2 text-[11px] font-medium text-white">
-          <span>Mode aperçu démo • Les Golfeurs du dimanche</span>
-          <button
-            type="button"
-            onClick={() => setIsDemo(false)}
-            className="underline decoration-[var(--color-amber)] underline-offset-2"
-          >
-            Connexion
-          </button>
+    <div className="min-h-dvh flex flex-col">
+      <AppHeader
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        activeGroup={data.activeGroup}
+        groups={data.groups}
+        currentPlayer={data.currentPlayer}
+        isDemo={isDemo}
+        loading={data.loading}
+        onSelectGroup={data.setActiveGroupId}
+        onRefresh={() => void data.refresh()}
+        onExitDemo={() => setIsDemo(false)}
+      />
+
+      {/* Bandeau réseau hors-ligne (utile sur les parcours à réception instable) */}
+      {isOffline && (
+        <div
+          role="status"
+          className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-semibold text-amber-900"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+            Connexion interrompue — les scores et classements seront actualisés dès le retour du réseau.
+          </span>
         </div>
       )}
 
       {/* Erreur globale de chargement */}
       {data.error && (
-        <div className="mx-4 mt-4 space-y-2 rounded-2xl border border-[var(--color-clay)]/25 bg-[var(--color-clay-soft)] px-3.5 py-3 text-xs text-[var(--color-clay)]">
-          <p className="break-words leading-relaxed">{data.error}</p>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => void data.refresh()}
-              className="inline-flex shrink-0 items-center gap-1 font-semibold underline"
-            >
-              <RefreshCw className="h-3 w-3" />
-              Réessayer
-            </button>
-            {!data.currentPlayer && (
+        <div className="mx-auto mt-4 w-full max-w-7xl px-3 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+            <p className="min-w-0 flex-1 break-words font-medium leading-relaxed">{data.error}</p>
+            <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => void handleSignOut()}
-                className="font-semibold underline opacity-80 hover:opacity-100"
+                onClick={() => void data.refresh()}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 font-bold text-rose-700 shadow-2xs ring-1 ring-rose-200 hover:bg-rose-100"
               >
-                Se déconnecter
+                <RefreshCw className="h-3.5 w-3.5" />
+                Réessayer
               </button>
-            )}
+              {!data.currentPlayer && (
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="min-h-[36px] font-bold underline"
+                >
+                  Se déconnecter
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      <main className="px-4 pt-5">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3 pb-28 pt-4 sm:px-6 lg:px-8 lg:pb-12 lg:pt-6">
         {data.loading && !data.currentPlayer ? (
-          <div className="flex flex-col items-center justify-center py-24 text-xs text-[var(--color-muted)]">
-            <Loader2 className="h-7 w-7 animate-spin text-[var(--color-fairway)]" />
-            <p className="mt-3">Chargement du club…</p>
+          <div className="flex flex-col items-center justify-center py-24 text-xs font-semibold text-[var(--color-muted)]">
+            <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+            <p className="mt-3">Chargement du club-house…</p>
           </div>
         ) : (
           <>

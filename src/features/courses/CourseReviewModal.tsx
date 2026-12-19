@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Save, X } from 'lucide-react';
+import { ArrowLeft, Save } from 'lucide-react';
 import type { Course, CourseReview, PlayAgain } from '../../lib/database.types';
 import type { UpsertReviewPayload } from '../../hooks/useTee2BeerData';
 import { REVIEW_CRITERIA, type ReviewCriterionKey } from '../../lib/format';
@@ -12,6 +12,9 @@ interface CourseReviewModalProps {
   onSubmit: (payload: UpsertReviewPayload) => Promise<void>;
 }
 
+/**
+ * Formulaire d'avis personnel sur un parcours — rendu inline (sans modale).
+ */
 export function CourseReviewModal({
   course,
   existingReview,
@@ -59,71 +62,66 @@ export function CourseReviewModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--color-ink)]/70 backdrop-blur-[2px] sm:items-center"
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="flex max-h-[92dvh] w-full max-w-[460px] flex-col overflow-hidden rounded-t-3xl bg-[var(--color-linen)] shadow-2xl sm:rounded-3xl"
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <button
+        type="button"
+        onClick={onClose}
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-[var(--color-hairline)] bg-white px-3.5 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs transition hover:border-emerald-300"
       >
-        <div className="flex items-center justify-between border-b border-[var(--color-hairline)] bg-white px-5 py-4">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-fairway)]">
-              Mon avis
-            </p>
-            <h2 className="font-display truncate text-lg font-bold text-[var(--color-ink)]">
-              {course.name}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="rounded-full bg-[var(--color-linen)] p-2 text-[var(--color-muted)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+        <ArrowLeft className="h-4 w-4 text-emerald-600" />
+        Retour à la fiche parcours
+      </button>
+
+      <div className="fun-card overflow-hidden rounded-3xl">
+        <div className="hero-fairway px-5 py-4 text-white">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-200">
+            Mon avis du 19e trou
+          </p>
+          <h2 className="font-display mt-0.5 text-xl font-extrabold sm:text-2xl">{course.name}</h2>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <div className="space-y-4 p-4 sm:p-6">
           {/* Prix + À refaire */}
-          <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[var(--color-hairline)] bg-white p-4">
+          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-4 sm:grid-cols-2">
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+              <label
+                htmlFor="review-price"
+                className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+              >
                 Tarif / pers. ($)
               </label>
               <input
+                id="review-price"
                 type="number"
                 min={0}
                 step="1"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 placeholder="ex. 75"
-                className="score-mono mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 px-3 py-2 text-sm font-semibold outline-none focus:border-[var(--color-fairway)] focus:bg-white"
+                className="score-mono mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-sm font-bold focus:border-emerald-500"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+              <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
                 À refaire ?
-              </label>
-              <div className="mt-1 grid grid-cols-3 gap-1">
+              </span>
+              <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { id: 'yes', label: 'Oui' },
-                    { id: 'maybe', label: 'Bof' },
-                    { id: 'no', label: 'Non' },
+                    { id: 'yes', label: 'Oui', activeCls: 'bg-emerald-600 text-white' },
+                    { id: 'maybe', label: 'Peut-être', activeCls: 'bg-amber-500 text-slate-950' },
+                    { id: 'no', label: 'Non', activeCls: 'bg-rose-600 text-white' },
                   ] as const
                 ).map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setPlayAgain(opt.id)}
-                    className={`rounded-xl py-2 text-xs font-bold transition ${
+                    aria-pressed={playAgain === opt.id}
+                    className={`min-h-[44px] rounded-xl text-xs font-extrabold transition ${
                       playAgain === opt.id
-                        ? 'bg-[var(--color-fairway)] text-white'
+                        ? `${opt.activeCls} shadow-xs`
                         : 'border border-[var(--color-hairline)] bg-white text-[var(--color-muted)]'
                     }`}
                   >
@@ -135,65 +133,72 @@ export function CourseReviewModal({
           </div>
 
           {/* 8 critères 0–5 */}
-          <div className="space-y-2.5 rounded-2xl border border-[var(--color-hairline)] bg-white p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+          <div className="space-y-2 rounded-2xl border border-[var(--color-hairline)] bg-white p-4">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
               Notes (0 à 5)
             </p>
-            {REVIEW_CRITERIA.map((criterion) => (
-              <RatingBar
-                key={criterion.key}
-                label={criterion.label}
-                value={ratings[criterion.key]}
-                variant={criterion.key === 'beer_rating' ? 'beer' : 'star'}
-                onChange={(val) =>
-                  setRatings((prev) => ({
-                    ...prev,
-                    [criterion.key]: val,
-                  }))
-                }
-              />
-            ))}
+            <div className="divide-y divide-[var(--color-hairline)]/50">
+              {REVIEW_CRITERIA.map((criterion) => (
+                <div key={criterion.key} className="py-1.5 first:pt-1 last:pb-0">
+                  <RatingBar
+                    label={criterion.label}
+                    value={ratings[criterion.key]}
+                    variant={criterion.key === 'beer_rating' ? 'beer' : 'star'}
+                    onChange={(val) =>
+                      setRatings((prev) => ({
+                        ...prev,
+                        [criterion.key]: val,
+                      }))
+                    }
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Commentaire */}
           <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-4">
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+            <label
+              htmlFor="review-comment"
+              className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+            >
               Commentaire
             </label>
             <textarea
+              id="review-comment"
               rows={3}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="État des greens, rythme de jeu, sélection de bières sur la terrasse…"
-              className="mt-1.5 w-full resize-none rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 p-3 text-sm outline-none focus:border-[var(--color-fairway)] focus:bg-white"
+              className="mt-1.5 w-full resize-none rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 p-3 text-sm focus:border-emerald-500 focus:bg-white"
             />
           </div>
 
           {error && (
-            <div className="rounded-xl bg-[var(--color-clay-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-clay)]">
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
               {error}
             </div>
           )}
-        </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-[var(--color-hairline)] bg-white px-5 py-3.5 safe-bottom">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-[var(--color-hairline)] px-4 py-2.5 text-xs font-semibold text-[var(--color-muted)]"
-          >
-            Annuler
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-fairway)] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[var(--color-fairway-dark)] disabled:opacity-60"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {saving ? 'Enregistrement…' : 'Enregistrer'}
-          </button>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--color-hairline)] pt-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] rounded-2xl border border-[var(--color-hairline)] bg-white px-4 text-xs font-bold text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="hero-fairway inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-5 text-xs font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:brightness-105 disabled:opacity-60"
+            >
+              <Save className="h-4 w-4" />
+              {saving ? 'Enregistrement…' : 'Enregistrer mon avis'}
+            </button>
+          </div>
         </div>
-      </form>
-    </div>
+      </div>
+    </form>
   );
 }

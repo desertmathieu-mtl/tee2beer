@@ -9,7 +9,7 @@ interface ForcePasswordChangeModalProps {
 }
 
 /**
- * Écran bloquant affiché exclusivement tant que player.must_change_password === true.
+ * Écran plein dédié affiché tant que player.must_change_password === true (sans overlay modal).
  * Met à jour le mot de passe Supabase Auth puis repasse must_change_password à false.
  */
 export function ForcePasswordChangeModal({
@@ -46,33 +46,28 @@ export function ForcePasswordChangeModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="force-pwd-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-ink)]/75 px-5 backdrop-blur-xs"
-    >
-      <div className="w-full max-w-[400px] rounded-3xl border border-[var(--color-hairline)] bg-white p-6 shadow-xl">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-amber-soft)] text-[var(--color-amber)]">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 py-10">
+      <section aria-labelledby="force-pwd-title" className="fun-card rounded-3xl p-6 sm:p-7">
+        <div className="hero-beer flex h-13 w-13 items-center justify-center rounded-2xl text-slate-950 shadow-sm">
           <ShieldAlert className="h-6 w-6" />
         </div>
 
         <h1
           id="force-pwd-title"
-          className="font-display mt-4 text-2xl font-bold text-[var(--color-ink)]"
+          className="font-display mt-4 text-2xl font-extrabold text-[var(--color-ink)]"
         >
-          Bienvenue, {player.display_name}
+          Bienvenue, {player.display_name} !
         </h1>
         <p className="mt-1.5 text-sm leading-relaxed text-[var(--color-muted)]">
-          Première connexion détectée. Choisis ton mot de passe personnel pour accéder au club{' '}
-          <span className="font-semibold text-[var(--color-ink)]">Tee2Beer</span>.
+          Première connexion détectée. Choisis ton mot de passe personnel pour entrer dans le club{' '}
+          <span className="font-bold text-emerald-700">Tee2Beer</span>.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
             <label
               htmlFor="new-password"
-              className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]"
+              className="block text-xs font-bold uppercase tracking-wider text-[var(--color-muted)]"
             >
               Nouveau mot de passe
             </label>
@@ -85,14 +80,14 @@ export function ForcePasswordChangeModal({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="8 caractères minimum"
-              className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-[var(--color-fairway)] focus:bg-white"
+              className="mt-1.5 min-h-[46px] w-full rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white"
             />
           </div>
 
           <div>
             <label
               htmlFor="confirm-password"
-              className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]"
+              className="block text-xs font-bold uppercase tracking-wider text-[var(--color-muted)]"
             >
               Confirmer le mot de passe
             </label>
@@ -105,12 +100,12 @@ export function ForcePasswordChangeModal({
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="Répète le mot de passe"
-              className="mt-1 w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-[var(--color-fairway)] focus:bg-white"
+              className="mt-1.5 min-h-[46px] w-full rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white"
             />
           </div>
 
           {error && (
-            <p className="rounded-xl bg-[var(--color-clay-soft)] px-3 py-2 text-xs font-medium text-[var(--color-clay)]">
+            <p className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
               {error}
             </p>
           )}
@@ -119,7 +114,7 @@ export function ForcePasswordChangeModal({
             id="force-pwd-submit"
             type="submit"
             disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--color-fairway)] py-3 text-sm font-semibold text-white transition hover:bg-[var(--color-fairway-dark)] disabled:opacity-60"
+            className="hero-fairway flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:brightness-105 disabled:opacity-60"
           >
             <KeyRound className="h-4 w-4" />
             {submitting ? 'Mise à jour…' : 'Enregistrer mon mot de passe'}
@@ -128,12 +123,12 @@ export function ForcePasswordChangeModal({
           <button
             type="button"
             onClick={onSignOut}
-            className="w-full py-2 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+            className="min-h-[44px] w-full rounded-2xl text-xs font-bold text-[var(--color-muted)] hover:bg-slate-100 hover:text-[var(--color-ink)]"
           >
             Se déconnecter
           </button>
         </form>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }

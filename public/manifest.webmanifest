@@ -1,12 +1,11 @@
 {
   "name": "Tee2Beer — Golf entre amis",
   "short_name": "Tee2Beer",
-  "description": "Suivi des scores de golf, scan IA de cartes de score, index WHS et bières d'après-game.",
+  "description": "Suivi des scores de golf, scan IA de cartes de score, index WHS, carte GPS et bières d'après-game.",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#f6f5f0",
-  "theme_color": "#104431",
+  "background_color": "#f2f7f4",
+  "theme_color": "#059669",
   "lang": "fr",
   "icons": [
     {

@@ -33,23 +33,23 @@ const DEFAULT_CENTER: [number, number] = [45.52, -73.56]; // Grand Montréal
 
 function createPinIcon(color: string, label?: string): L.DivIcon {
   const html = `
-    <div style="position:relative;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:${color};border:2.5px solid #ffffff;box-shadow:0 4px 10px rgba(20,32,27,0.32);color:#ffffff;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;">
+    <div style="position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9999px;background:${color};border:3px solid #ffffff;box-shadow:0 6px 14px rgba(15,23,42,0.34);color:#ffffff;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;">
       ${label ?? '⛳'}
     </div>
   `;
   return L.divIcon({
     html,
     className: '',
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-    popupAnchor: [0, -16],
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -18],
   });
 }
 
 function createUserLocationIcon(): L.DivIcon {
   const html = `
     <div style="position:relative;width:18px;height:18px;">
-      <span style="position:absolute;inset:-6px;border-radius:9999px;background:rgba(37,99,235,0.22);"></span>
+      <span style="position:absolute;inset:-6px;border-radius:9999px;background:rgba(37,99,235,0.24);"></span>
       <span style="position:absolute;inset:0;border-radius:9999px;background:#2563eb;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(37,99,235,0.45);"></span>
     </div>
   `;
@@ -71,18 +71,23 @@ function FitBoundsController({
   const map = useMap();
 
   useEffect(() => {
-    const pts: Array<[number, number]> = [...coords];
-    if (userCoords) pts.push([userCoords.latitude, userCoords.longitude]);
-    if (pts.length === 0) {
-      map.setView(DEFAULT_CENTER, 10);
-      return;
-    }
-    if (pts.length === 1) {
-      map.setView(pts[0], 13);
-      return;
-    }
-    const bounds = L.latLngBounds(pts);
-    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13 });
+    const timer = window.setTimeout(() => {
+      map.invalidateSize();
+      const pts: Array<[number, number]> = [...coords];
+      if (userCoords) pts.push([userCoords.latitude, userCoords.longitude]);
+      if (pts.length === 0) {
+        map.setView(DEFAULT_CENTER, 10);
+        return;
+      }
+      if (pts.length === 1) {
+        map.setView(pts[0], 13);
+        return;
+      }
+      const bounds = L.latLngBounds(pts);
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13 });
+    }, 60);
+
+    return () => window.clearTimeout(timer);
   }, [map, coords, userCoords]);
 
   return null;
@@ -117,12 +122,15 @@ export function CoursesMapView({
   return (
     <div className="space-y-2.5">
       {/* Légende couleurs verdict À refaire */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--color-hairline)] bg-white px-3.5 py-2 text-[11px]">
+      <div className="fun-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-[11px]">
         <div className="flex flex-wrap items-center gap-3">
           {(['yes', 'maybe', 'no', 'unrated'] as const).map((verdict) => {
             const meta = VERDICT_META[verdict];
             return (
-              <span key={verdict} className="inline-flex items-center gap-1.5 font-medium text-[var(--color-ink)]">
+              <span
+                key={verdict}
+                className="inline-flex items-center gap-1.5 font-bold text-[var(--color-ink)]"
+              >
                 <span
                   className="h-2.5 w-2.5 rounded-full"
                   style={{ backgroundColor: meta.color }}
@@ -132,13 +140,13 @@ export function CoursesMapView({
             );
           })}
         </div>
-        <span className="score-mono text-[10px] font-semibold text-[var(--color-muted)]">
+        <span className="score-mono rounded-full bg-[var(--color-linen)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-muted)]">
           {geocodedItems.length}/{items.length} GPS
         </span>
       </div>
 
-      {/* Carte Leaflet OpenStreetMap */}
-      <div className="relative h-[58dvh] min-h-[380px] w-full overflow-hidden rounded-3xl border border-[var(--color-hairline)] bg-[#e9ece7] shadow-xs">
+      {/* Carte Leaflet OpenStreetMap — fluide Mobile + Split Desktop */}
+      <div className="fun-card relative h-[56dvh] min-h-[380px] w-full overflow-hidden rounded-3xl bg-[#e4eee8] lg:h-[calc(100dvh-265px)] lg:min-h-[540px]">
         <MapContainer
           center={DEFAULT_CENTER}
           zoom={10}
@@ -153,12 +161,9 @@ export function CoursesMapView({
           <FitBoundsController coords={boundsCoords} userCoords={userCoords} />
 
           {userCoords && (
-            <Marker
-              position={[userCoords.latitude, userCoords.longitude]}
-              icon={userIcon}
-            >
+            <Marker position={[userCoords.latitude, userCoords.longitude]} icon={userIcon}>
               <Popup>
-                <div className="p-3 text-xs font-semibold text-[var(--color-ink)]">
+                <div className="p-3 text-xs font-bold text-[var(--color-ink)]">
                   Ta position actuelle
                 </div>
               </Popup>
@@ -177,58 +182,67 @@ export function CoursesMapView({
               <Marker key={item.course.id} position={[lat, lng]} icon={icon}>
                 <Popup>
                   <div className="p-3.5 text-[var(--color-ink)]">
-                    <div className="pr-4">
-                      <p className="text-[13px] font-bold leading-snug">{item.course.name}</p>
-                      <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
+                    <div className="pr-5">
+                      <p className="font-display text-sm font-extrabold leading-snug">
+                        {item.course.name}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-medium text-[var(--color-muted)]">
                         {item.course.city || 'Parcours'} • {item.course.hole_count}T
                         {item.distanceKm !== null ? ` • ${formatDistanceKm(item.distanceKm)}` : ''}
                       </p>
                     </div>
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className={`rounded-full px-2 py-0.5 font-bold ${meta.pillClass}`}>
+                      <span className={`rounded-full px-2 py-0.5 font-extrabold ${meta.pillClass}`}>
                         {meta.label}
                       </span>
                       {item.avgPrice !== null && (
-                        <span className="score-mono rounded-full bg-[var(--color-linen)] px-2 py-0.5 font-semibold">
+                        <span className="score-mono rounded-full bg-[var(--color-linen)] px-2 py-0.5 font-bold">
                           ~{formatPriceCad(item.avgPrice)}
                         </span>
                       )}
                     </div>
 
-                    <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-xl bg-[var(--color-linen)] p-2 text-center">
+                    <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-2xl bg-[var(--color-linen)] p-2 text-center">
                       <div>
-                        <p className="text-[9px] font-bold uppercase text-[var(--color-muted)]">Note</p>
-                        <p className="score-mono mt-0.5 inline-flex items-center gap-0.5 text-xs font-bold text-[var(--color-fairway)]">
+                        <p className="text-[9px] font-extrabold uppercase text-[var(--color-muted)]">
+                          Note
+                        </p>
+                        <p className="score-mono mt-0.5 inline-flex items-center gap-0.5 text-xs font-extrabold text-emerald-700">
                           <Star className="h-3 w-3 fill-current" />
                           {formatDecimal(item.avgOverall, 1)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[9px] font-bold uppercase text-[var(--color-muted)]">Bière</p>
-                        <p className="score-mono mt-0.5 inline-flex items-center gap-0.5 text-xs font-bold text-[var(--color-amber)]">
+                        <p className="text-[9px] font-extrabold uppercase text-[var(--color-muted)]">
+                          Bière
+                        </p>
+                        <p className="score-mono mt-0.5 inline-flex items-center gap-0.5 text-xs font-extrabold text-amber-600">
                           <Beer className="h-3 w-3" />
                           {formatDecimal(item.avgBeer, 1)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[9px] font-bold uppercase text-[var(--color-muted)]">Éq.18</p>
-                        <p className="score-mono mt-0.5 text-xs font-bold text-[var(--color-ink)]">
+                        <p className="text-[9px] font-extrabold uppercase text-[var(--color-muted)]">
+                          Éq.18
+                        </p>
+                        <p className="score-mono mt-0.5 text-xs font-extrabold text-[var(--color-ink)]">
                           {formatDecimal(item.bestEquiv18, 1)}
                         </p>
                       </div>
                     </div>
 
-                    <p className="mt-2 flex items-center gap-1 text-[11px] text-[var(--color-muted)]">
-                      <Flag className="h-3 w-3" />
-                      {item.roundsCount} {item.roundsCount > 1 ? 'parties jouées' : 'partie jouée'} par le groupe
+                    <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[var(--color-muted)]">
+                      <Flag className="h-3 w-3 text-emerald-600" />
+                      {item.roundsCount}{' '}
+                      {item.roundsCount > 1 ? 'parties jouées' : 'partie jouée'} par le groupe
                     </p>
 
                     <div className="mt-3 grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
                         onClick={() => onSelectCourse(item.course.id)}
-                        className="rounded-xl bg-[var(--color-fairway)] px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-[var(--color-fairway-dark)]"
+                        className="hero-fairway min-h-[38px] rounded-xl px-2.5 py-2 text-[11px] font-extrabold text-white"
                       >
                         Voir la fiche
                       </button>
@@ -236,9 +250,9 @@ export function CoursesMapView({
                         href={buildDirectionsUrl(lat, lng)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-2 text-[11px] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-linen)]"
+                        className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 py-2 text-[11px] font-extrabold text-[var(--color-ink)] hover:bg-[var(--color-linen)]"
                       >
-                        <Navigation className="h-3 w-3 text-[var(--color-fairway)]" />
+                        <Navigation className="h-3 w-3 text-emerald-600" />
                         Itinéraire
                       </a>
                     </div>
@@ -265,13 +279,10 @@ export function CourseMiniMap({
   longitude: number;
   verdict: GroupVerdict;
 }) {
-  const icon = useMemo(
-    () => createPinIcon(VERDICT_META[verdict].color, '⛳'),
-    [verdict]
-  );
+  const icon = useMemo(() => createPinIcon(VERDICT_META[verdict].color, '⛳'), [verdict]);
 
   return (
-    <div className="h-36 w-full overflow-hidden rounded-2xl border border-[var(--color-hairline)]">
+    <div className="h-44 w-full overflow-hidden rounded-2xl border border-[var(--color-hairline)] sm:h-52">
       <MapContainer
         center={[latitude, longitude]}
         zoom={13}

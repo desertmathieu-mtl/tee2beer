@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Pencil, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Crown, Pencil, Trash2 } from 'lucide-react';
 import type {
   Course,
   Player,
@@ -19,7 +19,7 @@ interface RoundDetailSheetProps {
   scores: RoundScore[];
   badges: RoundBadge[];
   playersById: Record<string, Player>;
-  onClose: () => void;
+  onClose?: () => void;
   onEdit: () => void;
   onDelete: () => Promise<void>;
 }
@@ -35,6 +35,9 @@ function formatBadgeMeta(badge: RoundBadge): string | null {
   return null;
 }
 
+/**
+ * Vue complète de carte de score — rendue inline (Mobile vue dédiée + Desktop panneau droit), zéro modale.
+ */
 export function RoundDetailSheet({
   round,
   course,
@@ -89,40 +92,58 @@ export function RoundDetailSheet({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--color-ink)]/60 backdrop-blur-[2px] sm:items-center"
-    >
-      <div className="flex max-h-[92dvh] w-full max-w-[460px] flex-col overflow-hidden rounded-t-3xl bg-[var(--color-linen)] shadow-2xl sm:rounded-3xl">
-        {/* En-tête */}
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--color-hairline)] bg-white px-5 py-4">
+    <article className="space-y-4">
+      {/* Bouton Retour (Mobile / Tablette) */}
+      {onClose && (
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-[var(--color-hairline)] bg-white px-3.5 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs transition hover:border-emerald-300 lg:hidden"
+        >
+          <ArrowLeft className="h-4 w-4 text-emerald-600" />
+          Retour aux parties
+        </button>
+      )}
+
+      {/* En-tête festif de la carte */}
+      <div className="fun-card overflow-hidden rounded-3xl">
+        <div className="hero-fairway flex flex-wrap items-start justify-between gap-3 px-5 py-4 text-white">
           <div className="min-w-0">
-            <h2 className="font-display truncate text-xl font-bold text-[var(--color-ink)]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-200">
+              Carte de score officielle
+            </p>
+            <h2 className="font-display mt-0.5 text-xl font-extrabold leading-tight sm:text-2xl">
               {course?.name ?? 'Carte de score'}
             </h2>
-            <p className="mt-0.5 flex items-center gap-2 text-xs text-[var(--color-muted)]">
-              <Calendar className="h-3.5 w-3.5" />
-              {formatDateFr(round.played_on)} • {round.holes_played} trous • Par {parTotal}
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-emerald-50">
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5 text-amber-300" />
+                {formatDateFr(round.played_on)}
+              </span>
+              <span>•</span>
+              <span className="score-mono">{round.holes_played} trous</span>
+              <span>•</span>
+              <span className="score-mono">Par {parTotal}</span>
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="rounded-full bg-[var(--color-linen)] p-2 text-[var(--color-muted)] hover:text-[var(--color-ink)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onEdit}
+              className="hero-beer inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Modifier
+            </button>
+          </div>
         </div>
 
-        {/* Contenu scrollable */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-          {/* Badges Bonus (vert) & Malus (rouge) */}
+        <div className="space-y-4 p-4 sm:p-5">
+          {/* Badges Bonus & Malus */}
           {badges.length > 0 && (
-            <div className="space-y-2.5 rounded-2xl border border-[var(--color-hairline)] bg-white p-3.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+            <div className="space-y-2.5 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3.5">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
                 Badges de la partie (Bonus ↔ Malus)
               </p>
 
@@ -146,7 +167,7 @@ export function RoundDetailSheet({
               )}
 
               {malusBadges.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 border-t border-[var(--color-hairline)]/60 pt-2">
+                <div className="flex flex-wrap gap-1.5 border-t border-[var(--color-hairline)] pt-2">
                   {malusBadges.map((rb) => {
                     const meta = BADGE_META[rb.badge_code];
                     const name = playersById[rb.player_id]?.display_name ?? 'Joueur';
@@ -166,67 +187,83 @@ export function RoundDetailSheet({
             </div>
           )}
 
-          {/* Tableau récapitulatif */}
+          {/* Classement de la partie — adaptatif mobile/desktop */}
           <div className="overflow-hidden rounded-2xl border border-[var(--color-hairline)] bg-white">
-            <div className="grid grid-cols-[1fr_48px_46px_58px_60px] border-b border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-              <span>Joueur</span>
-              <span className="text-right">Brut</span>
-              <span className="text-right">Par</span>
-              <span className="text-right">Éq. 18</span>
-              <span className="text-right">Diff.</span>
-            </div>
-            <div className="divide-y divide-[var(--color-hairline)]/60">
-              {participants.map((rp) => {
-                const player = playersById[rp.player_id];
-                const isWinner = round.stroke_winner_id === rp.player_id;
-                return (
-                  <div
-                    key={rp.player_id}
-                    className="grid grid-cols-[1fr_48px_46px_58px_60px] items-center px-3 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0 pr-2">
-                      <p
-                        className={`truncate font-semibold ${
-                          isWinner ? 'text-[var(--color-fairway)]' : 'text-[var(--color-ink)]'
-                        }`}
-                      >
-                        {player?.display_name ?? 'Joueur'}
-                      </p>
-                      <span className="text-[10px] text-[var(--color-muted)]">
-                        {rp.is_whs_exact ? 'WHS exact' : 'Diff. estimé'}
-                      </span>
-                    </div>
-                    <span className="score-mono text-right text-sm font-bold text-[var(--color-ink)]">
-                      {rp.total_strokes}
-                    </span>
-                    <span className="score-mono text-right font-semibold text-[var(--color-muted)]">
-                      {formatRelativePar(rp.total_strokes, rp.par_total)}
-                    </span>
-                    <span className="score-mono text-right font-semibold text-[var(--color-ink)]">
-                      {formatDecimal(rp.equiv_18, 1)}
-                    </span>
-                    <span className="score-mono text-right font-semibold text-[var(--color-fairway)]">
-                      {formatDecimal(rp.score_differential, 1)}
-                    </span>
-                  </div>
-                );
-              })}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[280px] border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--color-hairline)] bg-[var(--color-linen)] text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
+                    <th className="px-3 py-2.5 text-left">Joueur</th>
+                    <th className="px-2 py-2.5 text-right">Brut</th>
+                    <th className="px-2 py-2.5 text-right">Par</th>
+                    <th className="px-2 py-2.5 text-right">Éq. 18</th>
+                    <th className="px-3 py-2.5 text-right">Diff.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-hairline)]/70">
+                  {participants.map((rp, idx) => {
+                    const player = playersById[rp.player_id];
+                    const isWinner = round.stroke_winner_id === rp.player_id;
+                    return (
+                      <tr key={rp.player_id} className={isWinner ? 'bg-emerald-50/60' : ''}>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`score-mono flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ${
+                                isWinner
+                                  ? 'bg-amber-400 text-slate-950'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {isWinner ? <Crown className="h-3.5 w-3.5" /> : idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p
+                                className={`truncate font-bold ${
+                                  isWinner ? 'text-emerald-800' : 'text-[var(--color-ink)]'
+                                }`}
+                              >
+                                {player?.display_name ?? 'Joueur'}
+                              </p>
+                              <span className="text-[10px] font-medium text-[var(--color-muted)]">
+                                {rp.is_whs_exact ? 'WHS exact' : 'Diff. estimé'}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="score-mono px-2 py-2.5 text-right text-sm font-extrabold text-[var(--color-ink)]">
+                          {rp.total_strokes}
+                        </td>
+                        <td className="score-mono px-2 py-2.5 text-right font-bold text-[var(--color-muted)]">
+                          {formatRelativePar(rp.total_strokes, rp.par_total)}
+                        </td>
+                        <td className="score-mono px-2 py-2.5 text-right font-bold text-[var(--color-ink)]">
+                          {formatDecimal(rp.equiv_18, 1)}
+                        </td>
+                        <td className="score-mono px-3 py-2.5 text-right font-extrabold text-emerald-700">
+                          {formatDecimal(rp.score_differential, 1)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
 
           {/* Carte de score trou par trou */}
-          <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+          <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-3 sm:p-4">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
                 Carte trou par trou
               </p>
-              <div className="flex items-center gap-2 text-[10px] text-[var(--color-muted)]">
+              <div className="flex items-center gap-2.5 text-[10px] font-semibold text-[var(--color-muted)]">
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-full border border-[var(--color-fairway)] bg-[var(--color-fairway-soft)]" />
+                  <span className="h-2.5 w-2.5 rounded-full border-2 border-emerald-600 bg-emerald-100" />
                   Birdie
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-[2px] border border-[var(--color-clay)] bg-[var(--color-clay-soft)]" />
+                  <span className="h-2.5 w-2.5 rounded-[3px] border-2 border-rose-500 bg-rose-100" />
                   Double+
                 </span>
               </div>
@@ -235,7 +272,7 @@ export function RoundDetailSheet({
             <div className="scorecard-scroll overflow-x-auto pb-1">
               <table className="w-max min-w-full border-collapse text-center">
                 <thead>
-                  <tr className="border-b border-[var(--color-hairline)] text-[11px] font-bold text-[var(--color-muted)]">
+                  <tr className="border-b border-[var(--color-hairline)] text-[11px] font-extrabold text-[var(--color-muted)]">
                     <th className="sticky left-0 z-10 bg-white py-2 pr-3 text-left">Trou</th>
                     {frontHoles.map((h) => (
                       <th key={h} className="score-mono px-1.5 py-2">
@@ -255,18 +292,18 @@ export function RoundDetailSheet({
                         IN
                       </th>
                     )}
-                    <th className="score-mono bg-[var(--color-fairway)] px-2.5 py-2 text-white">
+                    <th className="score-mono rounded-tr-xl bg-emerald-600 px-2.5 py-2 text-white">
                       TOT
                     </th>
                   </tr>
-                  <tr className="border-b border-[var(--color-hairline)] bg-[var(--color-linen)]/55 text-[11px] font-semibold text-[var(--color-muted)]">
-                    <td className="sticky left-0 z-10 bg-[#f9f8f4] py-1.5 pr-3 text-left">Par</td>
+                  <tr className="border-b border-[var(--color-hairline)] bg-[var(--color-linen)]/60 text-[11px] font-bold text-[var(--color-muted)]">
+                    <td className="sticky left-0 z-10 bg-[#f6faf7] py-1.5 pr-3 text-left">Par</td>
                     {frontHoles.map((h) => (
                       <td key={h} className="score-mono px-1.5 py-1.5">
                         {parByHole[h] ?? 4}
                       </td>
                     ))}
-                    <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 font-bold text-[var(--color-ink)]">
+                    <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 font-extrabold text-[var(--color-ink)]">
                       {parFront}
                     </td>
                     {backHoles.map((h) => (
@@ -275,11 +312,11 @@ export function RoundDetailSheet({
                       </td>
                     ))}
                     {backHoles.length > 0 && (
-                      <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 font-bold text-[var(--color-ink)]">
+                      <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 font-extrabold text-[var(--color-ink)]">
                         {parBack}
                       </td>
                     )}
-                    <td className="score-mono bg-[var(--color-fairway-soft)] px-2.5 py-1.5 font-bold text-[var(--color-fairway)]">
+                    <td className="score-mono bg-emerald-100 px-2.5 py-1.5 font-extrabold text-emerald-800">
                       {parTotal}
                     </td>
                   </tr>
@@ -297,7 +334,7 @@ export function RoundDetailSheet({
                     );
                     return (
                       <tr key={rp.player_id}>
-                        <td className="sticky left-0 z-10 max-w-[92px] truncate bg-white py-2 pr-3 text-left text-xs font-semibold text-[var(--color-ink)]">
+                        <td className="sticky left-0 z-10 max-w-[96px] truncate bg-white py-2 pr-3 text-left text-xs font-bold text-[var(--color-ink)]">
                           {player?.display_name ?? 'Joueur'}
                         </td>
                         {frontHoles.map((h) => (
@@ -309,7 +346,7 @@ export function RoundDetailSheet({
                             />
                           </td>
                         ))}
-                        <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 text-xs font-bold text-[var(--color-ink)]">
+                        <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 text-xs font-extrabold text-[var(--color-ink)]">
                           {frontSum || '—'}
                         </td>
                         {backHoles.map((h) => (
@@ -322,11 +359,11 @@ export function RoundDetailSheet({
                           </td>
                         ))}
                         {backHoles.length > 0 && (
-                          <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 text-xs font-bold text-[var(--color-ink)]">
+                          <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 text-xs font-extrabold text-[var(--color-ink)]">
                             {backSum || '—'}
                           </td>
                         )}
-                        <td className="score-mono bg-[var(--color-fairway-soft)] px-2.5 py-1.5 text-xs font-bold text-[var(--color-fairway)]">
+                        <td className="score-mono bg-emerald-100 px-2.5 py-1.5 text-xs font-extrabold text-emerald-800">
                           {rp.total_strokes}
                         </td>
                       </tr>
@@ -336,56 +373,56 @@ export function RoundDetailSheet({
               </table>
             </div>
           </div>
-        </div>
 
-        {/* Actions */}
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--color-hairline)] bg-white px-5 py-3.5 safe-bottom">
-          {confirmDelete ? (
-            <div className="flex w-full items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[var(--color-clay)]">
-                Supprimer cette partie ?
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="rounded-xl border border-[var(--color-hairline)] px-3 py-2 text-xs font-semibold text-[var(--color-muted)]"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={handleConfirmDelete}
-                  className="rounded-xl bg-[var(--color-clay)] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-60"
-                >
-                  {deleting ? 'Suppression…' : 'Confirmer'}
-                </button>
+          {/* Barre d'actions inline (sans modale) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-hairline)] pt-3">
+            {confirmDelete ? (
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl bg-rose-50 p-3">
+                <span className="text-xs font-bold text-rose-700">
+                  Supprimer définitivement cette partie ?
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[var(--color-muted)]"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={handleConfirmDelete}
+                    className="min-h-[40px] rounded-xl bg-rose-600 px-4 text-xs font-extrabold text-white disabled:opacity-60"
+                  >
+                    {deleting ? 'Suppression…' : 'Confirmer'}
+                  </button>
+                </div>
               </div>
-            </div>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-clay)]/25 px-3 py-2 text-xs font-semibold text-[var(--color-clay)] hover:bg-[var(--color-clay-soft)]"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Supprimer
-              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-rose-200 bg-rose-50/70 px-3.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Supprimer
+                </button>
 
-              <button
-                type="button"
-                onClick={onEdit}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-fairway)] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[var(--color-fairway-dark)]"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Modifier les scores
-              </button>
-            </>
-          )}
+                <button
+                  type="button"
+                  onClick={onEdit}
+                  className="hero-fairway inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-extrabold text-white shadow-sm transition hover:brightness-105"
+                >
+                  <Pencil className="h-4 w-4" />
+                  Modifier les scores
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

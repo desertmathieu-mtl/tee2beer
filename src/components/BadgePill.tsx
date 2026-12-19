@@ -56,7 +56,7 @@ export function BadgePill({ kind, label, code, title }: BadgePillProps) {
     return (
       <span
         title={title}
-        className="inline-flex items-center rounded-md bg-[var(--color-fairway-soft)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--color-fairway)]"
+        className="inline-flex items-center rounded-lg bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-emerald-800"
       >
         {label}
       </span>
@@ -67,7 +67,7 @@ export function BadgePill({ kind, label, code, title }: BadgePillProps) {
     return (
       <span
         title={title}
-        className="inline-flex items-center rounded-md bg-[var(--color-amber-soft)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#9e5d06]"
+        className="inline-flex items-center rounded-lg bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-800"
       >
         {label}
       </span>
@@ -80,9 +80,9 @@ export function BadgePill({ kind, label, code, title }: BadgePillProps) {
     return (
       <span
         title={title}
-        className="inline-flex items-center gap-1 rounded-full border border-[var(--color-fairway)]/20 bg-[var(--color-fairway-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-fairway)]"
+        className="inline-flex items-center gap-1 rounded-full border border-emerald-300/80 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 shadow-2xs"
       >
-        <Icon className="h-3 w-3 shrink-0" />
+        <Icon className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
         {label}
       </span>
     );
@@ -91,9 +91,9 @@ export function BadgePill({ kind, label, code, title }: BadgePillProps) {
   return (
     <span
       title={title}
-      className="inline-flex items-center gap-1 rounded-full border border-[var(--color-clay)]/20 bg-[var(--color-clay-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-clay)]"
+      className="inline-flex items-center gap-1 rounded-full border border-rose-300/80 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 shadow-2xs"
     >
-      <Icon className="h-3 w-3 shrink-0" />
+      <Icon className="h-3.5 w-3.5 shrink-0 text-rose-500" />
       {label}
     </span>
   );

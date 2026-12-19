@@ -11,6 +11,6 @@
   },
   "vars": {
     "GEMINI_MODEL": "gemini-2.5-flash",
-    "ALLOWED_ORIGINS": "https://tee2beer.pages.dev,http://localhost:5173"
+    "ALLOWED_ORIGINS": "https://tee2beer.com,https://www.tee2beer.com,https://tee2beer.pages.dev,http://localhost:5173"
   }
 }
