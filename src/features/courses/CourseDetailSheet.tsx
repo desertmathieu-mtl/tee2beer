@@ -1,14 +1,18 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  BookmarkPlus,
   Calendar,
   ChevronRight,
   ExternalLink,
+  Flame,
   Globe,
   Loader2,
   LocateFixed,
   MessageSquarePlus,
   Minus,
+  Sparkles,
+  Trash2,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
@@ -16,6 +20,8 @@ import { APP_ICONS } from '../../lib/iconRegistry';
 import type {
   Course,
   CourseReview,
+  CourseWishlistItem,
+  CourseWishlistVote,
   Hole,
   Player,
   Round,
@@ -23,6 +29,7 @@ import type {
   RoundScore,
 } from '../../lib/database.types';
 import type {
+  AddCourseWishlistPayload,
   UpdateCourseGeoPayload,
   UpsertReviewPayload,
 } from '../../hooks/useTee2BeerData';
@@ -78,10 +85,16 @@ interface CourseDetailSheetProps {
   distanceKm: number | null;
   playersById: Record<string, Player>;
   currentPlayerId: string | null;
+  isCurrentUserOwner: boolean;
+  wishlistItem: CourseWishlistItem | null;
+  wishlistVotes: CourseWishlistVote[];
   accessToken?: string;
   onClose: () => void;
   onUpsertReview: (payload: UpsertReviewPayload) => Promise<void>;
   onUpdateCourseGeo: (courseId: string, payload: UpdateCourseGeoPayload) => Promise<void>;
+  onAddToWishlist: (payload: AddCourseWishlistPayload) => Promise<void>;
+  onRemoveFromWishlist: (courseId: string) => Promise<void>;
+  onToggleWishlistVote: (courseId: string) => Promise<void>;
   onSelectRound?: (roundId: string) => void;
 }
 
@@ -105,7 +118,7 @@ function formatCompactDateFr(iso: string): string {
 
 /**
  * Fiche complète d'un parcours — vue dédiée inline (Mobile & Desktop), zéro modale.
- * Ordre : Hero → GPS & Avis (2 colonnes) → Progression trou par trou du joueur actif
+ * Ordre : Hero → Carte À faire (si proposé) → GPS & Avis (2 colonnes) → Progression trou par trou du joueur actif
  * (Trou fétiche / Bête noire / Dynamique / Record + tableau) → Historique compact du groupe.
  */
 export function CourseDetailSheet({
@@ -122,15 +135,23 @@ export function CourseDetailSheet({
   distanceKm,
   playersById,
   currentPlayerId,
+  isCurrentUserOwner,
+  wishlistItem,
+  wishlistVotes,
   accessToken,
   onClose,
   onUpsertReview,
   onUpdateCourseGeo,
+  onAddToWishlist,
+  onRemoveFromWishlist,
+  onToggleWishlistVote,
   onSelectRound,
 }: CourseDetailSheetProps) {
   const [reviewFormOpen, setReviewFormOpen] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
+  const [wishlistBusy, setWishlistBusy] = useState(false);
+  const [wishlistError, setWishlistError] = useState<string | null>(null);
   const [selectedProgressPlayerId, setSelectedProgressPlayerId] = useState<string | null>(
     currentPlayerId
   );
@@ -265,6 +286,51 @@ export function CourseDetailSheet({
           ? 'bad'
           : 'neutral';
 
+  const userVotedWishlist = Boolean(
+    currentPlayerId && wishlistVotes.some((v) => v.player_id === currentPlayerId)
+  );
+  const canManageWishlist = Boolean(
+    wishlistItem &&
+      (wishlistItem.proposed_by === currentPlayerId || isCurrentUserOwner)
+  );
+  const wishlistProposer = wishlistItem ? playersById[wishlistItem.proposed_by] ?? null : null;
+  const wishlistVoterNames = wishlistVotes
+    .map((v) => playersById[v.player_id]?.display_name)
+    .filter((n): n is string => Boolean(n));
+  const displayedPrice = avgPrice ?? wishlistItem?.estimated_price ?? null;
+
+  async function handleQuickAddWishlist() {
+    setWishlistBusy(true);
+    setWishlistError(null);
+    try {
+      await onAddToWishlist({ courseId: course.id });
+    } catch (err) {
+      setWishlistError(
+        err instanceof Error
+          ? err.message
+          : "Impossible d'ajouter ce parcours à la liste « À faire »."
+      );
+    } finally {
+      setWishlistBusy(false);
+    }
+  }
+
+  async function handleRemoveWishlist() {
+    setWishlistBusy(true);
+    setWishlistError(null);
+    try {
+      await onRemoveFromWishlist(course.id);
+    } catch (err) {
+      setWishlistError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de retirer ce parcours de la liste « À faire ».'
+      );
+    } finally {
+      setWishlistBusy(false);
+    }
+  }
+
   return (
     <article className="space-y-5">
       {/* Barre de navigation Retour */}
@@ -278,14 +344,33 @@ export function CourseDetailSheet({
           Retour aux parcours
         </button>
 
-        <button
-          type="button"
-          onClick={() => setReviewFormOpen(true)}
-          className="hero-beer inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105"
-        >
-          <MessageSquarePlus className="h-4 w-4" />
-          {myReview ? 'Modifier mon avis' : 'Noter ce parcours'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!wishlistItem && currentPlayerId && (
+            <button
+              id="detail-add-wishlist-btn"
+              type="button"
+              disabled={wishlistBusy}
+              onClick={() => void handleQuickAddWishlist()}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-violet-200 bg-violet-50 px-3.5 text-xs font-extrabold text-violet-800 shadow-2xs transition hover:bg-violet-100 disabled:opacity-60"
+            >
+              {wishlistBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <BookmarkPlus className="h-4 w-4" />
+              )}
+              Ajouter à « À faire »
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setReviewFormOpen(true)}
+            className="hero-beer inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105"
+          >
+            <MessageSquarePlus className="h-4 w-4" />
+            {myReview ? 'Modifier mon avis' : 'Noter ce parcours'}
+          </button>
+        </div>
       </div>
 
       {/* Hero du parcours */}
@@ -297,6 +382,11 @@ export function CourseDetailSheet({
               <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${verdictMeta.pillClass}`}>
                 {verdictMeta.label}
               </span>
+              {wishlistItem && verdict !== 'todo' && (
+                <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800">
+                  À faire
+                </span>
+              )}
               {distanceKm !== null && (
                 <span className="score-mono rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-white">
                   {formatDistanceKm(distanceKm)}
@@ -340,15 +430,95 @@ export function CourseDetailSheet({
             </div>
             <div className="rounded-2xl bg-white/15 p-3 text-center backdrop-blur-xs">
               <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">
-                Tarif moy.
+                {avgPrice === null && wishlistItem?.estimated_price ? 'Tarif est.' : 'Tarif moy.'}
               </p>
               <p className="score-mono mt-0.5 text-lg font-extrabold text-white">
-                {formatPriceCad(avgPrice)}
+                {formatPriceCad(displayedPrice)}
               </p>
             </div>
           </div>
         </div>
       </header>
+
+      {wishlistError && (
+        <p
+          role="alert"
+          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700"
+        >
+          {wishlistError}
+        </p>
+      )}
+
+      {/* Carte inline Liste « À faire » & votes du groupe */}
+      {wishlistItem && (
+        <section
+          data-testid="course-wishlist-banner"
+          className="fun-card space-y-3 rounded-3xl border-violet-200 bg-gradient-to-r from-violet-50/85 via-white to-amber-50/40 p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Dans la liste « À faire »
+                </span>
+                {wishlistProposer && (
+                  <span className="text-xs font-bold text-[var(--color-muted)]">
+                    Proposé par{' '}
+                    <strong className="text-[var(--color-ink)]">
+                      {wishlistProposer.display_name}
+                    </strong>
+                  </span>
+                )}
+              </div>
+
+              {wishlistItem.note && (
+                <p className="mt-2 break-words text-sm font-semibold leading-relaxed text-[var(--color-ink)]">
+                  « {wishlistItem.note} »
+                </p>
+              )}
+
+              <p className="mt-1.5 text-xs font-medium text-[var(--color-muted)]">
+                {wishlistVoterNames.length > 0
+                  ? `Chauds pour y aller : ${wishlistVoterNames.join(', ')}`
+                  : 'Sois le premier à te montrer chaud pour ce parcours !'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {currentPlayerId && (
+                <button
+                  id="detail-wishlist-vote-btn"
+                  type="button"
+                  aria-pressed={userVotedWishlist}
+                  onClick={() => void onToggleWishlistVote(course.id)}
+                  className={`score-mono inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-extrabold transition active:scale-95 ${
+                    userVotedWishlist
+                      ? 'bg-violet-600 text-white shadow-sm hover:bg-violet-700'
+                      : 'border border-violet-300 bg-white text-violet-800 hover:bg-violet-50'
+                  }`}
+                >
+                  <Flame className="h-4 w-4" />
+                  {userVotedWishlist ? 'Chaud !' : 'Je suis chaud'} ({wishlistVotes.length})
+                </button>
+              )}
+
+              {canManageWishlist && (
+                <button
+                  id="detail-remove-wishlist-btn"
+                  type="button"
+                  disabled={wishlistBusy}
+                  onClick={() => void handleRemoveWishlist()}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-rose-200 bg-rose-50/80 px-3.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Retirer
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Fiche club 2 colonnes Desktop / empilé Mobile : GPS & Caractéristiques + Notes & Avis */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">

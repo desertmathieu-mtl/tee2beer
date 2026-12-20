@@ -254,6 +254,22 @@ export interface RoundPhoto {
   signed_url?: string;
 }
 
+export interface CourseWishlistItem {
+  group_id: string;
+  course_id: string;
+  proposed_by: string;
+  note: string | null;
+  estimated_price: number | null;
+  created_at: string;
+}
+
+export interface CourseWishlistVote {
+  group_id: string;
+  course_id: string;
+  player_id: string;
+  created_at?: string;
+}
+
 export type ActiveTab = 'rounds' | 'scan' | 'courses' | 'stats' | 'profile';
 export type ProfileSection = 'golfer' | 'groups' | 'account';
 

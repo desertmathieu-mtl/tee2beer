@@ -24,6 +24,10 @@ export interface MapCourseItem {
   roundsCount: number;
   bestEquiv18: number | null;
   distanceKm: number | null;
+  inWishlist?: boolean;
+  wishlistVotesCount?: number;
+  wishlistEstimatedPrice?: number | null;
+  wishlistProposerName?: string | null;
 }
 
 interface CoursesMapViewProps {
@@ -143,10 +147,10 @@ export function CoursesMapView({
 
   return (
     <div className="space-y-2.5">
-      {/* Légende couleurs verdict À refaire */}
+      {/* Légende couleurs verdict À refaire & À faire */}
       <div className="fun-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-[11px]">
         <div className="flex flex-wrap items-center gap-3">
-          {(['yes', 'maybe', 'no', 'unrated'] as const).map((verdict) => {
+          {(['todo', 'yes', 'maybe', 'no', 'unrated'] as const).map((verdict) => {
             const meta = VERDICT_META[verdict];
             return (
               <span
@@ -199,10 +203,15 @@ export function CoursesMapView({
           {geocodedItems.map((item) => {
             const meta = VERDICT_META[item.verdict];
             const scoreBadge =
-              item.avgOverall !== null ? item.avgOverall.toFixed(1) : `${item.course.hole_count}`;
+              item.avgOverall !== null
+                ? item.avgOverall.toFixed(1)
+                : item.verdict === 'todo'
+                  ? '★'
+                  : `${item.course.hole_count}`;
             const icon = createPinIcon(meta.color, scoreBadge);
             const lat = item.course.latitude as number;
             const lng = item.course.longitude as number;
+            const displayPrice = item.avgPrice ?? item.wishlistEstimatedPrice ?? null;
 
             return (
               <Marker key={item.course.id} position={[lat, lng]} icon={icon}>
@@ -222,47 +231,68 @@ export function CoursesMapView({
                       <span className={`rounded-full px-2 py-0.5 font-extrabold ${meta.pillClass}`}>
                         {meta.label}
                       </span>
-                      {item.avgPrice !== null && (
+                      {item.inWishlist && item.verdict !== 'todo' && (
+                        <span className="rounded-full bg-violet-100 px-2 py-0.5 font-extrabold text-violet-800">
+                          À faire
+                        </span>
+                      )}
+                      {displayPrice !== null && (
                         <span className="score-mono rounded-full bg-[var(--color-linen)] px-2 py-0.5 font-bold">
-                          ~{formatPriceCad(item.avgPrice)}
+                          ~{formatPriceCad(displayPrice)}
                         </span>
                       )}
                     </div>
 
-                    <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-2xl bg-[var(--color-linen)] p-2 text-center">
-                      <div>
-                        <p className="text-[9px] font-extrabold uppercase text-[var(--color-muted)]">
-                          Note
-                        </p>
-                        <p className="score-mono mt-0.5 inline-flex items-center gap-0.5 text-xs font-extrabold text-emerald-700">
-                          <Star className="h-3 w-3 fill-current" />
-                          {formatDecimal(item.avgOverall, 1)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[9px] font-extrabold uppercase text-[var(--color-muted)]">
-                          Bière
-                        </p>
-                        <p className="score-mono mt-0.5 inline-flex items-center gap-0.5 text-xs font-extrabold text-amber-600">
-                          <Beer className="h-3 w-3" />
-                          {formatDecimal(item.avgBeer, 1)}
+                    {item.inWishlist && item.roundsCount === 0 ? (
+                      <div className="mt-2.5 rounded-2xl bg-violet-50 px-2.5 py-2 text-[11px] font-semibold text-violet-900">
+                        {item.wishlistProposerName ? (
+                          <p>Proposé par {item.wishlistProposerName}</p>
+                        ) : (
+                          <p>Dans la liste « À faire » du groupe</p>
+                        )}
+                        <p className="score-mono mt-0.5 font-extrabold text-violet-700">
+                          🔥 {item.wishlistVotesCount ?? 0}{' '}
+                          {(item.wishlistVotesCount ?? 0) > 1 ? 'chauds' : 'chaud'}
                         </p>
                       </div>
-                      <div>
-                        <p className="text-[9px] font-extrabold uppercase text-[var(--color-muted)]">
-                          Éq.18
-                        </p>
-                        <p className="score-mono mt-0.5 text-xs font-extrabold text-[var(--color-ink)]">
-                          {formatDecimal(item.bestEquiv18, 1)}
-                        </p>
-                      </div>
-                    </div>
+                    ) : (
+                      <>
+                        <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-2xl bg-[var(--color-linen)] p-2 text-center">
+                          <div>
+                            <p className="text-[9px] font-extrabold uppercase text-[var(--color-muted)]">
+                              Note
+                            </p>
+                            <p className="score-mono mt-0.5 inline-flex items-center gap-0.5 text-xs font-extrabold text-emerald-700">
+                              <Star className="h-3 w-3 fill-current" />
+                              {formatDecimal(item.avgOverall, 1)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[9px] font-extrabold uppercase text-[var(--color-muted)]">
+                              Bière
+                            </p>
+                            <p className="score-mono mt-0.5 inline-flex items-center gap-0.5 text-xs font-extrabold text-amber-600">
+                              <Beer className="h-3 w-3" />
+                              {formatDecimal(item.avgBeer, 1)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[9px] font-extrabold uppercase text-[var(--color-muted)]">
+                              Éq.18
+                            </p>
+                            <p className="score-mono mt-0.5 text-xs font-extrabold text-[var(--color-ink)]">
+                              {formatDecimal(item.bestEquiv18, 1)}
+                            </p>
+                          </div>
+                        </div>
 
-                    <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[var(--color-muted)]">
-                      <Flag className="h-3 w-3 text-emerald-600" />
-                      {item.roundsCount}{' '}
-                      {item.roundsCount > 1 ? 'parties jouées' : 'partie jouée'} par le groupe
-                    </p>
+                        <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[var(--color-muted)]">
+                          <Flag className="h-3 w-3 text-emerald-600" />
+                          {item.roundsCount}{' '}
+                          {item.roundsCount > 1 ? 'parties jouées' : 'partie jouée'} par le groupe
+                        </p>
+                      </>
+                    )}
 
                     <div className="mt-3 grid grid-cols-2 gap-1.5">
                       <button

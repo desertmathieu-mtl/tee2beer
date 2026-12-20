@@ -4,15 +4,17 @@ import {
   ChevronRight,
   Copy,
   KeyRound,
+  LogOut,
   Palette,
   Plus,
   Shield,
   Smartphone,
+  UserMinus,
   UserPlus,
 } from 'lucide-react';
 import { APP_ICONS } from '../../lib/iconRegistry';
 
-const { awards: Award, accountSettings: UserCog, groups: Users } = APP_ICONS;
+const { groups: Users } = APP_ICONS;
 import type {
   ClubDistances,
   Group,
@@ -57,6 +59,8 @@ interface ProfileTabProps {
   onJoinGroup: (inviteCode: string) => Promise<void>;
   onCreateGroup: (name: string) => Promise<Group>;
   onAddGuestToGroup: (displayName: string) => Promise<void>;
+  onRemoveMemberFromGroup: (groupId: string, playerId: string) => Promise<void>;
+  onLeaveGroup: (groupId: string) => Promise<void>;
   onSaveClubDistances: (next: ClubDistances) => Promise<{ persistedToServer: boolean }>;
   onUpdateMyProfile: (payload: {
     displayName: string;
@@ -68,25 +72,22 @@ interface ProfileTabProps {
 
 const SECTION_META: Record<
   ProfileSection,
-  { label: string; eyebrow: string; subtitle: string; icon: typeof Award }
+  { label: string; eyebrow: string; subtitle: string }
 > = {
   golfer: {
     label: 'Golfeur',
     eyebrow: 'Espace Golfeur',
     subtitle: 'Statistiques, badges ronds, distances de clubs & duels',
-    icon: Award,
   },
   groups: {
     label: 'Mes groupes',
     eyebrow: 'Mes groupes',
     subtitle: 'Bascule de groupe, création, codes d’invitation & membres',
-    icon: Users,
   },
   account: {
     label: 'Mon profil',
     eyebrow: 'Mon profil',
     subtitle: 'Avatar personnalisé, nom d’affichage & sécurité du compte',
-    icon: UserCog,
   },
 };
 
@@ -111,6 +112,8 @@ export function ProfileTab({
   onJoinGroup,
   onCreateGroup,
   onAddGuestToGroup,
+  onRemoveMemberFromGroup,
+  onLeaveGroup,
   onSaveClubDistances,
   onUpdateMyProfile,
   onSelectPlayer,
@@ -144,6 +147,20 @@ export function ProfileTab({
   const [guestName, setGuestName] = useState('');
   const [addingGuest, setAddingGuest] = useState(false);
   const [guestStatus, setGuestStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const [confirmLeaveGroupId, setConfirmLeaveGroupId] = useState<string | null>(null);
+  const [leavingGroupId, setLeavingGroupId] = useState<string | null>(null);
+  const [leaveGroupStatus, setLeaveGroupStatus] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  const [confirmRemovePlayerId, setConfirmRemovePlayerId] = useState<string | null>(null);
+  const [removingPlayerId, setRemovingPlayerId] = useState<string | null>(null);
+  const [memberActionStatus, setMemberActionStatus] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     setDisplayNameDraft(currentPlayer.display_name);
@@ -247,6 +264,47 @@ export function ProfileTab({
     }
   }
 
+  async function handleLeaveGroup(group: Group) {
+    setLeaveGroupStatus(null);
+    setLeavingGroupId(group.id);
+    try {
+      await onLeaveGroup(group.id);
+      setConfirmLeaveGroupId(null);
+      setLeaveGroupStatus({
+        kind: 'ok',
+        text: `Tu as quitté le groupe « ${group.name} ».`,
+      });
+    } catch (err) {
+      setLeaveGroupStatus({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Impossible de quitter ce groupe.',
+      });
+    } finally {
+      setLeavingGroupId(null);
+    }
+  }
+
+  async function handleRemoveMember(member: GroupMember) {
+    if (!activeGroup) return;
+    setMemberActionStatus(null);
+    setRemovingPlayerId(member.player_id);
+    try {
+      await onRemoveMemberFromGroup(activeGroup.id, member.player_id);
+      setConfirmRemovePlayerId(null);
+      setMemberActionStatus({
+        kind: 'ok',
+        text: `${member.player?.display_name ?? 'Le membre'} a été retiré du groupe.`,
+      });
+    } catch (err) {
+      setMemberActionStatus({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Impossible de retirer ce membre.',
+      });
+    } finally {
+      setRemovingPlayerId(null);
+    }
+  }
+
   async function handleChangePassword(e: FormEvent) {
     e.preventDefault();
     setPwdStatus(null);
@@ -285,7 +343,7 @@ export function ProfileTab({
 
   return (
     <section className="space-y-5">
-      {/* Bannière joueur collector — sans bouton Déconnecter (déplacé dans le menu haut) */}
+      {/* Bannière joueur collector — navigation des sections via le menu contextuel en haut */}
       <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-900 p-5 text-white shadow-xl sm:p-6">
         <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
@@ -321,46 +379,6 @@ export function ProfileTab({
             isEstimated={Boolean(overallStat?.handicap_is_estimated)}
           />
         </div>
-
-        {/* Sélecteur rapide entre les 3 vues (en plus du menu contextuel en haut) */}
-        <div
-          role="tablist"
-          aria-label="Sections du compte"
-          className="relative mt-4 flex flex-wrap gap-1.5 border-t border-white/15 pt-3.5"
-        >
-          {(['golfer', 'groups', 'account'] as ProfileSection[]).map((id) => {
-            const meta = SECTION_META[id];
-            const Icon = meta.icon;
-            const isActive = section === id;
-            return (
-              <button
-                key={id}
-                id={`profile-subtab-${id}`}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => onChangeSection(id)}
-                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-extrabold transition ${
-                  isActive
-                    ? 'bg-white text-emerald-900 shadow-sm'
-                    : 'bg-white/10 text-emerald-50 hover:bg-white/20'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {meta.label}
-                {id === 'groups' && (
-                  <span
-                    className={`score-mono rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                      isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-white/15 text-white'
-                    }`}
-                  >
-                    {groups.length}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
       </header>
 
       {/* VUE 1 : GOLFEUR (stats, badges ronds, distances de clubs, duels) */}
@@ -385,7 +403,7 @@ export function ProfileTab({
         />
       )}
 
-      {/* VUE 2 : MES GROUPES (liste, création, rejoindre, membres & invités) */}
+      {/* VUE 2 : MES GROUPES (liste, création, rejoindre, quitter, membres & retrait) */}
       {section === 'groups' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
           <div className="fun-card space-y-5 rounded-3xl p-4 sm:p-5 lg:col-span-7">
@@ -401,59 +419,119 @@ export function ProfileTab({
               </span>
             </div>
 
+            {leaveGroupStatus && (
+              <p
+                role="status"
+                className={`rounded-2xl border px-3.5 py-2.5 text-xs font-bold ${
+                  leaveGroupStatus.kind === 'ok'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-rose-200 bg-rose-50 text-rose-700'
+                }`}
+              >
+                {leaveGroupStatus.text}
+              </p>
+            )}
+
             {/* Liste des groupes */}
             <div className="space-y-2">
               {groups.map((g) => {
                 const isActive = activeGroup?.id === g.id;
+                const isConfirmingLeave = confirmLeaveGroupId === g.id;
+                const isLeaving = leavingGroupId === g.id;
+
                 return (
                   <div
                     key={g.id}
-                    className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-3.5 transition ${
+                    data-testid="my-group-card"
+                    className={`space-y-2.5 rounded-2xl border p-3.5 transition ${
                       isActive
                         ? 'border-emerald-400 bg-emerald-50/70 ring-1 ring-emerald-300'
                         : 'border-[var(--color-hairline)] bg-[var(--color-linen)]/60 hover:border-emerald-300'
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => onSelectGroup(g.id)}
-                      className="min-h-[44px] min-w-0 flex-1 text-left"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-display text-sm font-extrabold text-[var(--color-ink)]">
-                          {g.name}
-                        </span>
-                        {isActive && (
-                          <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
-                            Actif
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectGroup(g.id)}
+                        className="min-h-[44px] min-w-0 flex-1 text-left"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-display text-sm font-extrabold text-[var(--color-ink)]">
+                            {g.name}
                           </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
-                        Code :{' '}
-                        <span className="score-mono font-extrabold text-emerald-700">
-                          {g.invite_code}
-                        </span>
-                      </p>
-                    </button>
+                          {isActive && (
+                            <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                              Actif
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
+                          Code :{' '}
+                          <span className="score-mono font-extrabold text-emerald-700">
+                            {g.invite_code}
+                          </span>
+                        </p>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyInvite(g)}
-                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs ring-1 ring-slate-200 hover:bg-emerald-50"
-                    >
-                      {copiedGroupId === g.id ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          Copié
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5 text-emerald-600" />
-                          Copier
-                        </>
-                      )}
-                    </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyInvite(g)}
+                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs ring-1 ring-slate-200 hover:bg-emerald-50"
+                        >
+                          {copiedGroupId === g.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              Copié
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5 text-emerald-600" />
+                              Copier
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLeaveGroupStatus(null);
+                            setConfirmLeaveGroupId((prev) => (prev === g.id ? null : g.id));
+                          }}
+                          aria-label={`Quitter le groupe ${g.name}`}
+                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-rose-200 bg-rose-50/80 px-3 text-xs font-extrabold text-rose-700 transition hover:bg-rose-100"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          Quitter
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Confirmation inline pour quitter le groupe (zéro modale) */}
+                    {isConfirmingLeave && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs">
+                        <p className="min-w-0 flex-1 font-semibold text-rose-900">
+                          Quitter « {g.name} » ? Tes scores passés restent conservés dans le groupe.
+                        </p>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmLeaveGroupId(null)}
+                            className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[var(--color-muted)]"
+                          >
+                            Annuler
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLeaving}
+                            onClick={() => void handleLeaveGroup(g)}
+                            className="min-h-[38px] rounded-xl bg-rose-600 px-3.5 text-xs font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+                          >
+                            {isLeaving ? 'Départ…' : 'Confirmer'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -551,67 +629,133 @@ export function ProfileTab({
                 </p>
               </div>
 
+              {memberActionStatus && (
+                <p
+                  role="status"
+                  className={`rounded-2xl border px-3 py-2 text-xs font-bold ${
+                    memberActionStatus.kind === 'ok'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-rose-200 bg-rose-50 text-rose-700'
+                  }`}
+                >
+                  {memberActionStatus.text}
+                </p>
+              )}
+
               <div className="divide-y divide-[var(--color-hairline)]/60 rounded-2xl border border-[var(--color-hairline)]">
                 {members.map((m) => {
                   const isMe = m.player_id === currentPlayer.id;
+                  const canRemove = isCurrentUserOwner && !isMe;
+                  const isConfirmingRemove = confirmRemovePlayerId === m.player_id;
+                  const isRemoving = removingPlayerId === m.player_id;
+
                   return (
-                    <button
+                    <div
                       key={m.player_id}
-                      type="button"
-                      onClick={() => {
-                        if (isMe) onChangeSection('golfer');
-                        else onSelectPlayer(m.player_id);
-                      }}
-                      className={`flex min-h-[52px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition ${
-                        isMe ? 'bg-emerald-50/40 hover:bg-emerald-50' : 'hover:bg-emerald-50/60'
+                      data-testid="group-member-row"
+                      className={`px-3 py-2 text-xs transition ${
+                        isMe ? 'bg-emerald-50/40' : 'hover:bg-emerald-50/40'
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {isMe ? (
-                          <PlayerAvatar
-                            name={currentPlayer.display_name}
-                            config={avatarConfig}
-                            size="sm"
-                          />
-                        ) : (
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 font-display text-xs font-extrabold text-emerald-800">
-                            {getInitials(m.player?.display_name ?? 'M')}
-                          </span>
-                        )}
-                        <div className="min-w-0">
-                          <p className="truncate font-bold text-[var(--color-ink)]">
-                            {m.player?.display_name ?? 'Membre'}
-                            {isMe && (
-                              <span className="ml-1.5 text-[10px] font-extrabold text-emerald-700">
-                                (toi)
-                              </span>
-                            )}
-                          </p>
-                          {m.player?.email && (
-                            <p className="truncate text-[11px] text-[var(--color-muted)]">
-                              {m.player.email}
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isMe) onChangeSection('golfer');
+                            else onSelectPlayer(m.player_id);
+                          }}
+                          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left"
+                        >
+                          {isMe ? (
+                            <PlayerAvatar
+                              name={currentPlayer.display_name}
+                              config={avatarConfig}
+                              size="sm"
+                            />
+                          ) : (
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 font-display text-xs font-extrabold text-emerald-800">
+                              {getInitials(m.player?.display_name ?? 'M')}
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate font-bold text-[var(--color-ink)]">
+                              {m.player?.display_name ?? 'Membre'}
+                              {isMe && (
+                                <span className="ml-1.5 text-[10px] font-extrabold text-emerald-700">
+                                  (toi)
+                                </span>
+                              )}
                             </p>
+                            {m.player?.email && (
+                              <p className="truncate text-[11px] text-[var(--color-muted)]">
+                                {m.player.email}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {m.player?.is_guest && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                              Invité
+                            </span>
+                          )}
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                              m.role === 'owner'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-emerald-50 text-emerald-800'
+                            }`}
+                          >
+                            {m.role === 'owner' ? 'Capitaine' : 'Membre'}
+                          </span>
+                          {canRemove ? (
+                            <button
+                              type="button"
+                              aria-label={`Retirer ${m.player?.display_name ?? 'ce membre'} du groupe`}
+                              title="Retirer du groupe"
+                              onClick={() => {
+                                setMemberActionStatus(null);
+                                setConfirmRemovePlayerId((prev) =>
+                                  prev === m.player_id ? null : m.player_id
+                                );
+                              }}
+                              className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-rose-50/80 text-rose-600 transition hover:bg-rose-100"
+                            >
+                              <UserMinus className="h-3.5 w-3.5" />
+                            </button>
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-[var(--color-muted)]" />
                           )}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {m.player?.is_guest && (
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                            Invité
+
+                      {/* Confirmation inline de retrait d'un membre (capitaine uniquement, zéro modale) */}
+                      {canRemove && isConfirmingRemove && (
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs">
+                          <span className="font-semibold text-rose-900">
+                            Retirer {m.player?.display_name ?? 'ce membre'} du groupe ?
                           </span>
-                        )}
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                            m.role === 'owner'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-emerald-50 text-emerald-800'
-                          }`}
-                        >
-                          {m.role === 'owner' ? 'Capitaine' : 'Membre'}
-                        </span>
-                        <ChevronRight className="h-4 w-4 text-[var(--color-muted)]" />
-                      </div>
-                    </button>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemovePlayerId(null)}
+                              className="min-h-[36px] rounded-xl border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[var(--color-muted)]"
+                            >
+                              Annuler
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isRemoving}
+                              onClick={() => void handleRemoveMember(m)}
+                              className="min-h-[36px] rounded-xl bg-rose-600 px-3 text-[11px] font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+                            >
+                              {isRemoving ? 'Retrait…' : 'Retirer'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>

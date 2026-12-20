@@ -1,6 +1,8 @@
 import type {
   Course,
   CourseReview,
+  CourseWishlistItem,
+  CourseWishlistVote,
   Group,
   GroupMember,
   HeadToHeadDuel,
@@ -136,6 +138,19 @@ export const DEMO_COURSES: Course[] = [
     address: '4235 Rue Viau',
     city: 'Montréal, QC',
     website_url: 'https://www.golfmontreal.com',
+  },
+  {
+    id: 'c-le-maitre',
+    name: 'Golf Le Maître (Mont-Tremblant)',
+    hole_count: 18,
+    par_total: 72,
+    course_rating: null,
+    slope_rating: null,
+    latitude: 46.1538,
+    longitude: -74.6143,
+    address: '1000 Rue des Saisons',
+    city: 'Mont-Tremblant, QC',
+    website_url: 'https://www.clublink.ca',
   },
 ];
 
@@ -478,4 +493,20 @@ export const DEMO_DUELS: HeadToHeadDuel[] = [
   { player_a_id: 'p-marc', player_b_id: 'p-mathieu', matches_played: 1, player_a_wins: 0, player_b_wins: 1, ties: 0, avg_stroke_diff: -8.0 },
   { player_a_id: 'p-marc', player_b_id: 'p-pierre', matches_played: 1, player_a_wins: 0, player_b_wins: 1, ties: 0, avg_stroke_diff: -12.0 },
   { player_a_id: 'p-mathieu', player_b_id: 'p-nicolas', matches_played: 1, player_a_wins: 1, player_b_wins: 0, ties: 0, avg_stroke_diff: 3.0 },
+];
+
+export const DEMO_COURSE_WISHLIST: CourseWishlistItem[] = [
+  {
+    group_id: DEMO_GROUP.id,
+    course_id: 'c-le-maitre',
+    proposed_by: 'p-mathieu',
+    note: 'Parcours magnifique le long de la rivière du Diable, parfait pour une virée de groupe cet été !',
+    estimated_price: 95,
+    created_at: '2026-09-18T14:00:00Z',
+  },
+];
+
+export const DEMO_COURSE_WISHLIST_VOTES: CourseWishlistVote[] = [
+  { group_id: DEMO_GROUP.id, course_id: 'c-le-maitre', player_id: 'p-mathieu' },
+  { group_id: DEMO_GROUP.id, course_id: 'c-le-maitre', player_id: 'p-pierre' },
 ];

@@ -1,10 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Bookmark,
   DollarSign,
+  Flame,
   List,
   Loader2,
   LocateFixed,
   Map as MapIcon,
+  Plus,
   Search,
 } from 'lucide-react';
 import { APP_ICONS } from '../../lib/iconRegistry';
@@ -19,6 +22,8 @@ const {
 import type {
   Course,
   CourseReview,
+  CourseWishlistItem,
+  CourseWishlistVote,
   Hole,
   PlayAgain,
   Player,
@@ -27,6 +32,8 @@ import type {
   RoundScore,
 } from '../../lib/database.types';
 import type {
+  AddCourseWishlistPayload,
+  CreateCoursePayload,
   UpdateCourseGeoPayload,
   UpsertReviewPayload,
 } from '../../hooks/useTee2BeerData';
@@ -39,6 +46,7 @@ import {
   type GroupVerdict,
   type UserCoords,
 } from '../../lib/geo';
+import { CourseCreateForm } from './CourseCreateForm';
 import { CourseDetailSheet } from './CourseDetailSheet';
 
 const LazyCoursesMapView = lazy(() =>
@@ -49,20 +57,27 @@ interface CoursesTabProps {
   courses: Course[];
   holes: Hole[];
   reviews: CourseReview[];
+  courseWishlist: CourseWishlistItem[];
+  courseWishlistVotes: CourseWishlistVote[];
   rounds: Round[];
   roundPlayers: RoundPlayer[];
   roundScores: RoundScore[];
   playersById: Record<string, Player>;
   currentPlayerId: string | null;
+  isCurrentUserOwner: boolean;
   accessToken?: string;
   onUpsertReview: (payload: UpsertReviewPayload) => Promise<void>;
   onUpdateCourseGeo: (courseId: string, payload: UpdateCourseGeoPayload) => Promise<void>;
+  onCreateCourse: (payload: CreateCoursePayload) => Promise<Course>;
+  onAddCourseToWishlist: (payload: AddCourseWishlistPayload) => Promise<void>;
+  onRemoveCourseFromWishlist: (courseId: string) => Promise<void>;
+  onToggleCourseWishlistVote: (courseId: string) => Promise<void>;
   onSelectRound?: (roundId: string) => void;
 }
 
 type ViewMode = 'list' | 'map';
 type SortKey = 'overall' | 'beer' | 'price' | 'distance' | 'name';
-type VerdictFilter = 'all' | PlayAgain;
+type VerdictFilter = 'all' | 'todo' | PlayAgain;
 type HoleFilter = 'all' | '9' | '18';
 
 function useIsDesktop() {
@@ -85,14 +100,21 @@ export function CoursesTab({
   courses,
   holes,
   reviews,
+  courseWishlist,
+  courseWishlistVotes,
   rounds,
   roundPlayers,
   roundScores,
   playersById,
   currentPlayerId,
+  isCurrentUserOwner,
   accessToken,
   onUpsertReview,
   onUpdateCourseGeo,
+  onCreateCourse,
+  onAddCourseToWishlist,
+  onRemoveCourseFromWishlist,
+  onToggleCourseWishlistVote,
   onSelectRound,
 }: CoursesTabProps) {
   const isDesktop = useIsDesktop();
@@ -102,6 +124,7 @@ export function CoursesTab({
   const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>('all');
   const [holeFilter, setHoleFilter] = useState<HoleFilter>('all');
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [createFormOpen, setCreateFormOpen] = useState(false);
 
   const [userCoords, setUserCoords] = useState<UserCoords | null>(null);
   const [locating, setLocating] = useState(false);
@@ -135,9 +158,42 @@ export function CoursesTab({
     );
   }, []);
 
+  const wishlistByCourseId = useMemo(() => {
+    const map = new Map<string, CourseWishlistItem>();
+    for (const item of courseWishlist) {
+      map.set(item.course_id, item);
+    }
+    return map;
+  }, [courseWishlist]);
+
+  const wishlistVotesByCourseId = useMemo(() => {
+    const map = new Map<string, CourseWishlistVote[]>();
+    for (const vote of courseWishlistVotes) {
+      const list = map.get(vote.course_id) ?? [];
+      list.push(vote);
+      map.set(vote.course_id, list);
+    }
+    return map;
+  }, [courseWishlistVotes]);
+
+  const wishlistCourseIds = useMemo(
+    () => new Set(courseWishlist.map((w) => w.course_id)),
+    [courseWishlist]
+  );
+
   const enriched = useMemo(() => {
     return courses.map((course) => {
       const courseReviews = reviews.filter((r) => r.course_id === course.id);
+      const wishlistItem = wishlistByCourseId.get(course.id) ?? null;
+      const wishlistVotes = wishlistVotesByCourseId.get(course.id) ?? [];
+      const inWishlist = Boolean(wishlistItem);
+      const userVotedWishlist = Boolean(
+        currentPlayerId && wishlistVotes.some((v) => v.player_id === currentPlayerId)
+      );
+      const wishlistProposerName = wishlistItem
+        ? playersById[wishlistItem.proposed_by]?.display_name ?? null
+        : null;
+
       const overallVals = courseReviews
         .map(computeReviewOverall)
         .filter((v): v is number => v !== null);
@@ -158,7 +214,7 @@ export function CoursesTab({
       const avgPrice =
         priceVals.length > 0 ? priceVals.reduce((a, b) => a + b, 0) / priceVals.length : null;
 
-      const verdict: GroupVerdict = computeGroupVerdict(courseReviews);
+      const verdict: GroupVerdict = computeGroupVerdict(courseReviews, { inWishlist });
 
       const courseRounds = rounds.filter((r) => r.course_id === course.id);
       const courseRoundIds = new Set(courseRounds.map((r) => r.id));
@@ -182,6 +238,13 @@ export function CoursesTab({
       return {
         course,
         reviews: courseReviews,
+        wishlistItem,
+        wishlistVotes,
+        inWishlist,
+        wishlistVotesCount: wishlistVotes.length,
+        userVotedWishlist,
+        wishlistProposerName,
+        wishlistEstimatedPrice: wishlistItem?.estimated_price ?? null,
         avgOverall,
         avgBeer,
         avgPrice,
@@ -191,19 +254,41 @@ export function CoursesTab({
         distanceKm,
       };
     });
-  }, [courses, reviews, rounds, roundPlayers, userCoords]);
+  }, [
+    courses,
+    reviews,
+    wishlistByCourseId,
+    wishlistVotesByCourseId,
+    currentPlayerId,
+    playersById,
+    rounds,
+    roundPlayers,
+    userCoords,
+  ]);
+
+  const wishlistTotalCount = useMemo(
+    () => enriched.filter((item) => item.inWishlist).length,
+    [enriched]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return enriched
       .filter((item) => {
         if (q) {
-          const hay = [item.course.name, item.course.city ?? '', item.course.address ?? '']
+          const hay = [
+            item.course.name,
+            item.course.city ?? '',
+            item.course.address ?? '',
+            item.wishlistItem?.note ?? '',
+          ]
             .join(' ')
             .toLowerCase();
           if (!hay.includes(q)) return false;
         }
-        if (verdictFilter !== 'all' && item.verdict !== verdictFilter) {
+        if (verdictFilter === 'todo') {
+          if (!item.inWishlist) return false;
+        } else if (verdictFilter !== 'all' && item.verdict !== verdictFilter) {
           return false;
         }
         if (holeFilter === '9' && item.course.hole_count > 11) {
@@ -215,11 +300,21 @@ export function CoursesTab({
         return true;
       })
       .sort((a, b) => {
+        if (verdictFilter === 'todo' && sortBy === 'overall') {
+          if (b.wishlistVotesCount !== a.wishlistVotesCount) {
+            return b.wishlistVotesCount - a.wishlistVotesCount;
+          }
+          return (b.wishlistItem?.created_at ?? '').localeCompare(
+            a.wishlistItem?.created_at ?? ''
+          );
+        }
         if (sortBy === 'beer') {
           return (b.avgBeer ?? -1) - (a.avgBeer ?? -1);
         }
         if (sortBy === 'price') {
-          return (a.avgPrice ?? Number.POSITIVE_INFINITY) - (b.avgPrice ?? Number.POSITIVE_INFINITY);
+          const priceA = a.avgPrice ?? a.wishlistEstimatedPrice ?? Number.POSITIVE_INFINITY;
+          const priceB = b.avgPrice ?? b.wishlistEstimatedPrice ?? Number.POSITIVE_INFINITY;
+          return priceA - priceB;
         }
         if (sortBy === 'distance') {
           return (
@@ -238,6 +333,24 @@ export function CoursesTab({
     () => enriched.find((item) => item.course.id === selectedCourseId) ?? null,
     [enriched, selectedCourseId]
   );
+
+  // Vue dédiée Ajout / Proposition d'un parcours sans scan (zéro modale)
+  if (createFormOpen) {
+    return (
+      <CourseCreateForm
+        existingCourses={courses}
+        wishlistCourseIds={wishlistCourseIds}
+        accessToken={accessToken}
+        onCancel={() => setCreateFormOpen(false)}
+        onCreateCourse={onCreateCourse}
+        onAddToWishlist={onAddCourseToWishlist}
+        onCreated={(courseId) => {
+          setCreateFormOpen(false);
+          setSelectedCourseId(courseId);
+        }}
+      />
+    );
+  }
 
   // Vue Fiche Parcours dédiée (zéro modale sur Mobile & Desktop)
   if (selected) {
@@ -258,10 +371,16 @@ export function CoursesTab({
         distanceKm={selected.distanceKm}
         playersById={playersById}
         currentPlayerId={currentPlayerId}
+        isCurrentUserOwner={isCurrentUserOwner}
+        wishlistItem={selected.wishlistItem}
+        wishlistVotes={selected.wishlistVotes}
         accessToken={accessToken}
         onClose={() => setSelectedCourseId(null)}
         onUpsertReview={onUpsertReview}
         onUpdateCourseGeo={onUpdateCourseGeo}
+        onAddToWishlist={onAddCourseToWishlist}
+        onRemoveFromWishlist={onRemoveCourseFromWishlist}
+        onToggleWishlistVote={onToggleCourseWishlistVote}
         onSelectRound={onSelectRound}
       />
     );
@@ -275,31 +394,45 @@ export function CoursesTab({
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
-              Catalogue, Bières & Carte GPS
+              Catalogue, Bières, Liste À faire &amp; Carte GPS
             </p>
             <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
               Parcours ({filtered.length})
             </h1>
           </div>
 
-          <button
-            id="geolocate-me-btn"
-            type="button"
-            disabled={locating}
-            onClick={() => requestUserLocation(false)}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-extrabold transition ${
-              userCoords
-                ? 'bg-sky-500 text-white shadow-sm'
-                : 'hero-beer text-slate-950 shadow-sm hover:brightness-105'
-            }`}
-          >
-            {locating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <LocateFixed className="h-4 w-4" />
+          <div className="flex flex-wrap items-center gap-2">
+            {currentPlayerId && (
+              <button
+                id="propose-course-btn"
+                type="button"
+                onClick={() => setCreateFormOpen(true)}
+                className="hero-beer inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105 active:scale-95"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.5} />
+                Proposer un golf
+              </button>
             )}
-            {userCoords ? 'Localisé' : 'Me localiser'}
-          </button>
+
+            <button
+              id="geolocate-me-btn"
+              type="button"
+              disabled={locating}
+              onClick={() => requestUserLocation(false)}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-extrabold transition ${
+                userCoords
+                  ? 'bg-sky-500 text-white shadow-sm'
+                  : 'bg-white/15 text-white ring-1 ring-white/25 hover:bg-white/25'
+              }`}
+            >
+              {locating ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LocateFixed className="h-4 w-4" />
+              )}
+              {userCoords ? 'Localisé' : 'Me localiser'}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -349,13 +482,36 @@ export function CoursesTab({
               aria-label="Rechercher un parcours"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rechercher un parcours, une ville ou une adresse…"
+              placeholder="Rechercher un parcours, une ville ou une note…"
               className="min-h-[44px] w-full rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 py-2.5 pl-10 pr-4 text-sm focus:border-emerald-500 focus:bg-white"
             />
           </div>
 
-          {/* Filtres À refaire & Trous */}
+          {/* Filtres À faire, À refaire & Trous */}
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              id="filter-courses-todo"
+              type="button"
+              onClick={() => setVerdictFilter((prev) => (prev === 'todo' ? 'all' : 'todo'))}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-extrabold transition ${
+                verdictFilter === 'todo'
+                  ? 'bg-violet-600 text-white shadow-xs'
+                  : 'border border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100'
+              }`}
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              À faire
+              <span
+                className={`score-mono rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                  verdictFilter === 'todo'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-white text-violet-800'
+                }`}
+              >
+                {wishlistTotalCount}
+              </span>
+            </button>
+
             {(
               [
                 { key: 'all', label: 'Tous' },
@@ -374,7 +530,7 @@ export function CoursesTab({
                     : 'border border-[var(--color-hairline)] bg-white text-[var(--color-muted)] hover:text-[var(--color-ink)]'
                 }`}
               >
-                {opt.key === 'all' ? 'À refaire : Tous' : opt.label}
+                {opt.key === 'all' ? 'Tous' : opt.label}
               </button>
             ))}
 
@@ -419,7 +575,7 @@ export function CoursesTab({
               }`}
             >
               <Star className="h-3.5 w-3.5" />
-              Note
+              {verdictFilter === 'todo' ? 'Votes' : 'Note'}
             </button>
 
             <button
@@ -490,6 +646,12 @@ export function CoursesTab({
               ({
                 course,
                 reviews: cReviews,
+                wishlistItem,
+                inWishlist,
+                wishlistVotesCount,
+                userVotedWishlist,
+                wishlistProposerName,
+                wishlistEstimatedPrice,
                 avgOverall,
                 avgBeer,
                 avgPrice,
@@ -499,60 +661,103 @@ export function CoursesTab({
                 distanceKm,
               }) => {
                 const vMeta = VERDICT_META[verdict];
+                const displayPrice = avgPrice ?? wishlistEstimatedPrice;
+
                 return (
-                  <button
+                  <div
                     key={course.id}
-                    type="button"
-                    onClick={() => setSelectedCourseId(course.id)}
-                    className="fun-card block w-full rounded-3xl p-4 text-left transition hover:border-emerald-300 active:scale-[0.995]"
+                    data-testid="course-list-card"
+                    className={`fun-card rounded-3xl p-4 transition hover:border-emerald-300 ${
+                      inWishlist ? 'border-violet-200/90' : ''
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="h-3 w-3 shrink-0 rounded-full ring-2 ring-white shadow-2xs"
-                            style={{ backgroundColor: vMeta.color }}
-                            title={vMeta.label}
-                          />
-                          <h2 className="truncate font-display text-base font-extrabold text-[var(--color-ink)]">
-                            {course.name}
-                          </h2>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCourseId(course.id)}
+                      className="block w-full text-left active:scale-[0.995]"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="h-3 w-3 shrink-0 rounded-full ring-2 ring-white shadow-2xs"
+                              style={{ backgroundColor: vMeta.color }}
+                              title={vMeta.label}
+                            />
+                            <h2 className="truncate font-display text-base font-extrabold text-[var(--color-ink)]">
+                              {course.name}
+                            </h2>
+                          </div>
+                          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-[var(--color-muted)]">
+                            <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                            <span className="truncate">
+                              {course.city || (course.latitude ? 'GPS disponible' : 'Parcours du club')}
+                            </span>
+                            <span>•</span>
+                            <span className="score-mono font-bold text-[var(--color-ink)]">
+                              {course.hole_count}T • Par {course.par_total}
+                            </span>
+                            {distanceKm !== null && (
+                              <>
+                                <span>•</span>
+                                <span className="score-mono font-extrabold text-sky-700">
+                                  {formatDistanceKm(distanceKm)}
+                                </span>
+                              </>
+                            )}
+                          </p>
                         </div>
-                        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-[var(--color-muted)]">
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                          <span className="truncate">
-                            {course.city || (course.latitude ? 'GPS disponible' : 'Parcours du club')}
+
+                        {inWishlist && avgOverall === null ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-violet-100 px-2.5 py-1 text-xs font-extrabold text-violet-800">
+                            <Bookmark className="h-3.5 w-3.5" />
+                            À faire
                           </span>
-                          <span>•</span>
-                          <span className="score-mono font-bold text-[var(--color-ink)]">
-                            {course.hole_count}T • Par {course.par_total}
+                        ) : (
+                          <span className="score-mono inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-800">
+                            <Star className="h-3.5 w-3.5 fill-current" />
+                            {formatDecimal(avgOverall, 1)}
                           </span>
-                          {distanceKm !== null && (
-                            <>
-                              <span>•</span>
-                              <span className="score-mono font-extrabold text-sky-700">
-                                {formatDistanceKm(distanceKm)}
-                              </span>
-                            </>
-                          )}
-                        </p>
+                        )}
                       </div>
 
-                      <span className="score-mono inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-800">
-                        <Star className="h-3.5 w-3.5 fill-current" />
-                        {formatDecimal(avgOverall, 1)}
-                      </span>
-                    </div>
+                      {inWishlist && wishlistItem?.note && (
+                        <p className="mt-2 line-clamp-2 rounded-2xl bg-violet-50/75 px-3 py-2 text-xs font-medium text-violet-950">
+                          « {wishlistItem.note} »
+                        </p>
+                      )}
+                    </button>
 
                     <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="score-mono inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 font-bold text-amber-900">
-                        <Beer className="h-3.5 w-3.5 text-amber-600" />
-                        {formatDecimal(avgBeer, 1)}/5
-                      </span>
+                      {inWishlist && (
+                        <button
+                          type="button"
+                          disabled={!currentPlayerId}
+                          aria-pressed={userVotedWishlist}
+                          onClick={() => void onToggleCourseWishlistVote(course.id)}
+                          className={`score-mono inline-flex min-h-[34px] items-center gap-1 rounded-full border px-2.5 text-xs font-extrabold transition active:scale-95 ${
+                            userVotedWishlist
+                              ? 'border-violet-400 bg-violet-600 text-white shadow-2xs'
+                              : 'border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100'
+                          }`}
+                        >
+                          <Flame className="h-3.5 w-3.5" />
+                          <span>
+                            {wishlistVotesCount} {wishlistVotesCount > 1 ? 'chauds' : 'chaud'}
+                          </span>
+                        </button>
+                      )}
 
-                      {avgPrice !== null && (
+                      {avgBeer !== null && (
+                        <span className="score-mono inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 font-bold text-amber-900">
+                          <Beer className="h-3.5 w-3.5 text-amber-600" />
+                          {formatDecimal(avgBeer, 1)}/5
+                        </span>
+                      )}
+
+                      {displayPrice !== null && (
                         <span className="score-mono rounded-full bg-[var(--color-linen)] px-2.5 py-0.5 font-bold text-[var(--color-ink)]">
-                          ~{formatPriceCad(avgPrice)}
+                          ~{formatPriceCad(displayPrice)}
                         </span>
                       )}
 
@@ -565,17 +770,35 @@ export function CoursesTab({
                       )}
 
                       <span className="ml-auto text-[11px] font-semibold text-[var(--color-muted)]">
-                        {cReviews.length} avis
+                        {inWishlist && cReviews.length === 0
+                          ? wishlistProposerName
+                            ? `Par ${wishlistProposerName}`
+                            : 'Proposé'
+                          : `${cReviews.length} avis`}
                       </span>
                     </div>
-                  </button>
+                  </div>
                 );
               }
             )}
 
             {filtered.length === 0 && (
-              <div className="fun-card rounded-3xl border-dashed p-8 text-center text-xs font-medium text-[var(--color-muted)]">
-                Aucun parcours ne correspond à ces filtres.
+              <div className="fun-card space-y-3 rounded-3xl border-dashed p-8 text-center">
+                <p className="text-xs font-bold text-[var(--color-ink)]">
+                  {verdictFilter === 'todo'
+                    ? 'Aucun golf dans la liste « À faire » pour le moment.'
+                    : 'Aucun parcours ne correspond à ces filtres.'}
+                </p>
+                {verdictFilter === 'todo' && currentPlayerId && (
+                  <button
+                    type="button"
+                    onClick={() => setCreateFormOpen(true)}
+                    className="hero-fairway inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-extrabold text-white shadow-xs transition hover:brightness-105"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Proposer un premier golf
+                  </button>
+                )}
               </div>
             )}
           </div>

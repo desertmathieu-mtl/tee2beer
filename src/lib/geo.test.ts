@@ -36,6 +36,10 @@ describe('geo helpers', () => {
 
   it('determines group verdict colors correctly', () => {
     expect(computeGroupVerdict([])).toBe('unrated');
+    expect(computeGroupVerdict([], { inWishlist: true })).toBe('todo');
+    expect(computeGroupVerdict([{ ...baseReview, play_again: 'yes' }], { inWishlist: true })).toBe(
+      'yes'
+    );
     expect(computeGroupVerdict([{ ...baseReview, play_again: 'yes' }])).toBe('yes');
     expect(
       computeGroupVerdict([

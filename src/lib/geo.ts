@@ -1,6 +1,6 @@
 import type { CourseReview, PlayAgain } from './database.types';
 
-export type GroupVerdict = PlayAgain | 'unrated';
+export type GroupVerdict = PlayAgain | 'todo' | 'unrated';
 
 export interface UserCoords {
   latitude: number;
@@ -40,10 +40,16 @@ export function formatDistanceKm(km: number | null | undefined): string {
  * - Vert ('yes') : majorité ou égalité favorable « Oui »
  * - Orange ('maybe') : indécis / partagé
  * - Rouge ('no') : majorité « Non »
+ * - Violet ('todo') : dans la liste « À faire » du groupe (pas encore évalué)
  * - Gris ('unrated') : aucun avis
  */
-export function computeGroupVerdict(reviews: CourseReview[]): GroupVerdict {
-  if (reviews.length === 0) return 'unrated';
+export function computeGroupVerdict(
+  reviews: CourseReview[],
+  options?: { inWishlist?: boolean }
+): GroupVerdict {
+  if (reviews.length === 0) {
+    return options?.inWishlist ? 'todo' : 'unrated';
+  }
   let yes = 0;
   let maybe = 0;
   let no = 0;
@@ -75,6 +81,11 @@ export const VERDICT_META: Record<
     label: 'À éviter',
     color: '#e11d48',
     pillClass: 'bg-rose-100 text-rose-700',
+  },
+  todo: {
+    label: 'À faire',
+    color: '#7c3aed',
+    pillClass: 'bg-violet-100 text-violet-800',
   },
   unrated: {
     label: 'Non évalué',

@@ -5,6 +5,8 @@ import type {
   ClubDistances,
   Course,
   CourseReview,
+  CourseWishlistItem,
+  CourseWishlistVote,
   Group,
   GroupMember,
   HeadToHeadDuel,
@@ -108,6 +110,12 @@ export interface UpdateCourseGeoPayload {
   website_url?: string | null;
 }
 
+export interface AddCourseWishlistPayload {
+  courseId: string;
+  note?: string | null;
+  estimatedPrice?: number | null;
+}
+
 export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +129,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const [courses, setCourses] = useState<Course[]>([]);
   const [holes, setHoles] = useState<Hole[]>([]);
   const [reviews, setReviews] = useState<CourseReview[]>([]);
+  const [courseWishlist, setCourseWishlist] = useState<CourseWishlistItem[]>([]);
+  const [courseWishlistVotes, setCourseWishlistVotes] = useState<CourseWishlistVote[]>([]);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [roundPlayers, setRoundPlayers] = useState<RoundPlayer[]>([]);
   const [roundScores, setRoundScores] = useState<RoundScore[]>([]);
@@ -235,6 +245,10 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         setCourses((prev) => (prev.length > 0 ? prev : demo.DEMO_COURSES));
         setHoles((prev) => (prev.length > 0 ? prev : demo.DEMO_HOLES));
         setReviews((prev) => (prev.length > 0 ? prev : demo.DEMO_REVIEWS));
+        setCourseWishlist((prev) => (prev.length > 0 ? prev : demo.DEMO_COURSE_WISHLIST));
+        setCourseWishlistVotes((prev) =>
+          prev.length > 0 ? prev : demo.DEMO_COURSE_WISHLIST_VOTES
+        );
         setRounds((prev) => (prev.length > 0 ? prev : demo.DEMO_ROUNDS));
         setRoundPlayers((prev) => (prev.length > 0 ? prev : demo.DEMO_ROUND_PLAYERS));
         setRoundScores((prev) => (prev.length > 0 ? prev : demo.DEMO_ROUND_SCORES));
@@ -273,6 +287,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         setMembers([]);
         setRounds([]);
         setRoundBadges([]);
+        setCourseWishlist([]);
+        setCourseWishlistVotes([]);
         return;
       }
 
@@ -360,6 +376,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           setRoundBadges([]);
           setPlayerStats([]);
           setReviews([]);
+          setCourseWishlist([]);
+          setCourseWishlistVotes([]);
           return;
         }
 
@@ -370,6 +388,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           reviewsRes,
           roundsRes,
           statsRes,
+          wishlistRes,
+          wishlistVotesRes,
         ] = await Promise.all([
           supabase
             .from('group_members')
@@ -384,6 +404,15 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
             .eq('group_id', targetGroupId)
             .order('played_on', { ascending: false }),
           supabase.from('player_stats').select('*').eq('group_id', targetGroupId),
+          supabase
+            .from('group_course_wishlist')
+            .select('*')
+            .eq('group_id', targetGroupId)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('group_course_wishlist_votes')
+            .select('*')
+            .eq('group_id', targetGroupId),
         ]);
 
         if (membersRes.error) throw membersRes.error;
@@ -398,6 +427,12 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         setCourses((coursesRes.data ?? []) as Course[]);
         setHoles((holesRes.data ?? []) as Hole[]);
         setReviews((reviewsRes.data ?? []) as CourseReview[]);
+        setCourseWishlist(
+          !wishlistRes.error ? ((wishlistRes.data ?? []) as CourseWishlistItem[]) : []
+        );
+        setCourseWishlistVotes(
+          !wishlistVotesRes.error ? ((wishlistVotesRes.data ?? []) as CourseWishlistVote[]) : []
+        );
 
         const loadedRounds = (roundsRes.data ?? []) as Round[];
         setRounds(loadedRounds);
@@ -879,6 +914,210 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     [isDemo]
   );
 
+  const addCourseToWishlist = useCallback(
+    async (payload: AddCourseWishlistPayload): Promise<void> => {
+      if (!activeGroup || !currentPlayer) {
+        throw new Error('Rejoins ou sélectionne un groupe pour proposer un parcours.');
+      }
+      const cleanNote = payload.note?.trim() ? payload.note.trim().slice(0, 280) : null;
+      const cleanPrice =
+        typeof payload.estimatedPrice === 'number' &&
+        Number.isFinite(payload.estimatedPrice) &&
+        payload.estimatedPrice >= 0
+          ? Number(payload.estimatedPrice.toFixed(2))
+          : null;
+
+      if (isDemo || !supabase) {
+        const entry: CourseWishlistItem = {
+          group_id: activeGroup.id,
+          course_id: payload.courseId,
+          proposed_by: currentPlayer.id,
+          note: cleanNote,
+          estimated_price: cleanPrice,
+          created_at: new Date().toISOString(),
+        };
+        setCourseWishlist((prev) => [
+          entry,
+          ...prev.filter(
+            (w) => !(w.group_id === activeGroup.id && w.course_id === payload.courseId)
+          ),
+        ]);
+        setCourseWishlistVotes((prev) => {
+          const exists = prev.some(
+            (v) =>
+              v.group_id === activeGroup.id &&
+              v.course_id === payload.courseId &&
+              v.player_id === currentPlayer.id
+          );
+          if (exists) return prev;
+          return [
+            ...prev,
+            {
+              group_id: activeGroup.id,
+              course_id: payload.courseId,
+              player_id: currentPlayer.id,
+              created_at: new Date().toISOString(),
+            },
+          ];
+        });
+        return;
+      }
+
+      const { data: row, error: insErr } = await supabase
+        .from('group_course_wishlist')
+        .upsert(
+          {
+            group_id: activeGroup.id,
+            course_id: payload.courseId,
+            proposed_by: currentPlayer.id,
+            note: cleanNote,
+            estimated_price: cleanPrice,
+          },
+          { onConflict: 'group_id,course_id' }
+        )
+        .select('*')
+        .single();
+
+      if (insErr) {
+        const msg = (insErr.message ?? '').toLowerCase();
+        if (insErr.code === '42P01' || insErr.code === 'PGRST205' || msg.includes('schema cache')) {
+          throw new Error('La liste « À faire » sera active juste après la mise à jour du club.');
+        }
+        throw new Error("Impossible d'ajouter ce parcours à la liste « À faire ».");
+      }
+
+      const created = row as CourseWishlistItem;
+      setCourseWishlist((prev) => [
+        created,
+        ...prev.filter(
+          (w) => !(w.group_id === activeGroup.id && w.course_id === payload.courseId)
+        ),
+      ]);
+
+      // Ajoute automatiquement le vote « Chaud ! » du membre qui propose le golf
+      const { error: voteErr } = await supabase
+        .from('group_course_wishlist_votes')
+        .upsert(
+          {
+            group_id: activeGroup.id,
+            course_id: payload.courseId,
+            player_id: currentPlayer.id,
+          },
+          { onConflict: 'group_id,course_id,player_id' }
+        );
+      if (!voteErr) {
+        setCourseWishlistVotes((prev) => {
+          const exists = prev.some(
+            (v) =>
+              v.group_id === activeGroup.id &&
+              v.course_id === payload.courseId &&
+              v.player_id === currentPlayer.id
+          );
+          if (exists) return prev;
+          return [
+            ...prev,
+            {
+              group_id: activeGroup.id,
+              course_id: payload.courseId,
+              player_id: currentPlayer.id,
+              created_at: new Date().toISOString(),
+            },
+          ];
+        });
+      }
+    },
+    [activeGroup, currentPlayer, isDemo]
+  );
+
+  const removeCourseFromWishlist = useCallback(
+    async (courseId: string): Promise<void> => {
+      if (!activeGroup) return;
+
+      const prevWishlist = courseWishlist;
+      const prevVotes = courseWishlistVotes;
+      setCourseWishlist((curr) =>
+        curr.filter((w) => !(w.group_id === activeGroup.id && w.course_id === courseId))
+      );
+      setCourseWishlistVotes((curr) =>
+        curr.filter((v) => !(v.group_id === activeGroup.id && v.course_id === courseId))
+      );
+
+      if (isDemo || !supabase) return;
+
+      const { error: delErr } = await supabase
+        .from('group_course_wishlist')
+        .delete()
+        .eq('group_id', activeGroup.id)
+        .eq('course_id', courseId);
+
+      if (delErr) {
+        setCourseWishlist(prevWishlist);
+        setCourseWishlistVotes(prevVotes);
+        throw new Error('Impossible de retirer ce parcours de la liste « À faire ».');
+      }
+    },
+    [activeGroup, courseWishlist, courseWishlistVotes, isDemo]
+  );
+
+  const toggleCourseWishlistVote = useCallback(
+    async (courseId: string): Promise<void> => {
+      if (!activeGroup || !currentPlayer) return;
+
+      const alreadyVoted = courseWishlistVotes.some(
+        (v) =>
+          v.group_id === activeGroup.id &&
+          v.course_id === courseId &&
+          v.player_id === currentPlayer.id
+      );
+
+      const prevVotes = courseWishlistVotes;
+      if (alreadyVoted) {
+        setCourseWishlistVotes((curr) =>
+          curr.filter(
+            (v) =>
+              !(
+                v.group_id === activeGroup.id &&
+                v.course_id === courseId &&
+                v.player_id === currentPlayer.id
+              )
+          )
+        );
+      } else {
+        setCourseWishlistVotes((curr) => [
+          ...curr,
+          {
+            group_id: activeGroup.id,
+            course_id: courseId,
+            player_id: currentPlayer.id,
+            created_at: new Date().toISOString(),
+          },
+        ]);
+      }
+
+      if (isDemo || !supabase) return;
+
+      if (alreadyVoted) {
+        const { error: delErr } = await supabase
+          .from('group_course_wishlist_votes')
+          .delete()
+          .eq('group_id', activeGroup.id)
+          .eq('course_id', courseId)
+          .eq('player_id', currentPlayer.id);
+        if (delErr) setCourseWishlistVotes(prevVotes);
+      } else {
+        const { error: insErr } = await supabase
+          .from('group_course_wishlist_votes')
+          .insert({
+            group_id: activeGroup.id,
+            course_id: courseId,
+            player_id: currentPlayer.id,
+          });
+        if (insErr) setCourseWishlistVotes(prevVotes);
+      }
+    },
+    [activeGroup, courseWishlistVotes, currentPlayer, isDemo]
+  );
+
   const completeFirstPasswordChange = useCallback(
     async (newPassword: string) => {
       if (isDemo) {
@@ -1051,6 +1290,91 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       }
     },
     [activeGroup, isDemo]
+  );
+
+  const removeMemberFromGroup = useCallback(
+    async (groupId: string, playerId: string): Promise<void> => {
+      if (currentPlayer && playerId === currentPlayer.id) {
+        throw new Error('Utilise « Quitter le groupe » pour quitter toi-même.');
+      }
+
+      if (isDemo || !supabase) {
+        setMembers((prev) =>
+          prev.filter((m) => !(m.group_id === groupId && m.player_id === playerId))
+        );
+        return;
+      }
+
+      const { error: remErr } = await supabase.rpc('remove_group_member', {
+        p_group_id: groupId,
+        p_player_id: playerId,
+      });
+      if (remErr) {
+        const msg = (remErr.message ?? '').toLowerCase();
+        if (remErr.code === '42883' || msg.includes('could not find the function')) {
+          // Repli direct si la migration 0014 n'est pas encore appliquée (politique group_members_delete_owner déjà existante)
+          const { error: delErr } = await supabase
+            .from('group_members')
+            .delete()
+            .eq('group_id', groupId)
+            .eq('player_id', playerId);
+          if (delErr) {
+            throw new Error('Impossible de retirer ce membre du groupe.');
+          }
+        } else {
+          throw new Error(remErr.message || 'Impossible de retirer ce membre du groupe.');
+        }
+      }
+
+      setMembers((prev) =>
+        prev.filter((m) => !(m.group_id === groupId && m.player_id === playerId))
+      );
+    },
+    [currentPlayer, isDemo]
+  );
+
+  const leaveGroup = useCallback(
+    async (groupId: string): Promise<void> => {
+      if (!currentPlayer) return;
+
+      const remainingGroups = groups.filter((g) => g.id !== groupId);
+      const nextGroupId =
+        activeGroupIdRef.current === groupId
+          ? remainingGroups[0]?.id ?? null
+          : activeGroupIdRef.current;
+
+      if (isDemo || !supabase) {
+        setGroups(remainingGroups);
+        setMembers((prev) =>
+          prev.filter((m) => !(m.group_id === groupId && m.player_id === currentPlayer.id))
+        );
+        activeGroupIdRef.current = nextGroupId;
+        loadedGroupIdRef.current = nextGroupId;
+        setActiveGroupId(nextGroupId);
+        return;
+      }
+
+      const { error: leaveErr } = await supabase.rpc('leave_group', {
+        p_group_id: groupId,
+      });
+      if (leaveErr) {
+        const msg = (leaveErr.message ?? '').toLowerCase();
+        if (leaveErr.code === '42883' || msg.includes('could not find the function')) {
+          throw new Error(
+            'La fonction « Quitter le groupe » sera active juste après la mise à jour du club.'
+          );
+        }
+        throw new Error(leaveErr.message || 'Impossible de quitter ce groupe pour le moment.');
+      }
+
+      derivedRequestsRef.current.clear();
+      activeGroupIdRef.current = nextGroupId;
+      loadedGroupIdRef.current = nextGroupId;
+      setGroups(remainingGroups);
+      setActiveGroupId(nextGroupId);
+      await refresh(nextGroupId ?? undefined);
+    },
+    [currentPlayer, groups, isDemo, refresh]
   );
 
   const saveClubDistances = useCallback(
@@ -1234,6 +1558,20 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     }
     return map;
   }, [playersById, scopedMembers]);
+  const scopedCourseWishlist = useMemo(
+    () =>
+      activeGroup
+        ? courseWishlist.filter((w) => w.group_id === activeGroup.id)
+        : courseWishlist,
+    [courseWishlist, activeGroup]
+  );
+  const scopedCourseWishlistVotes = useMemo(
+    () =>
+      activeGroup
+        ? courseWishlistVotes.filter((v) => v.group_id === activeGroup.id)
+        : courseWishlistVotes,
+    [courseWishlistVotes, activeGroup]
+  );
 
   return {
     loading,
@@ -1249,6 +1587,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     coursesById,
     holes,
     reviews: scopedReviews,
+    courseWishlist: scopedCourseWishlist,
+    courseWishlistVotes: scopedCourseWishlistVotes,
     rounds: scopedRounds,
     roundPlayers: scopedRoundPlayers,
     roundScores: scopedRoundScores,
@@ -1263,10 +1603,15 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     upsertReview,
     createCourseWithHoles,
     updateCourseGeo,
+    addCourseToWishlist,
+    removeCourseFromWishlist,
+    toggleCourseWishlistVote,
     completeFirstPasswordChange,
     joinGroupByCode,
     createGroup,
     addGuestToGroup,
+    removeMemberFromGroup,
+    leaveGroup,
     saveClubDistances,
     updateMyProfile,
     toggleDemoFirstLoginModal,

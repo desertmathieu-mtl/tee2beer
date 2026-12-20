@@ -380,14 +380,23 @@ export function App() {
                 courses={data.courses}
                 holes={data.holes}
                 reviews={data.reviews}
+                courseWishlist={data.courseWishlist}
+                courseWishlistVotes={data.courseWishlistVotes}
                 rounds={data.rounds}
                 roundPlayers={data.roundPlayers}
                 roundScores={data.roundScores}
                 playersById={data.playersById}
                 currentPlayerId={data.currentPlayer?.id ?? null}
+                isCurrentUserOwner={data.members.some(
+                  (m) => m.player_id === data.currentPlayer?.id && m.role === 'owner'
+                )}
                 accessToken={session?.access_token}
                 onUpsertReview={data.upsertReview}
                 onUpdateCourseGeo={data.updateCourseGeo}
+                onCreateCourse={data.createCourseWithHoles}
+                onAddCourseToWishlist={data.addCourseToWishlist}
+                onRemoveCourseFromWishlist={data.removeCourseFromWishlist}
+                onToggleCourseWishlistVote={data.toggleCourseWishlistVote}
                 onSelectRound={handleSelectRound}
               />
             )}
@@ -426,6 +435,8 @@ export function App() {
                 onJoinGroup={data.joinGroupByCode}
                 onCreateGroup={data.createGroup}
                 onAddGuestToGroup={data.addGuestToGroup}
+                onRemoveMemberFromGroup={data.removeMemberFromGroup}
+                onLeaveGroup={data.leaveGroup}
                 onSaveClubDistances={data.saveClubDistances}
                 onUpdateMyProfile={data.updateMyProfile}
                 onSelectPlayer={handleSelectPlayer}
