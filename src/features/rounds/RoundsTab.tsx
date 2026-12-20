@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Calendar, ChevronRight, Plus } from 'lucide-react';
 import type {
   Course,
@@ -30,6 +30,8 @@ interface RoundsTabProps {
   holes: Hole[];
   players: Player[];
   playersById: Record<string, Player>;
+  initialRoundId?: string | null;
+  onConsumeInitialRound?: () => void;
   onSaveRound: (payload: SaveRoundPayload) => Promise<string>;
   onDeleteRound: (roundId: string) => Promise<void>;
   onSelectPlayer?: (playerId: string) => void;
@@ -67,14 +69,24 @@ export function RoundsTab({
   holes,
   players,
   playersById,
+  initialRoundId,
+  onConsumeInitialRound,
   onSaveRound,
   onDeleteRound,
   onSelectPlayer,
 }: RoundsTabProps) {
   const [selectedSeason, setSelectedSeason] = useState<number>(0);
-  const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
+  const [selectedRoundId, setSelectedRoundId] = useState<string | null>(initialRoundId ?? null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingRound, setEditingRound] = useState<Round | null>(null);
+
+  useEffect(() => {
+    if (!initialRoundId) return;
+    setSelectedSeason(0);
+    setEditorOpen(false);
+    setSelectedRoundId(initialRoundId);
+    onConsumeInitialRound?.();
+  }, [initialRoundId, onConsumeInitialRound]);
 
   const seasons = useMemo(() => {
     const yrs = new Set<number>();

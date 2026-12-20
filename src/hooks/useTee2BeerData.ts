@@ -396,20 +396,36 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
         const roundIds = loadedRounds.map((r) => r.id);
         if (roundIds.length > 0) {
-          const [rpRes, rsRes, rbRes] = await Promise.all([
+          const sb = supabase;
+          const fetchAllRoundScores = async (): Promise<RoundScore[]> => {
+            const pageSize = 1000;
+            const all: RoundScore[] = [];
+            for (let from = 0; ; from += pageSize) {
+              const { data: batch, error: batchErr } = await sb
+                .from('round_scores')
+                .select('*')
+                .in('round_id', roundIds)
+                .order('round_id', { ascending: true })
+                .order('player_id', { ascending: true })
+                .order('hole_number', { ascending: true })
+                .range(from, from + pageSize - 1);
+              if (batchErr) throw batchErr;
+              const rows = (batch ?? []) as RoundScore[];
+              all.push(...rows);
+              if (rows.length < pageSize) break;
+            }
+            return all;
+          };
+
+          const [rpRes, allScores, rbRes] = await Promise.all([
             supabase.from('round_players').select('*').in('round_id', roundIds),
-            supabase
-              .from('round_scores')
-              .select('*')
-              .in('round_id', roundIds)
-              .order('hole_number', { ascending: true }),
+            fetchAllRoundScores(),
             supabase.from('round_badges').select('*').in('round_id', roundIds),
           ]);
           if (rpRes.error) throw rpRes.error;
-          if (rsRes.error) throw rsRes.error;
           if (seq !== refreshSeqRef.current) return;
           setRoundPlayers((rpRes.data ?? []) as RoundPlayer[]);
-          setRoundScores((rsRes.data ?? []) as RoundScore[]);
+          setRoundScores(allScores);
           // Tolère l'absence éventuelle de round_badges sur une ancienne base
           setRoundBadges(!rbRes.error ? ((rbRes.data ?? []) as RoundBadge[]) : []);
         } else {

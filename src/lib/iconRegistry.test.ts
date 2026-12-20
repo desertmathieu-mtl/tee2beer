@@ -4,6 +4,9 @@ import { BADGE_META } from './format';
 import {
   APP_ICONS,
   BADGE_VISUALS,
+  BirdieScoreIcon,
+  EagleScoreIcon,
+  GolfBallTeeIcon,
   GolfFlagHoleIcon,
   SEASON_TITLE_BADGE_MAP,
   getBadgeIcon,
@@ -28,6 +31,9 @@ describe('iconRegistry (source unique de vérité des icônes)', () => {
 
   it('garantit des icônes idempotentes entre APP_ICONS et BADGE_VISUALS', () => {
     expect(APP_ICONS.matchPlay).toBe(GolfFlagHoleIcon);
+    expect(APP_ICONS.eagle).toBe(EagleScoreIcon);
+    expect(APP_ICONS.birdie).toBe(BirdieScoreIcon);
+    expect(APP_ICONS.par).toBe(GolfBallTeeIcon);
     expect(BADGE_VISUALS.match_play_king.icon).toBe(APP_ICONS.matchPlay);
     expect(BADGE_VISUALS.stroke_winner.icon).toBe(APP_ICONS.strokePlay);
     expect(BADGE_VISUALS.clubhouse_pillar.icon).toBe(APP_ICONS.beer);

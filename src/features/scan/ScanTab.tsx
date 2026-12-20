@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   CheckCircle2,
   Link2,
   Loader2,
@@ -22,6 +23,12 @@ import type {
 } from '../../lib/database.types';
 import type { CreateCoursePayload, SaveRoundPayload } from '../../hooks/useTee2BeerData';
 import { matchScannedCourse } from '../../lib/format';
+import {
+  autoMatchScannedPlayers,
+  buildScanSaveScores,
+  computeScannedColumnSummary,
+  updatePlayerMappingWithSwap,
+} from '../../lib/scanMapping';
 import { ManualBadgesPicker } from '../../components/ManualBadgesPicker';
 import {
   compressScorecardImage,
@@ -38,19 +45,6 @@ interface ScanTabProps {
   onSaveRound: (payload: SaveRoundPayload) => Promise<string>;
   onCreateCourse: (payload: CreateCoursePayload) => Promise<Course>;
   onSavedNavigateToRounds: () => void;
-}
-
-function fuzzyMatchPlayer(rawName: string, players: Player[]): string {
-  const norm = rawName.trim().toLowerCase();
-  if (!norm) return '';
-  const exact = players.find((p) => p.display_name.toLowerCase() === norm);
-  if (exact) return exact.id;
-  const starts = players.find(
-    (p) =>
-      p.display_name.toLowerCase().startsWith(norm) ||
-      norm.startsWith(p.display_name.toLowerCase().slice(0, 3))
-  );
-  return starts?.id ?? '';
 }
 
 export function ScanTab({
@@ -113,14 +107,14 @@ export function ScanTab({
     setManualBadges({});
     setPlayedOn(card.played_on ?? new Date().toISOString().slice(0, 10));
 
-    const map: Record<number, string> = {};
-    card.players.forEach((row, idx) => {
-      map[idx] = fuzzyMatchPlayer(row.raw_name, players);
-    });
+    const map = autoMatchScannedPlayers(
+      card.players.map((row) => row.raw_name),
+      players
+    );
     setPlayerMapping(map);
 
     const pars: Record<number, number> = {};
-    for (let h = 1; h <= card.holes_played; h++) {
+    for (let h = 1; h <= 18; h++) {
       const hole = card.holes.find((item) => item.hole_number === h);
       pars[h] = hole?.par ?? 4;
     }
@@ -128,7 +122,7 @@ export function ScanTab({
 
     const grid: Record<string, number> = {};
     card.players.forEach((row, pIdx) => {
-      for (let h = 1; h <= card.holes_played; h++) {
+      for (let h = 1; h <= 18; h++) {
         const val = row.scores[h];
         if (typeof val === 'number' && val >= 1 && val <= 20) {
           grid[`${pIdx}:${h}`] = val;
@@ -246,10 +240,56 @@ export function ScanTab({
     setGeocodeMsg(null);
   }
 
+  const effectiveHoleCount = useMemo(() => {
+    if (!scanned) return 0;
+    let maxFilled = 0;
+    for (const key of Object.keys(editableScores)) {
+      const h = Number(key.split(':')[1]);
+      if (Number.isFinite(h) && h > maxFilled) maxFilled = h;
+    }
+    if (courseMode === 'existing' && selectedCourseId) {
+      const existingCourse = courses.find((c) => c.id === selectedCourseId);
+      if (existingCourse && existingCourse.hole_count >= 9 && existingCourse.hole_count <= 18) {
+        return Math.max(existingCourse.hole_count, maxFilled);
+      }
+    }
+    return Math.max(scanned.holes_played, maxFilled);
+  }, [scanned, editableScores, courseMode, selectedCourseId, courses]);
+
   const holeNumbers = useMemo(
-    () => (scanned ? Array.from({ length: scanned.holes_played }, (_, i) => i + 1) : []),
-    [scanned]
+    () => Array.from({ length: effectiveHoleCount }, (_, i) => i + 1),
+    [effectiveHoleCount]
   );
+
+  const parTotal = useMemo(
+    () => holeNumbers.reduce((acc, h) => acc + (editablePars[h] ?? 4), 0),
+    [holeNumbers, editablePars]
+  );
+
+  const playerSummaries = useMemo(() => {
+    if (!scanned) return [];
+    return scanned.players.map((row, idx) => {
+      const mappedId = playerMapping[idx] ?? '';
+      const matchedPlayer = players.find((p) => p.id === mappedId) ?? null;
+      const summary = computeScannedColumnSummary(idx, holeNumbers, editableScores);
+      return {
+        idx,
+        rawName: row.raw_name,
+        mappedId,
+        matchedPlayer,
+        ...summary,
+      };
+    });
+  }, [scanned, playerMapping, players, holeNumbers, editableScores]);
+
+  function handleSwapTwoPlayers() {
+    if (!scanned || scanned.players.length !== 2) return;
+    setPlayerMapping((prev) => ({
+      ...prev,
+      0: prev[1] ?? '',
+      1: prev[0] ?? '',
+    }));
+  }
 
   async function handleConfirmAndSave() {
     if (!scanned) return;
@@ -285,10 +325,9 @@ export function ScanTab({
           }
         }
 
-        const parTotal = holeNumbers.reduce((acc, h) => acc + (editablePars[h] ?? 4), 0);
         const created = await onCreateCourse({
           name: newCourseName.trim(),
-          hole_count: scanned.holes_played <= 11 ? scanned.holes_played : 18,
+          hole_count: effectiveHoleCount <= 12 ? effectiveHoleCount : 18,
           par_total: parTotal,
           address: resolvedAddress,
           city: resolvedCity,
@@ -310,21 +349,12 @@ export function ScanTab({
         throw new Error('Sélectionne un parcours existant ou crée un nouveau parcours.');
       }
 
-      const mappedScores: SaveRoundPayload['scores'] = [];
-      scanned.players.forEach((_row, pIdx) => {
-        const playerId = playerMapping[pIdx];
-        if (!playerId) return;
-        for (const h of holeNumbers) {
-          const strokes = editableScores[`${pIdx}:${h}`];
-          if (strokes && strokes >= 1 && strokes <= 20) {
-            mappedScores.push({
-              player_id: playerId,
-              hole_number: h,
-              par: editablePars[h] ?? 4,
-              strokes,
-            });
-          }
-        }
+      const mappedScores = buildScanSaveScores({
+        scanned,
+        holeNumbers,
+        playerMapping,
+        editablePars,
+        editableScores,
       });
 
       if (mappedScores.length === 0) {
@@ -341,7 +371,7 @@ export function ScanTab({
       await onSaveRound({
         courseId: targetCourseId,
         playedOn,
-        holesPlayed: scanned.holes_played,
+        holesPlayed: effectiveHoleCount,
         scores: mappedScores,
         manualBadges: manualAssignments,
       });
@@ -741,35 +771,75 @@ export function ScanTab({
             </div>
 
             {/* Étape 2 : Association des joueurs */}
-            <div className="fun-card space-y-2.5 rounded-3xl p-4 sm:p-5">
-              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                2. Associe les joueurs détectés
-              </h2>
-              {scanned.players.map((row, idx) => (
-                <div key={idx} className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor={`scan-player-map-${idx}`}
-                    className="truncate text-xs font-semibold text-[var(--color-muted)]"
+            <div className="fun-card space-y-3 rounded-3xl p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                  2. Associe les joueurs détectés
+                </h2>
+                {scanned.players.length === 2 && (
+                  <button
+                    id="scan-swap-players-btn"
+                    type="button"
+                    onClick={handleSwapTwoPlayers}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+                    title="Inverser l'association des deux joueurs"
                   >
-                    Carte : <strong className="text-[var(--color-ink)]">{row.raw_name}</strong>
-                  </label>
-                  <select
-                    id={`scan-player-map-${idx}`}
-                    value={playerMapping[idx] ?? ''}
-                    onChange={(e) =>
-                      setPlayerMapping((prev) => ({ ...prev, [idx]: e.target.value }))
-                    }
-                    className="min-h-[40px] w-44 rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-2.5 py-1.5 text-xs font-bold"
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    Inverser
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                {playerSummaries.map((ps) => (
+                  <div
+                    key={ps.idx}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 ${
+                      ps.mappedId
+                        ? 'border-[var(--color-hairline)] bg-white/80'
+                        : 'border-amber-200 bg-amber-50/70'
+                    }`}
                   >
-                    <option value="">Ignorer cette ligne</option>
-                    {players.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.display_name} {p.is_guest ? '(invité)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
+                    <div className="min-w-0 flex-1">
+                      <label
+                        htmlFor={`scan-player-map-${ps.idx}`}
+                        className="block truncate text-xs font-semibold text-[var(--color-muted)]"
+                      >
+                        Carte : <strong className="text-[var(--color-ink)]">{ps.rawName}</strong>
+                      </label>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="score-mono inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-700">
+                          {ps.totalStrokes > 0
+                            ? `${ps.totalStrokes} coups (${ps.holesCompleted}T)`
+                            : 'Aucun score'}
+                        </span>
+                        {!ps.mappedId && (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                            À associer
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <select
+                      id={`scan-player-map-${ps.idx}`}
+                      value={ps.mappedId}
+                      onChange={(e) =>
+                        setPlayerMapping((prev) =>
+                          updatePlayerMappingWithSwap(prev, ps.idx, e.target.value)
+                        )
+                      }
+                      className="min-h-[44px] w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-2.5 py-1.5 text-xs font-bold sm:w-44"
+                    >
+                      <option value="">Ignorer cette ligne</option>
+                      {players.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.display_name} {p.is_guest ? '(invité)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -777,7 +847,7 @@ export function ScanTab({
           <div className="space-y-4 lg:col-span-7">
             <div className="fun-card rounded-3xl p-4 sm:p-5">
               <h2 className="mb-3 font-display text-base font-extrabold text-[var(--color-ink)]">
-                3. Corrige les scores ({scanned.holes_played} trous)
+                3. Corrige les scores ({effectiveHoleCount} trous)
               </h2>
 
               <div className="scorecard-scroll overflow-x-auto pb-1">
@@ -786,14 +856,20 @@ export function ScanTab({
                     <tr className="border-b border-[var(--color-hairline)] text-[10px] font-extrabold uppercase text-[var(--color-muted)]">
                       <th className="py-2 text-left">Trou</th>
                       <th className="py-2">Par</th>
-                      {scanned.players.map((row, idx) => {
-                        const matched = players.find((p) => p.id === playerMapping[idx]);
-                        return (
-                          <th key={idx} className="max-w-[76px] truncate px-1 py-2">
-                            {matched?.display_name ?? row.raw_name}
-                          </th>
-                        );
-                      })}
+                      {playerSummaries.map((ps) => (
+                        <th key={ps.idx} className="max-w-[96px] px-1 py-2 align-bottom">
+                          <div
+                            className={`truncate text-[11px] font-extrabold ${
+                              ps.matchedPlayer ? 'text-[var(--color-ink)]' : 'text-rose-600'
+                            }`}
+                          >
+                            {ps.matchedPlayer ? ps.matchedPlayer.display_name : 'Ignoré'}
+                          </div>
+                          <div className="truncate text-[9px] font-semibold normal-case text-[var(--color-muted)]">
+                            Carte : {ps.rawName}
+                          </div>
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--color-hairline)]/60">
@@ -818,14 +894,15 @@ export function ScanTab({
                             ))}
                           </select>
                         </td>
-                        {scanned.players.map((row, pIdx) => {
-                          const val = editableScores[`${pIdx}:${h}`] ?? '';
+                        {playerSummaries.map((ps) => {
+                          const val = editableScores[`${ps.idx}:${h}`] ?? '';
+                          const isUnmapped = !ps.mappedId;
                           return (
-                            <td key={pIdx} className="px-1 py-1">
+                            <td key={ps.idx} className="px-1 py-1">
                               <input
                                 type="number"
                                 inputMode="numeric"
-                                aria-label={`Score ${row.raw_name} trou ${h}`}
+                                aria-label={`Score ${ps.matchedPlayer?.display_name ?? ps.rawName} trou ${h}`}
                                 min={1}
                                 max={20}
                                 value={val}
@@ -834,14 +911,18 @@ export function ScanTab({
                                   setEditableScores((prev) => {
                                     const next = { ...prev };
                                     if (Number.isNaN(parsed) || parsed < 1) {
-                                      delete next[`${pIdx}:${h}`];
+                                      delete next[`${ps.idx}:${h}`];
                                     } else {
-                                      next[`${pIdx}:${h}`] = Math.min(20, parsed);
+                                      next[`${ps.idx}:${h}`] = Math.min(20, parsed);
                                     }
                                     return next;
                                   });
                                 }}
-                                className="score-mono min-h-[40px] w-14 rounded-xl border border-[var(--color-hairline)] bg-white py-1 text-center text-sm font-extrabold text-[var(--color-ink)] focus:border-emerald-500"
+                                className={`score-mono min-h-[40px] w-14 rounded-xl border border-[var(--color-hairline)] py-1 text-center text-sm font-extrabold focus:border-emerald-500 ${
+                                  isUnmapped
+                                    ? 'bg-slate-100/80 text-slate-400 opacity-60'
+                                    : 'bg-white text-[var(--color-ink)]'
+                                }`}
                               />
                             </td>
                           );
@@ -849,6 +930,30 @@ export function ScanTab({
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-[var(--color-hairline)] bg-[var(--color-linen)]/70">
+                      <td className="py-2 text-left text-[11px] font-extrabold uppercase text-[var(--color-ink)]">
+                        TOT
+                      </td>
+                      <td className="score-mono px-1 py-2 text-xs font-extrabold text-[var(--color-muted)]">
+                        {parTotal}
+                      </td>
+                      {playerSummaries.map((ps) => (
+                        <td key={ps.idx} className="px-1 py-2">
+                          <div
+                            className={`score-mono text-sm font-extrabold ${
+                              ps.matchedPlayer ? 'text-emerald-800' : 'text-slate-400'
+                            }`}
+                          >
+                            {ps.totalStrokes > 0 ? ps.totalStrokes : '—'}
+                          </div>
+                          <div className="score-mono text-[10px] font-semibold text-[var(--color-muted)]">
+                            {ps.holesCompleted}T
+                          </div>
+                        </td>
+                      ))}
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             </div>
@@ -881,6 +986,54 @@ export function ScanTab({
                 {successMsg}
               </div>
             )}
+
+            {/* Récapitulatif final avant enregistrement */}
+            {(() => {
+              const mappedWithScores = playerSummaries.filter(
+                (ps) => ps.matchedPlayer && ps.holesCompleted > 0
+              );
+              const unmappedWithScores = playerSummaries.filter(
+                (ps) => !ps.matchedPlayer && ps.holesCompleted > 0
+              );
+              return (
+                <div
+                  id="scan-presave-recap"
+                  className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs"
+                >
+                  <p className="font-extrabold uppercase tracking-wider text-emerald-900">
+                    Résumé avant enregistrement
+                  </p>
+                  {mappedWithScores.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {mappedWithScores.map((ps) => (
+                        <span
+                          key={ps.idx}
+                          className="score-mono inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-3 py-1 font-extrabold text-[var(--color-ink)] shadow-2xs"
+                        >
+                          <span>{ps.matchedPlayer?.display_name}</span>
+                          <span className="text-emerald-700">
+                            {ps.totalStrokes} ({ps.holesCompleted}T)
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 font-semibold text-amber-800">
+                      Aucun joueur associé avec des scores pour le moment.
+                    </p>
+                  )}
+                  {unmappedWithScores.length > 0 && (
+                    <p className="mt-2 font-semibold text-amber-800">
+                      Ligne(s) ignorée(s) :{' '}
+                      {unmappedWithScores
+                        .map((ps) => `${ps.rawName} (${ps.totalStrokes})`)
+                        .join(', ')}
+                      .
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             <button
               id="confirm-scan-save-btn"

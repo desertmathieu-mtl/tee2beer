@@ -137,8 +137,13 @@ export function normalizeScannedScorecard(raw: unknown): ScannedScorecard {
   }
 
   const declaredCount = clampInt(obj.holes_played, 1, 18);
-  const inferredMax = Math.max(declaredCount ?? 0, maxScoreHole, holesMap.size);
-  const holesPlayed = inferredMax > 9 ? 18 : Math.max(9, inferredMax || 9);
+  const inferredMax = Math.max(maxScoreHole, holesMap.size, declaredCount ?? 0);
+  const holesPlayed =
+    maxScoreHole >= 10 && maxScoreHole <= 12 && (declaredCount === null || declaredCount <= 12)
+      ? maxScoreHole
+      : inferredMax > 12
+        ? 18
+        : Math.max(9, inferredMax || 9);
 
   const holes: ScannedHole[] = [];
   for (let i = 1; i <= holesPlayed; i++) {

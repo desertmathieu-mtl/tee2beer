@@ -2,11 +2,15 @@ import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
+  ChevronRight,
   ExternalLink,
   Globe,
   Loader2,
   LocateFixed,
   MessageSquarePlus,
+  Minus,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-react';
 import { APP_ICONS } from '../../lib/iconRegistry';
 
@@ -17,6 +21,7 @@ const {
   navigation: Navigation,
   star: Star,
   navStats: Trophy,
+  matchPlay: GolfFlag,
 } = APP_ICONS;
 import type {
   Course,
@@ -25,6 +30,7 @@ import type {
   Player,
   Round,
   RoundPlayer,
+  RoundScore,
 } from '../../lib/database.types';
 import type {
   UpdateCourseGeoPayload,
@@ -36,7 +42,9 @@ import {
   formatDateFr,
   formatDecimal,
   formatPriceCad,
+  formatRelativePar,
 } from '../../lib/format';
+import { buildPlayerCourseProgress } from '../../lib/courseProgress';
 import {
   VERDICT_META,
   buildDirectionsUrl,
@@ -45,6 +53,7 @@ import {
 } from '../../lib/geo';
 import { geocodeCourseWithWorker, isScanWorkerConfigured } from '../../lib/scanApi';
 import { RatingBar } from '../../components/StarRating';
+import { ScoreCell } from '../../components/ScoreCell';
 import { CourseMiniMap } from './CoursesMapView';
 import { CourseReviewModal } from './CourseReviewModal';
 
@@ -54,6 +63,7 @@ interface CourseDetailSheetProps {
   reviews: CourseReview[];
   rounds: Round[];
   roundPlayers: RoundPlayer[];
+  roundScores: RoundScore[];
   avgOverall: number | null;
   avgBeer: number | null;
   avgPrice: number | null;
@@ -65,6 +75,7 @@ interface CourseDetailSheetProps {
   onClose: () => void;
   onUpsertReview: (payload: UpsertReviewPayload) => Promise<void>;
   onUpdateCourseGeo: (courseId: string, payload: UpdateCourseGeoPayload) => Promise<void>;
+  onSelectRound?: (roundId: string) => void;
 }
 
 const PLAY_AGAIN_LABELS: Record<CourseReview['play_again'], { text: string; cls: string }> = {
@@ -72,6 +83,18 @@ const PLAY_AGAIN_LABELS: Record<CourseReview['play_again'], { text: string; cls:
   maybe: { text: 'Peut-être', cls: 'bg-amber-100 text-amber-800' },
   no: { text: 'À éviter', cls: 'bg-rose-100 text-rose-700' },
 };
+
+function formatCompactDateFr(iso: string): string {
+  const parts = iso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  return new Intl.DateTimeFormat('fr-CA', {
+    day: '2-digit',
+    month: 'short',
+    year: '2-digit',
+    timeZone: 'UTC',
+  }).format(dt);
+}
 
 /**
  * Fiche complète d'un parcours — vue dédiée inline (Mobile & Desktop 2 colonnes), zéro modale.
@@ -82,6 +105,7 @@ export function CourseDetailSheet({
   reviews,
   rounds,
   roundPlayers,
+  roundScores,
   avgOverall,
   avgBeer,
   avgPrice,
@@ -93,12 +117,14 @@ export function CourseDetailSheet({
   onClose,
   onUpsertReview,
   onUpdateCourseGeo,
+  onSelectRound,
 }: CourseDetailSheetProps) {
   const [reviewFormOpen, setReviewFormOpen] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
   const myReview = reviews.find((r) => r.player_id === currentPlayerId) ?? null;
+  const activePlayer = currentPlayerId ? playersById[currentPlayerId] ?? null : null;
 
   const criteriaAverages = REVIEW_CRITERIA.map((criterion) => {
     const vals = reviews
@@ -114,6 +140,19 @@ export function CourseDetailSheet({
         .filter((r) => r.course_id === course.id)
         .sort((a, b) => b.played_on.localeCompare(a.played_on)),
     [rounds, course.id]
+  );
+
+  const playerProgress = useMemo(
+    () =>
+      buildPlayerCourseProgress({
+        course,
+        holes,
+        rounds,
+        roundPlayers,
+        roundScores,
+        playerId: currentPlayerId,
+      }),
+    [course, holes, rounds, roundPlayers, roundScores, currentPlayerId]
   );
 
   const hasCoords = typeof course.latitude === 'number' && typeof course.longitude === 'number';
@@ -247,6 +286,253 @@ export function CourseDetailSheet({
         </div>
       </header>
 
+      {/* Ma progression sur ce parcours (toutes les parties du joueur actif, trou par trou) */}
+      <section
+        id="course-player-progress-section"
+        className="fun-card space-y-3.5 rounded-3xl p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
+              <GolfFlag className="h-4 w-4 text-emerald-600" />
+              Mes parties sur ce parcours ({playerProgress.roundsCount})
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-[var(--color-muted)]">
+              {activePlayer
+                ? `Comparaison trou par trou de ${activePlayer.display_name} dans le temps`
+                : 'Comparaison trou par trou dans le temps'}
+            </p>
+          </div>
+
+          {playerProgress.roundsCount > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {playerProgress.trendDeltaEquiv18 !== null && (
+                <span
+                  className={`score-mono inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
+                    playerProgress.trendDeltaEquiv18 <= -0.5
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : playerProgress.trendDeltaEquiv18 >= 0.5
+                      ? 'bg-rose-100 text-rose-700'
+                      : 'bg-slate-100 text-slate-700'
+                  }`}
+                  title="Évolution en équivalent 18 trous entre ta première et ta dernière partie sur ce parcours"
+                >
+                  {playerProgress.trendDeltaEquiv18 <= -0.5 ? (
+                    <TrendingDown className="h-3.5 w-3.5" />
+                  ) : playerProgress.trendDeltaEquiv18 >= 0.5 ? (
+                    <TrendingUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <Minus className="h-3.5 w-3.5" />
+                  )}
+                  {playerProgress.trendDeltaEquiv18 > 0 ? '+' : ''}
+                  {formatDecimal(playerProgress.trendDeltaEquiv18, 1)} éq.18
+                  {playerProgress.trendDeltaEquiv18 <= -0.5
+                    ? ' · En progrès !'
+                    : playerProgress.trendDeltaEquiv18 >= 0.5
+                    ? ' · À reprendre'
+                    : ' · Stable'}
+                </span>
+              )}
+
+              {playerProgress.bestEquiv18 !== null && (
+                <span className="score-mono rounded-full bg-[var(--color-linen)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--color-ink)]">
+                  Record éq.18 : {formatDecimal(playerProgress.bestEquiv18, 1)}
+                </span>
+              )}
+
+              {playerProgress.roundsCount >= 2 && playerProgress.eclecticTotal !== null && (
+                <span
+                  className="score-mono rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-900"
+                  title="Meilleur score jamais réalisé sur chacun des trous joués (carte éclectique)"
+                >
+                  Éclectique : {playerProgress.eclecticTotal}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {playerProgress.roundsCount === 0 ? (
+          <p className="rounded-2xl bg-[var(--color-linen)] p-4 text-center text-xs font-medium text-[var(--color-muted)]">
+            Tu n’as pas encore enregistré de partie sur ce parcours. Reviens après ton premier 18 (ou 9) trous pour suivre tes progrès trou par trou !
+          </p>
+        ) : (
+          <>
+            {(playerProgress.favoriteHole || playerProgress.nemesisHole) && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                {playerProgress.favoriteHole && (
+                  <span className="score-mono inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-extrabold text-emerald-800">
+                    Trou fétiche : #{playerProgress.favoriteHole.holeNumber} (
+                    {playerProgress.favoriteHole.avgDiffToPar !== null
+                      ? `${playerProgress.favoriteHole.avgDiffToPar > 0 ? '+' : ''}${formatDecimal(
+                          playerProgress.favoriteHole.avgDiffToPar,
+                          1
+                        )}`
+                      : '—'}
+                    )
+                  </span>
+                )}
+                {playerProgress.nemesisHole && (
+                  <span className="score-mono inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 font-extrabold text-rose-700">
+                    Bête noire : #{playerProgress.nemesisHole.holeNumber} (
+                    {playerProgress.nemesisHole.avgDiffToPar !== null
+                      ? `${playerProgress.nemesisHole.avgDiffToPar > 0 ? '+' : ''}${formatDecimal(
+                          playerProgress.nemesisHole.avgDiffToPar,
+                          1
+                        )}`
+                      : '—'}
+                    )
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="scorecard-scroll overflow-x-auto pb-1">
+              <table className="w-max min-w-full border-collapse text-center text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--color-hairline)] text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
+                    <th className="sticky left-0 z-10 bg-white py-2 pr-3 text-left">
+                      Date
+                    </th>
+                    {playerProgress.holeNumbers.map((h) => (
+                      <th key={h} className="score-mono min-w-[34px] px-1 py-2">
+                        {h}
+                      </th>
+                    ))}
+                    <th className="score-mono min-w-[54px] border-l border-[var(--color-hairline)] px-2 py-2 text-[var(--color-ink)]">
+                      TOT
+                    </th>
+                    <th className="score-mono min-w-[52px] px-2 py-2">Éq.18</th>
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-[var(--color-hairline)]/60">
+                  {/* Ligne de référence Par */}
+                  <tr className="bg-[var(--color-linen)]/75 text-[11px] font-bold text-[var(--color-muted)]">
+                    <td className="sticky left-0 z-10 bg-[var(--color-linen)] py-1.5 pr-3 text-left text-[10px] font-extrabold uppercase">
+                      Par
+                    </td>
+                    {playerProgress.holeNumbers.map((h) => (
+                      <td key={h} className="score-mono px-1 py-1.5">
+                        {playerProgress.parByHole[h] ?? 4}
+                      </td>
+                    ))}
+                    <td className="score-mono border-l border-[var(--color-hairline)] px-2 py-1.5 font-extrabold text-[var(--color-ink)]">
+                      {playerProgress.parTotalCourse}
+                    </td>
+                    <td className="score-mono px-2 py-1.5">—</td>
+                  </tr>
+
+                  {/* Toutes les parties du joueur actif (du plus ancien au plus récent) */}
+                  {playerProgress.rows.map((row, idx) => {
+                    const isLatest =
+                      playerProgress.roundsCount >= 2 && idx === playerProgress.roundsCount - 1;
+                    return (
+                      <tr
+                        key={row.roundId}
+                        className={isLatest ? 'bg-emerald-50/50' : 'bg-white'}
+                      >
+                        <td
+                          className={`sticky left-0 z-10 py-1.5 pr-2.5 text-left ${
+                            isLatest ? 'bg-emerald-50/95' : 'bg-white'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSelectRound?.(row.roundId)}
+                            className="group inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-lg px-1 text-left text-xs font-extrabold text-[var(--color-ink)] transition hover:text-emerald-700"
+                            title={`Ouvrir le détail de la partie du ${formatDateFr(row.playedOn)}`}
+                          >
+                            <span className="score-mono">{formatCompactDateFr(row.playedOn)}</span>
+                            {isLatest && (
+                              <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-emerald-800">
+                                Dern.
+                              </span>
+                            )}
+                          </button>
+                        </td>
+
+                        {playerProgress.holeNumbers.map((h) => (
+                          <td key={h} className="px-0.5 py-1.5">
+                            <ScoreCell
+                              strokes={row.scoresByHole[h]}
+                              par={playerProgress.parByHole[h] ?? 4}
+                              size="sm"
+                            />
+                          </td>
+                        ))}
+
+                        <td className="score-mono border-l border-[var(--color-hairline)] px-2 py-1.5">
+                          <div className="font-extrabold text-[var(--color-ink)]">
+                            {row.totalStrokes}
+                          </div>
+                          <div className="text-[10px] font-bold text-[var(--color-muted)]">
+                            {formatRelativePar(row.totalStrokes, row.parTotal)}
+                          </div>
+                        </td>
+                        <td className="score-mono px-2 py-1.5 font-extrabold text-emerald-800">
+                          {formatDecimal(row.equiv18, 1)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+
+                {playerProgress.roundsCount >= 2 && (
+                  <tfoot className="border-t-2 border-[var(--color-hairline)]">
+                    {/* Ligne Moyenne par trou */}
+                    <tr className="bg-[var(--color-linen)]/60 text-[11px] font-extrabold">
+                      <td className="sticky left-0 z-10 bg-[var(--color-linen)] py-2 pr-3 text-left text-[10px] uppercase text-[var(--color-muted)]">
+                        Moy.
+                      </td>
+                      {playerProgress.holeStats.map((hs) => {
+                        const cls =
+                          hs.avgDiffToPar === null
+                            ? 'text-[var(--color-muted)]/50'
+                            : hs.avgDiffToPar <= 0.1
+                            ? 'text-emerald-700'
+                            : hs.avgDiffToPar >= 1.5
+                            ? 'text-rose-600'
+                            : 'text-[var(--color-ink)]';
+                        return (
+                          <td key={hs.holeNumber} className={`score-mono px-1 py-2 ${cls}`}>
+                            {hs.avgStrokes !== null ? formatDecimal(hs.avgStrokes, 1) : '—'}
+                          </td>
+                        );
+                      })}
+                      <td className="score-mono border-l border-[var(--color-hairline)] px-2 py-2 text-[var(--color-muted)]">
+                        —
+                      </td>
+                      <td className="score-mono px-2 py-2 text-[var(--color-ink)]">
+                        {formatDecimal(playerProgress.avgEquiv18, 1)}
+                      </td>
+                    </tr>
+
+                    {/* Ligne Record par trou (Éclectique) */}
+                    <tr className="bg-amber-50/55 text-[11px] font-extrabold">
+                      <td className="sticky left-0 z-10 bg-amber-50 py-2 pr-3 text-left text-[10px] uppercase text-amber-800">
+                        Best
+                      </td>
+                      {playerProgress.holeStats.map((hs) => (
+                        <td key={hs.holeNumber} className="px-0.5 py-1.5">
+                          <ScoreCell strokes={hs.bestStrokes} par={hs.par} size="sm" />
+                        </td>
+                      ))}
+                      <td className="score-mono border-l border-[var(--color-hairline)] px-2 py-2 font-extrabold text-amber-900">
+                        {playerProgress.eclecticTotal ?? '—'}
+                      </td>
+                      <td className="score-mono px-2 py-2 text-amber-800">
+                        {formatDecimal(playerProgress.bestEquiv18, 1)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
       {/* Contenu 2 colonnes Desktop / empilé Mobile */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
         {/* Colonne principale : GPS, Caractéristiques, Trous, Historique des parties */}
@@ -362,8 +648,8 @@ export function CourseDetailSheet({
             )}
           </div>
 
-          {/* Historique des parties du groupe */}
-          <div className="fun-card space-y-3 rounded-3xl p-4 sm:p-5">
+          {/* Historique des parties du groupe — réduit au vainqueur, cliquable vers la partie */}
+          <div className="fun-card space-y-2.5 rounded-3xl p-4 sm:p-5">
             <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
               <Flag className="h-4 w-4 text-emerald-600" />
               Historique du groupe ({courseRounds.length})
@@ -374,54 +660,41 @@ export function CourseDetailSheet({
                 Aucune partie enregistrée sur ce parcours pour le moment.
               </p>
             ) : (
-              <div className="divide-y divide-[var(--color-hairline)]/70">
+              <div className="space-y-1.5">
                 {courseRounds.map((round) => {
-                  const rPlayers = roundPlayers
-                    .filter((rp) => rp.round_id === round.id)
-                    .sort((a, b) => a.total_strokes - b.total_strokes);
                   const winner = round.stroke_winner_id
                     ? playersById[round.stroke_winner_id]
                     : null;
-                  const bestRp = rPlayers[0];
 
                   return (
-                    <div key={round.id} className="py-3 first:pt-1 last:pb-0">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-ink)]">
-                          <Calendar className="h-3.5 w-3.5 text-emerald-600" />
-                          {formatDateFr(round.played_on)}
-                          <span className="score-mono text-[11px] font-semibold text-[var(--color-muted)]">
-                            • {round.holes_played}T
-                          </span>
+                    <button
+                      key={round.id}
+                      type="button"
+                      onClick={() => onSelectRound?.(round.id)}
+                      className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/55 px-3.5 py-2 text-left text-xs transition hover:border-emerald-300 hover:bg-emerald-50/50"
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-[var(--color-ink)]">
+                        <Calendar className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        <span className="truncate">{formatDateFr(round.played_on)}</span>
+                        <span className="score-mono shrink-0 text-[11px] font-semibold text-[var(--color-muted)]">
+                          • {round.holes_played}T
                         </span>
-                        {winner && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                      </span>
+
+                      <span className="inline-flex shrink-0 items-center gap-1.5">
+                        {winner ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold text-emerald-800">
                             <Trophy className="h-3 w-3 text-amber-500" />
                             {winner.display_name}
-                            {bestRp ? ` (${bestRp.total_strokes})` : ''}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+                            Égalité
                           </span>
                         )}
-                      </div>
-
-                      {rPlayers.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {rPlayers.map((rp) => {
-                            const p = playersById[rp.player_id];
-                            return (
-                              <span
-                                key={rp.player_id}
-                                className="score-mono rounded-xl bg-[var(--color-linen)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-ink)]"
-                              >
-                                {p?.display_name ?? 'Joueur'} : <strong>{rp.total_strokes}</strong>{' '}
-                                <span className="text-[var(--color-muted)]">
-                                  (éq.{formatDecimal(rp.equiv_18, 1)})
-                                </span>
-                              </span>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
+                        <ChevronRight className="h-4 w-4 text-[var(--color-muted)]" />
+                      </span>
+                    </button>
                   );
                 })}
               </div>

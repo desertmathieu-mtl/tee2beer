@@ -258,6 +258,9 @@ const R3_LAURENCE = [4, 4, 5, 3, 5, 3, 4, 4, 4]; // 36
 const R3_MATHIEU =  [5, 3, 4, 4, 5, 4, 5, 3, 5]; // 38
 const R3_NICOLAS =  [5, 4, 5, 4, 5, 4, 5, 4, 5]; // 41
 
+const R4_MATHIEU =  [6, 7, 4, 6, 5, 5, 5, 5, 5, 6, 5, 4, 5, 5, 4, 4, 5, 4]; // 90
+const R4_PIERRE =   [5, 6, 3, 5, 5, 4, 5, 4, 5, 5, 5, 4, 5, 5, 4, 4, 5, 5]; // 84
+
 function buildScores(roundId: string, playerId: string, pars: number[], strokes: number[]): RoundScore[] {
   return strokes.map((s, idx) => ({
     id: `${roundId}-${playerId}-${idx + 1}`,
@@ -303,6 +306,17 @@ export const DEMO_ROUNDS: Round[] = [
     remontada_player_id: null,
     house_of_cards_player_id: null,
   },
+  {
+    id: 'r-2025-07-19',
+    group_id: DEMO_GROUP.id,
+    course_id: 'c-st-raphael',
+    played_on: '2025-07-19',
+    holes_played: 18,
+    stroke_winner_id: 'p-pierre',
+    hole_play_winner_id: 'p-pierre',
+    remontada_player_id: null,
+    house_of_cards_player_id: null,
+  },
 ];
 
 export const DEMO_ROUND_SCORES: RoundScore[] = [
@@ -315,6 +329,8 @@ export const DEMO_ROUND_SCORES: RoundScore[] = [
   ...buildScores('r-2025-10-04', 'p-laurence', PARS_MTL, R3_LAURENCE),
   ...buildScores('r-2025-10-04', 'p-mathieu', PARS_MTL, R3_MATHIEU),
   ...buildScores('r-2025-10-04', 'p-nicolas', PARS_MTL, R3_NICOLAS),
+  ...buildScores('r-2025-07-19', 'p-mathieu', PARS_ST_RAPHAEL, R4_MATHIEU),
+  ...buildScores('r-2025-07-19', 'p-pierre', PARS_ST_RAPHAEL, R4_PIERRE),
 ];
 
 export const DEMO_ROUND_PLAYERS: RoundPlayer[] = [
@@ -329,6 +345,9 @@ export const DEMO_ROUND_PLAYERS: RoundPlayer[] = [
   { round_id: 'r-2025-10-04', player_id: 'p-laurence', holes_completed: 9, total_strokes: 36, par_total: 32, equiv_18: 72.0, score_differential: 8.0, is_whs_exact: false },
   { round_id: 'r-2025-10-04', player_id: 'p-mathieu', holes_completed: 9, total_strokes: 38, par_total: 32, equiv_18: 76.0, score_differential: 12.0, is_whs_exact: false },
   { round_id: 'r-2025-10-04', player_id: 'p-nicolas', holes_completed: 9, total_strokes: 41, par_total: 32, equiv_18: 82.0, score_differential: 18.0, is_whs_exact: false },
+
+  { round_id: 'r-2025-07-19', player_id: 'p-pierre', holes_completed: 18, total_strokes: 84, par_total: 72, equiv_18: 84.0, score_differential: 12.2, is_whs_exact: true },
+  { round_id: 'r-2025-07-19', player_id: 'p-mathieu', holes_completed: 18, total_strokes: 90, par_total: 72, equiv_18: 90.0, score_differential: 17.6, is_whs_exact: true },
 ];
 
 export const DEMO_ROUND_BADGES: RoundBadge[] = [

@@ -81,6 +81,83 @@ export function GolfFlagHoleIcon(props: SVGProps<SVGSVGElement>) {
 }
 
 /**
+ * Icône Aigle ailes déployées pour les Eagles (-2).
+ */
+export function EagleScoreIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path
+        d="M2 9c3.5-1 6.5.5 10 4 3.5-3.5 6.5-5 10-4-1.5 3.2-4.2 5.4-7.5 6.2L12 18l-2.5-2.8C6.2 14.4 3.5 12.2 2 9Z"
+        fill="currentColor"
+        fillOpacity={0.18}
+      />
+      <path d="M9.5 15.2 8 20l4-1.5L16 20l-1.5-4.8" />
+      <path d="M10.5 7.5 12 6l1.5 1.5" />
+    </svg>
+  );
+}
+
+/**
+ * Icône Oiseau en plein vol pour les Birdies (-1).
+ */
+export function BirdieScoreIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M16 7h.01" />
+      <path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20" />
+      <path d="m20 7 2 .5-2 .5" />
+      <path d="M10 18v3" />
+      <path d="M14 17.75V21" />
+      <path d="M7 18a6 6 0 0 0 3.84-10.61" />
+    </svg>
+  );
+}
+
+/**
+ * Icône Balle de golf posée sur son tee pour les Pars (E).
+ */
+export function GolfBallTeeIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <circle cx="12" cy="8.5" r="4.5" fill="currentColor" fillOpacity={0.18} />
+      <path d="M10.5 7.5h.01" />
+      <path d="M13 7h.01" />
+      <path d="M12.2 9.5h.01" />
+      <path d="M9.5 14h5" />
+      <path d="M12 14v7" />
+      <path d="M9 21h6" />
+    </svg>
+  );
+}
+
+/**
  * ============================================================================
  * SOURCE UNIQUE DE VÉRITÉ DES ICÔNES MÉTIER TEE2BEER
  * ============================================================================
@@ -92,6 +169,11 @@ export const APP_ICONS = {
   strokePlay: Crown,
   matchPlay: GolfFlagHoleIcon,
   duels: Swords,
+
+  // Scores par trou (Eagle / Birdie / Par)
+  eagle: EagleScoreIcon,
+  birdie: BirdieScoreIcon,
+  par: GolfBallTeeIcon,
 
   // Navigation principale & sections
   navRounds: Flag,

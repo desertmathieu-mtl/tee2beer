@@ -24,6 +24,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('rounds');
   const [profileSection, setProfileSection] = useState<ProfileSection>('golfer');
   const [viewingPlayerId, setViewingPlayerId] = useState<string | null>(null);
+  const [pendingRoundId, setPendingRoundId] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
@@ -106,8 +107,16 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function handleSelectRound(roundId: string) {
+    setViewingPlayerId(null);
+    setPendingRoundId(roundId);
+    setActiveTab('rounds');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function handleSelectGroup(groupId: string) {
     setViewingPlayerId(null);
+    setPendingRoundId(null);
     data.setActiveGroupId(groupId);
   }
 
@@ -255,6 +264,8 @@ export function App() {
                 holes={data.holes}
                 players={memberPlayers}
                 playersById={data.playersById}
+                initialRoundId={pendingRoundId}
+                onConsumeInitialRound={() => setPendingRoundId(null)}
                 onSaveRound={data.saveRound}
                 onDeleteRound={data.deleteRound}
                 onSelectPlayer={handleSelectPlayer}
@@ -280,11 +291,13 @@ export function App() {
                 reviews={data.reviews}
                 rounds={data.rounds}
                 roundPlayers={data.roundPlayers}
+                roundScores={data.roundScores}
                 playersById={data.playersById}
                 currentPlayerId={data.currentPlayer?.id ?? null}
                 accessToken={session?.access_token}
                 onUpsertReview={data.upsertReview}
                 onUpdateCourseGeo={data.updateCourseGeo}
+                onSelectRound={handleSelectRound}
               />
             )}
 

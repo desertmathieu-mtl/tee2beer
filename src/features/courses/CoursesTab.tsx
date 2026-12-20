@@ -24,6 +24,7 @@ import type {
   Player,
   Round,
   RoundPlayer,
+  RoundScore,
 } from '../../lib/database.types';
 import type {
   UpdateCourseGeoPayload,
@@ -47,11 +48,13 @@ interface CoursesTabProps {
   reviews: CourseReview[];
   rounds: Round[];
   roundPlayers: RoundPlayer[];
+  roundScores: RoundScore[];
   playersById: Record<string, Player>;
   currentPlayerId: string | null;
   accessToken?: string;
   onUpsertReview: (payload: UpsertReviewPayload) => Promise<void>;
   onUpdateCourseGeo: (courseId: string, payload: UpdateCourseGeoPayload) => Promise<void>;
+  onSelectRound?: (roundId: string) => void;
 }
 
 type ViewMode = 'list' | 'map';
@@ -81,11 +84,13 @@ export function CoursesTab({
   reviews,
   rounds,
   roundPlayers,
+  roundScores,
   playersById,
   currentPlayerId,
   accessToken,
   onUpsertReview,
   onUpdateCourseGeo,
+  onSelectRound,
 }: CoursesTabProps) {
   const isDesktop = useIsDesktop();
   const [viewMode, setViewMode] = useState<ViewMode>('list');
@@ -242,6 +247,7 @@ export function CoursesTab({
         reviews={selected.reviews}
         rounds={rounds}
         roundPlayers={roundPlayers}
+        roundScores={roundScores}
         avgOverall={selected.avgOverall}
         avgBeer={selected.avgBeer}
         avgPrice={selected.avgPrice}
@@ -253,6 +259,7 @@ export function CoursesTab({
         onClose={() => setSelectedCourseId(null)}
         onUpsertReview={onUpsertReview}
         onUpdateCourseGeo={onUpdateCourseGeo}
+        onSelectRound={onSelectRound}
       />
     );
   }

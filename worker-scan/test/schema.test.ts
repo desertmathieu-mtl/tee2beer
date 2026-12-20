@@ -64,4 +64,34 @@ describe('normalizeScannedScorecard', () => {
     expect(result.players[0].scores[18]).toBe(4);
     expect(result.confidence_notes.length).toBeGreaterThan(0);
   });
+
+  it('preserves 10-hole scorecards (like Golf Tao) without forcing 18 holes', () => {
+    const result = normalizeScannedScorecard({
+      course_name: 'Golf Tao',
+      played_on: '2026-08-22',
+      holes_played: 10,
+      players: [
+        {
+          raw_name: 'Pierre',
+          scores: {
+            '1': 4,
+            '2': 6,
+            '3': 7,
+            '4': 8,
+            '5': 5,
+            '6': 5,
+            '7': 7,
+            '8': 4,
+            '9': 6,
+            '10': 7,
+          },
+        },
+      ],
+    });
+
+    expect(result.holes_played).toBe(10);
+    expect(result.holes).toHaveLength(10);
+    expect(result.players[0].scores[10]).toBe(7);
+  });
 });
+
