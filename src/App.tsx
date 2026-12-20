@@ -13,6 +13,7 @@ import { CoursesTab } from './features/courses/CoursesTab';
 import { StatsTab } from './features/stats/StatsTab';
 import { ProfileTab } from './features/profile/ProfileTab';
 import { PlayerProfileView } from './features/profile/PlayerProfileView';
+import { GroupOnboardingCard } from './components/GroupOnboardingCard';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -209,6 +210,12 @@ export function App() {
             <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
             <p className="mt-3">Chargement du club-house…</p>
           </div>
+        ) : data.currentPlayer && !data.loading && data.groups.length === 0 && activeTab !== 'profile' ? (
+          <GroupOnboardingCard
+            playerName={data.currentPlayer.display_name}
+            onJoinGroup={data.joinGroupByCode}
+            onCreateGroup={data.createGroup}
+          />
         ) : viewingPlayer && data.activeGroup ? (
           /* Vue dédiée inline de la fiche profil d'un autre joueur (zéro modale) */
           <PlayerProfileView

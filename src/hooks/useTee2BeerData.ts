@@ -295,11 +295,19 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           }
         }
 
+        // Filet de sécurité : crée automatiquement le profil joueur pour un nouveau compte
+        if (!playerRow) {
+          const ensured = await supabase.rpc('ensure_my_player_profile');
+          if (!ensured.error && ensured.data) {
+            playerRow = ensured.data;
+          }
+        }
+
         if (seq !== refreshSeqRef.current) return;
 
         if (!playerRow) {
           throw new Error(
-            `Aucun profil joueur lié à ${session.user.email ?? 'ce compte'} (auth_user_id: ${session.user.id}). Vérifie public.players.auth_user_id et les politiques RLS dans Supabase.`
+            `Aucun profil joueur lié à ${session.user.email ?? 'ce compte'}. Vérifie que la migration 0010_real_user_signup.sql est bien appliquée dans Supabase.`
           );
         }
         const hydratedPlayer = playerRow as Player;

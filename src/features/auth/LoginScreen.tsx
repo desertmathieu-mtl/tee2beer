@@ -1,5 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { Beer, Camera, Flame, Lock, Mail, MapPin, Sparkles, Trophy, UserPlus } from 'lucide-react';
+import {
+  Beer,
+  Camera,
+  Flame,
+  KeyRound,
+  Lock,
+  Mail,
+  MapPin,
+  Sparkles,
+  Trophy,
+  User,
+  UserPlus,
+} from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 interface LoginScreenProps {
@@ -8,8 +20,11 @@ interface LoginScreenProps {
 
 export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -35,27 +50,59 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
       if (authErr) {
         setError(
           authErr.message === 'Invalid login credentials'
-            ? 'Courriel ou mot de passe incorrect. Si c’est ta 1re visite, utilise « Activer mon compte ».'
+            ? 'Courriel ou mot de passe incorrect. Pas encore de compte ? Utilise « Créer un compte ».'
             : authErr.message
         );
       }
     } else {
+      const cleanName = displayName.trim();
+      const cleanInvite = inviteCode.trim().toUpperCase();
+
+      if (cleanName.length < 2 || cleanName.length > 50) {
+        setError('Indique ton prénom ou pseudo (entre 2 et 50 caractères).');
+        setSubmitting(false);
+        return;
+      }
       if (password.length < 8) {
         setError('Choisis un mot de passe d’au moins 8 caractères.');
         setSubmitting(false);
         return;
       }
+      if (password !== confirmPassword) {
+        setError('Les deux mots de passe ne correspondent pas.');
+        setSubmitting(false);
+        return;
+      }
+
       const { data, error: signUpErr } = await supabase.auth.signUp({
         email: email.trim(),
         password,
+        options: {
+          data: {
+            display_name: cleanName,
+            ...(cleanInvite ? { invite_code: cleanInvite } : {}),
+          },
+        },
       });
+
       if (signUpErr) {
         setError(signUpErr.message);
       } else if (!data.session) {
         setNotice(
-          'Compte créé ! Vérifie ta boîte courriel pour confirmer ton adresse, puis connecte-toi.'
+          cleanInvite
+            ? `Compte créé ! Confirme ton adresse courriel puis connecte-toi : tu rejoindras automatiquement le groupe (${cleanInvite}) s'il est valide.`
+            : 'Compte créé ! Vérifie ta boîte courriel pour confirmer ton adresse, puis connecte-toi.'
         );
+        setPassword('');
+        setConfirmPassword('');
         setMode('signin');
+      } else if (cleanInvite) {
+        // Si la confirmation courriel est désactivée, on s'assure aussi côté client de rejoindre le groupe si besoin
+        try {
+          await supabase.rpc('join_group_by_invite_code', { p_invite_code: cleanInvite });
+        } catch {
+          // Déjà rejoint par le trigger ou code invalide (modifiable ensuite sur l'accueil)
+        }
       }
     }
 
@@ -73,7 +120,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
           <div className="relative">
             <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-200 backdrop-blur-xs">
               <Beer className="h-3.5 w-3.5" />
-              Les Golfeurs du dimanche
+              Suivi de golf entre amis
             </div>
 
             <div className="mt-4 flex items-center gap-3.5">
@@ -102,24 +149,25 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
               </div>
               <div className="flex items-center gap-2 rounded-2xl bg-white/12 px-3 py-2.5 font-semibold backdrop-blur-xs">
                 <Flame className="h-4 w-4 shrink-0 text-amber-300" />
-                Remontada & Malus
+                Remontada &amp; Malus
               </div>
               <div className="flex items-center gap-2 rounded-2xl bg-white/12 px-3 py-2.5 font-semibold backdrop-blur-xs">
                 <MapPin className="h-4 w-4 shrink-0 text-amber-300" />
-                Carte GPS & Bières
+                Carte GPS &amp; Bières
               </div>
               <div className="flex items-center gap-2 rounded-2xl bg-white/12 px-3 py-2.5 font-semibold backdrop-blur-xs">
                 <Trophy className="h-4 w-4 shrink-0 text-amber-300" />
-                Duels & Index WHS
+                Duels &amp; Index WHS
               </div>
             </div>
           </div>
         </section>
 
-        {/* Panneau connexion / activation */}
+        {/* Panneau connexion / création de compte */}
         <section className="mx-auto w-full max-w-md lg:col-span-6">
           <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--color-hairline)] bg-white p-1.5 shadow-2xs">
             <button
+              id="auth-tab-signin"
               type="button"
               onClick={() => {
                 setMode('signin');
@@ -135,6 +183,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
               Connexion
             </button>
             <button
+              id="auth-tab-signup"
               type="button"
               onClick={() => {
                 setMode('signup');
@@ -148,11 +197,37 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
               }`}
             >
               <UserPlus className="h-4 w-4" />
-              Activer mon compte
+              Créer un compte
             </button>
           </div>
 
           <form onSubmit={handleSubmit} className="fun-card mt-3 space-y-4 rounded-3xl p-5 sm:p-6">
+            {mode === 'signup' && (
+              <div>
+                <label
+                  htmlFor="signup-display-name"
+                  className="block text-xs font-bold uppercase tracking-wider text-[var(--color-muted)]"
+                >
+                  Prénom ou pseudo
+                </label>
+                <div className="relative mt-1.5">
+                  <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted)]" />
+                  <input
+                    id="signup-display-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={50}
+                    autoComplete="name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Ex. Alex, Sophie…"
+                    className="min-h-[46px] w-full rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 py-3 pl-10 pr-3.5 text-sm text-[var(--color-ink)] transition focus:border-emerald-500 focus:bg-white"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <label
                 htmlFor="login-email"
@@ -169,7 +244,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="desert.mathieu@gmail.com"
+                  placeholder="prenom.nom@exemple.com"
                   className="min-h-[46px] w-full rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 py-3 pl-10 pr-3.5 text-sm text-[var(--color-ink)] transition focus:border-emerald-500 focus:bg-white"
                 />
               </div>
@@ -198,6 +273,63 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
               </div>
             </div>
 
+            {mode === 'signup' && (
+              <>
+                <div>
+                  <label
+                    htmlFor="signup-confirm-password"
+                    className="block text-xs font-bold uppercase tracking-wider text-[var(--color-muted)]"
+                  >
+                    Confirmer le mot de passe
+                  </label>
+                  <div className="relative mt-1.5">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted)]" />
+                    <input
+                      id="signup-confirm-password"
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Répète ton mot de passe"
+                      className="min-h-[46px] w-full rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 py-3 pl-10 pr-3.5 text-sm text-[var(--color-ink)] transition focus:border-emerald-500 focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="signup-invite-code"
+                      className="block text-xs font-bold uppercase tracking-wider text-[var(--color-muted)]"
+                    >
+                      Code d’un groupe
+                    </label>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                      Optionnel
+                    </span>
+                  </div>
+                  <div className="relative mt-1.5">
+                    <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted)]" />
+                    <input
+                      id="signup-invite-code"
+                      type="text"
+                      maxLength={24}
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                      placeholder="Ex. ABC12345"
+                      className="score-mono min-h-[46px] w-full rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 py-3 pl-10 pr-3.5 text-sm font-bold uppercase text-[var(--color-ink)] transition focus:border-emerald-500 focus:bg-white"
+                    />
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-muted)]">
+                    Entre le code partagé par tes amis pour rejoindre leur groupe dès l’inscription,
+                    ou laisse vide pour créer ton propre groupe ensuite.
+                  </p>
+                </div>
+              </>
+            )}
+
             {error && (
               <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
                 {error}
@@ -219,10 +351,10 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
               {submitting
                 ? mode === 'signin'
                   ? 'Connexion…'
-                  : 'Activation…'
+                  : 'Création du compte…'
                 : mode === 'signin'
-                  ? 'Se connecter au club'
-                  : 'Activer et lier mon profil'}
+                  ? 'Se connecter'
+                  : 'Créer mon compte'}
             </button>
           </form>
 
@@ -251,7 +383,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
           )}
 
           <p className="mt-5 text-center text-[11px] font-medium text-[var(--color-muted)]">
-            Desktop & Mobile PWA • Calculs WHS & Badges côté serveur Supabase
+            Desktop &amp; Mobile PWA • Calculs WHS &amp; Badges côté serveur Supabase
           </p>
         </section>
       </div>
