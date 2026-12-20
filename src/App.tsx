@@ -12,12 +12,14 @@ import { ScanTab } from './features/scan/ScanTab';
 import { CoursesTab } from './features/courses/CoursesTab';
 import { StatsTab } from './features/stats/StatsTab';
 import { ProfileTab } from './features/profile/ProfileTab';
+import { PlayerProfileView } from './features/profile/PlayerProfileView';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [isDemo, setIsDemo] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('rounds');
+  const [viewingPlayerId, setViewingPlayerId] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
@@ -66,7 +68,33 @@ export function App() {
     [data.members]
   );
 
+  const viewingPlayer = useMemo(() => {
+    if (!viewingPlayerId) return null;
+    return data.playersById[viewingPlayerId] ?? null;
+  }, [viewingPlayerId, data.playersById]);
+
+  function handleChangeTab(next: ActiveTab) {
+    setViewingPlayerId(null);
+    setActiveTab(next);
+  }
+
+  function handleSelectPlayer(playerId: string) {
+    if (data.currentPlayer && playerId === data.currentPlayer.id) {
+      setViewingPlayerId(null);
+      setActiveTab('profile');
+      return;
+    }
+    setViewingPlayerId(playerId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleSelectGroup(groupId: string) {
+    setViewingPlayerId(null);
+    data.setActiveGroupId(groupId);
+  }
+
   async function handleSignOut() {
+    setViewingPlayerId(null);
     if (isDemo) {
       setIsDemo(false);
       return;
@@ -101,21 +129,24 @@ export function App() {
   }
 
   return (
-    <div className="min-h-dvh flex flex-col">
+    <div className="flex min-h-dvh flex-col">
       <AppHeader
         activeTab={activeTab}
-        onChange={setActiveTab}
+        onChange={handleChangeTab}
         activeGroup={data.activeGroup}
         groups={data.groups}
         currentPlayer={data.currentPlayer}
         isDemo={isDemo}
         loading={data.loading}
-        onSelectGroup={data.setActiveGroupId}
+        onSelectGroup={handleSelectGroup}
         onRefresh={() => void data.refresh()}
-        onExitDemo={() => setIsDemo(false)}
+        onExitDemo={() => {
+          setViewingPlayerId(null);
+          setIsDemo(false);
+        }}
       />
 
-      {/* Bandeau réseau hors-ligne (utile sur les parcours à réception instable) */}
+      {/* Bandeau réseau hors-ligne */}
       {isOffline && (
         <div
           role="status"
@@ -162,6 +193,25 @@ export function App() {
             <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
             <p className="mt-3">Chargement du club-house…</p>
           </div>
+        ) : viewingPlayer && data.activeGroup ? (
+          /* Vue dédiée inline de la fiche profil d'un autre joueur (zéro modale) */
+          <PlayerProfileView
+            player={viewingPlayer}
+            groupId={data.activeGroup.id}
+            groupName={data.activeGroup.name}
+            memberRole={data.members.find((m) => m.player_id === viewingPlayer.id)?.role}
+            rounds={data.rounds}
+            roundPlayers={data.roundPlayers}
+            roundBadges={data.roundBadges}
+            coursesById={data.coursesById}
+            reviews={data.reviews}
+            playerStats={data.playerStats}
+            playersById={data.playersById}
+            duelsBySeason={data.duelsBySeason}
+            onLoadSeasonDerived={data.loadSeasonDerived}
+            onSelectPlayer={handleSelectPlayer}
+            onBack={() => setViewingPlayerId(null)}
+          />
         ) : (
           <>
             {activeTab === 'rounds' && (
@@ -178,6 +228,7 @@ export function App() {
                 playersById={data.playersById}
                 onSaveRound={data.saveRound}
                 onDeleteRound={data.deleteRound}
+                onSelectPlayer={handleSelectPlayer}
               />
             )}
 
@@ -189,7 +240,7 @@ export function App() {
                 isDemo={isDemo}
                 onSaveRound={data.saveRound}
                 onCreateCourse={data.createCourseWithHoles}
-                onSavedNavigateToRounds={() => setActiveTab('rounds')}
+                onSavedNavigateToRounds={() => handleChangeTab('rounds')}
               />
             )}
 
@@ -218,6 +269,7 @@ export function App() {
                 duelsBySeason={data.duelsBySeason}
                 seasonTitlesByYear={data.seasonTitlesByYear}
                 onLoadSeasonDerived={data.loadSeasonDerived}
+                onSelectPlayer={handleSelectPlayer}
               />
             )}
 
@@ -227,9 +279,21 @@ export function App() {
                 activeGroup={data.activeGroup}
                 groups={data.groups}
                 members={data.members}
+                rounds={data.rounds}
+                roundPlayers={data.roundPlayers}
+                roundBadges={data.roundBadges}
+                coursesById={data.coursesById}
+                reviews={data.reviews}
+                playerStats={data.playerStats}
+                playersById={data.playersById}
+                duelsBySeason={data.duelsBySeason}
                 isDemo={isDemo}
-                onSelectGroup={data.setActiveGroupId}
+                onLoadSeasonDerived={data.loadSeasonDerived}
+                onSelectGroup={handleSelectGroup}
                 onJoinGroup={data.joinGroupByCode}
+                onCreateGroup={data.createGroup}
+                onAddGuestToGroup={data.addGuestToGroup}
+                onSelectPlayer={handleSelectPlayer}
                 onSignOut={handleSignOut}
                 onTestFirstLoginModal={data.toggleDemoFirstLoginModal}
               />
@@ -238,7 +302,7 @@ export function App() {
         )}
       </main>
 
-      <BottomNav activeTab={activeTab} onChange={setActiveTab} />
+      <BottomNav activeTab={activeTab} onChange={handleChangeTab} />
     </div>
   );
 }

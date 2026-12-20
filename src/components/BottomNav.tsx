@@ -85,7 +85,7 @@ export function AppHeader({
               aria-label="Changer de groupe"
               value={activeGroup.id}
               onChange={(e) => onSelectGroup(e.target.value)}
-              className="hidden min-h-[36px] rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)] px-2.5 text-xs font-bold text-[var(--color-ink)] xl:inline-block"
+              className="hidden min-h-[38px] max-w-[180px] rounded-xl border border-emerald-200 bg-emerald-50/70 px-2.5 text-xs font-extrabold text-emerald-900 sm:inline-block"
             >
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -178,6 +178,32 @@ export function AppHeader({
           )}
         </div>
       </div>
+
+      {/* Sélecteur rapide multi-groupes sur petit mobile (< sm) si ≥ 2 groupes */}
+      {groups.length > 1 && activeGroup && (
+        <div className="border-t border-[var(--color-hairline)]/70 bg-[var(--color-linen)]/90 px-3 py-1.5 sm:hidden">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="mobile-group-switcher"
+              className="shrink-0 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800"
+            >
+              Groupe :
+            </label>
+            <select
+              id="mobile-group-switcher"
+              value={activeGroup.id}
+              onChange={(e) => onSelectGroup(e.target.value)}
+              className="min-h-[36px] min-w-0 flex-1 rounded-xl border border-emerald-200 bg-white px-2.5 text-xs font-extrabold text-[var(--color-ink)]"
+            >
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

@@ -1,4 +1,4 @@
-import type { BadgeCode, BadgePolarity, CourseReview } from './database.types';
+import type { BadgeCode, BadgePolarity, CourseReview, ManualBadgeCode } from './database.types';
 
 export function formatDateFr(isoDate: string): string {
   const parts = isoDate.split('-').map(Number);
@@ -68,80 +68,241 @@ export function getInitials(name: string): string {
     .join('');
 }
 
-export const BADGE_META: Record<
-  BadgeCode,
-  { label: string; shortLabel: string; polarity: BadgePolarity; description: string }
-> = {
+export interface BadgeMetaItem {
+  label: string;
+  shortLabel: string;
+  polarity: BadgePolarity;
+  description: string;
+  source: 'auto' | 'manual';
+  category?: 'chaos' | 'highlight';
+}
+
+export const MANUAL_MATCH_BADGES: Array<{
+  code: ManualBadgeCode;
+  label: string;
+  shortLabel: string;
+  polarity: BadgePolarity;
+  category: 'chaos' | 'highlight';
+  description: string;
+}> = [
+  // Chaos / chambrage
+  {
+    code: 'woodcutter',
+    label: 'Bûcheron',
+    shortLabel: 'Bûcheron',
+    polarity: 'malus',
+    category: 'chaos',
+    description: 'Abonné aux arbres, troncs et sous-bois',
+  },
+  {
+    code: 'sandbox',
+    label: 'Bac à sable',
+    shortLabel: 'Bac à sable',
+    polarity: 'malus',
+    category: 'chaos',
+    description: 'Abonné aux bunkers toute la partie',
+  },
+  {
+    code: 'submarine',
+    label: 'Sous-marin',
+    shortLabel: 'Sous-marin',
+    polarity: 'malus',
+    category: 'chaos',
+    description: "Pluie de balles envoyées à l'eau",
+  },
+  {
+    code: 'windshield_wiper',
+    label: 'Essuie-glace',
+    shortLabel: 'Essuie-glace',
+    polarity: 'malus',
+    category: 'chaos',
+    description: 'Trajectoires gauche-droite sur tout le parcours',
+  },
+  // Coups d'éclat
+  {
+    code: 'longest_drive',
+    label: 'Big Bertha',
+    shortLabel: 'Big Bertha',
+    polarity: 'bonus',
+    category: 'highlight',
+    description: 'Le plus long coup au driver de la partie',
+  },
+  {
+    code: 'best_iron_7',
+    label: 'Lucky 7',
+    shortLabel: 'Lucky 7',
+    polarity: 'bonus',
+    category: 'highlight',
+    description: 'Coup magnifique au fer 7',
+  },
+  {
+    code: 'best_approach',
+    label: 'Chirurgien',
+    shortLabel: 'Chirurgien',
+    polarity: 'bonus',
+    category: 'highlight',
+    description: 'Meilleure approche près du drapeau',
+  },
+  {
+    code: 'best_putter',
+    label: 'Sniper',
+    shortLabel: 'Sniper',
+    polarity: 'bonus',
+    category: 'highlight',
+    description: 'Meilleur coup au putter sur les greens',
+  },
+];
+
+export const BADGE_META: Record<BadgeCode, BadgeMetaItem> = {
+  // Automatiques
   remontada: {
     label: 'Remontada',
     shortLabel: 'Remontada',
     polarity: 'bonus',
+    source: 'auto',
     description: 'Victoire après avoir été mené de ≥ 5 coups',
   },
   house_of_cards: {
     label: 'Château de carte',
     shortLabel: 'Château',
     polarity: 'malus',
+    source: 'auto',
     description: 'Avance de ≥ 5 coups perdue en cours de partie',
   },
   sniper: {
-    label: 'Sniper',
-    shortLabel: 'Sniper',
+    label: 'Machine à Pars',
+    shortLabel: 'Pars+',
     polarity: 'bonus',
+    source: 'auto',
     description: 'Plus grand nombre de pars, birdies ou eagles',
   },
   lumberjack: {
-    label: 'Bûcheron',
-    shortLabel: 'Bûcheron',
+    label: 'Gros scores',
+    shortLabel: 'Doubles+',
     polarity: 'malus',
+    source: 'auto',
     description: 'Plus grand nombre de gros scores (double+)',
   },
   metronome: {
     label: 'Métronome',
     shortLabel: 'Métronome',
     polarity: 'bonus',
+    source: 'auto',
     description: 'Écart-type le plus régulier trou par trou',
   },
   rollercoaster: {
     label: 'Montagnes russes',
     shortLabel: 'Grand Huit',
     polarity: 'malus',
+    source: 'auto',
     description: 'Plus forte volatilité entre meilleur et pire trou',
   },
   stroke_winner: {
     label: 'Stroke Play',
     shortLabel: 'Stroke',
     polarity: 'bonus',
+    source: 'auto',
     description: 'Score brut total le plus bas de la partie',
   },
   red_lantern: {
     label: 'Lanterne rouge',
     shortLabel: 'Lanterne',
     polarity: 'malus',
+    source: 'auto',
     description: 'Score brut total le plus élevé de la partie',
   },
   match_play_king: {
     label: 'Roi Match Play',
     shortLabel: 'Trous',
     polarity: 'bonus',
+    source: 'auto',
     description: 'Plus grand nombre de trous gagnés seul',
   },
   duel_victim: {
     label: 'Victime des duels',
     shortLabel: 'Victime',
     polarity: 'malus',
+    source: 'auto',
     description: 'Moins de trous gagnés seul sur la partie',
   },
   clubhouse_pillar: {
     label: 'Pilier Clubhouse',
     shortLabel: 'Clubhouse',
     polarity: 'bonus',
+    source: 'auto',
     description: 'Meilleure participation et avis bière',
   },
   course_ghost: {
     label: 'Fantôme',
     shortLabel: 'Fantôme',
     polarity: 'malus',
+    source: 'auto',
     description: 'Plus faible présence sur la saison',
+  },
+  // Manuels : Chaos / chambrage
+  woodcutter: {
+    label: 'Bûcheron',
+    shortLabel: 'Bûcheron',
+    polarity: 'malus',
+    source: 'manual',
+    category: 'chaos',
+    description: 'Abonné aux arbres, troncs et sous-bois',
+  },
+  sandbox: {
+    label: 'Bac à sable',
+    shortLabel: 'Bac à sable',
+    polarity: 'malus',
+    source: 'manual',
+    category: 'chaos',
+    description: 'Abonné aux bunkers toute la partie',
+  },
+  submarine: {
+    label: 'Sous-marin',
+    shortLabel: 'Sous-marin',
+    polarity: 'malus',
+    source: 'manual',
+    category: 'chaos',
+    description: "Pluie de balles envoyées à l'eau",
+  },
+  windshield_wiper: {
+    label: 'Essuie-glace',
+    shortLabel: 'Essuie-glace',
+    polarity: 'malus',
+    source: 'manual',
+    category: 'chaos',
+    description: 'Trajectoires gauche-droite sur tout le parcours',
+  },
+  // Manuels : Coups d'éclat
+  longest_drive: {
+    label: 'Big Bertha',
+    shortLabel: 'Big Bertha',
+    polarity: 'bonus',
+    source: 'manual',
+    category: 'highlight',
+    description: 'Le plus long coup au driver de la partie',
+  },
+  best_iron_7: {
+    label: 'Lucky 7',
+    shortLabel: 'Lucky 7',
+    polarity: 'bonus',
+    source: 'manual',
+    category: 'highlight',
+    description: 'Coup magnifique au fer 7',
+  },
+  best_approach: {
+    label: 'Chirurgien',
+    shortLabel: 'Chirurgien',
+    polarity: 'bonus',
+    source: 'manual',
+    category: 'highlight',
+    description: 'Meilleure approche près du drapeau',
+  },
+  best_putter: {
+    label: 'Sniper',
+    shortLabel: 'Sniper',
+    polarity: 'bonus',
+    source: 'manual',
+    category: 'highlight',
+    description: 'Meilleur coup au putter sur les greens',
   },
 };

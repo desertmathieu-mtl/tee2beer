@@ -11,8 +11,15 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import type { Course, Player, ScannedScorecard } from '../../lib/database.types';
+import type {
+  Course,
+  ManualBadgeAssignment,
+  ManualBadgeCode,
+  Player,
+  ScannedScorecard,
+} from '../../lib/database.types';
 import type { CreateCoursePayload, SaveRoundPayload } from '../../hooks/useTee2BeerData';
+import { ManualBadgesPicker } from '../../components/ManualBadgesPicker';
 import {
   compressScorecardImage,
   geocodeCourseWithWorker,
@@ -88,6 +95,7 @@ export function ScanTab({
   const [playerMapping, setPlayerMapping] = useState<Record<number, string>>({});
   const [editablePars, setEditablePars] = useState<Record<number, number>>({});
   const [editableScores, setEditableScores] = useState<Record<string, number>>({});
+  const [manualBadges, setManualBadges] = useState<Partial<Record<ManualBadgeCode, string>>>({});
 
   function hydrateValidationForm(card: ScannedScorecard) {
     setScanned(card);
@@ -100,6 +108,7 @@ export function ScanTab({
     setNewCourseLat(null);
     setNewCourseLng(null);
     setGeocodeMsg(null);
+    setManualBadges({});
     setPlayedOn(card.played_on ?? new Date().toISOString().slice(0, 10));
 
     const map: Record<number, string> = {};
@@ -318,11 +327,19 @@ export function ScanTab({
         throw new Error('Associe au moins un joueur du groupe avec des scores valides.');
       }
 
+      const manualAssignments: ManualBadgeAssignment[] = Object.entries(manualBadges)
+        .filter(([, pid]) => Boolean(pid))
+        .map(([code, pid]) => ({
+          badge_code: code as ManualBadgeCode,
+          player_id: pid as string,
+        }));
+
       await onSaveRound({
         courseId: targetCourseId,
         playedOn,
         holesPlayed: scanned.holes_played,
         scores: mappedScores,
+        manualBadges: manualAssignments,
       });
 
       setSuccessMsg('Carte enregistrée et calculs WHS / badges mis à jour !');
@@ -755,6 +772,22 @@ export function ScanTab({
                   </tbody>
                 </table>
               </div>
+            </div>
+
+            {/* Étape 4 : Badges de match manuels (Chaos / Coups d'éclat) */}
+            <div className="fun-card rounded-3xl p-4 sm:p-5">
+              <h2 className="mb-2 font-display text-base font-extrabold text-[var(--color-ink)]">
+                4. Badges de match (optionnels)
+              </h2>
+              <ManualBadgesPicker
+                players={(() => {
+                  const mappedIds = new Set(Object.values(playerMapping).filter(Boolean));
+                  const mapped = players.filter((p) => mappedIds.has(p.id));
+                  return mapped.length > 0 ? mapped : players;
+                })()}
+                value={manualBadges}
+                onChange={setManualBadges}
+              />
             </div>
 
             {error && (

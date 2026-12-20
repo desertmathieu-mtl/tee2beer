@@ -21,6 +21,7 @@ interface StatsTabProps {
   duelsBySeason: Record<number, HeadToHeadDuel[]>;
   seasonTitlesByYear: Record<number, SeasonTitle[]>;
   onLoadSeasonDerived: (groupId: string, seasonYear: number) => Promise<void>;
+  onSelectPlayer?: (playerId: string) => void;
 }
 
 const DEFAULT_SEASONS = [0, 2026, 2025, 2024];
@@ -34,6 +35,7 @@ export function StatsTab({
   duelsBySeason,
   seasonTitlesByYear,
   onLoadSeasonDerived,
+  onSelectPlayer,
 }: StatsTabProps) {
   const [season, setSeason] = useState<number>(0);
   const [selectedDuelPlayerId, setSelectedDuelPlayerId] = useState<string>('all');
@@ -162,9 +164,11 @@ export function StatsTab({
             ][idx];
 
             return (
-              <div
+              <button
                 key={st.player_id}
-                className={`fun-card rounded-3xl border-2 p-4 ${podiumStyles.border}`}
+                type="button"
+                onClick={() => onSelectPlayer?.(st.player_id)}
+                className={`fun-card block w-full rounded-3xl border-2 p-4 text-left transition hover:scale-[1.01] ${podiumStyles.border}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
@@ -204,7 +208,7 @@ export function StatsTab({
                     {st.handicap_index !== null ? formatDecimal(st.handicap_index, 1) : '< 3p'}
                   </span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -262,9 +266,13 @@ export function StatsTab({
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="font-bold text-[var(--color-ink)]">
+                          <button
+                            type="button"
+                            onClick={() => onSelectPlayer?.(st.player_id)}
+                            className="inline-flex min-h-[36px] items-center gap-2 text-left font-bold text-[var(--color-ink)] underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
+                          >
                             {player?.display_name ?? 'Joueur'}
-                          </span>
+                          </button>
                           {player?.is_guest && (
                             <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
                               Invité
@@ -321,7 +329,12 @@ export function StatsTab({
               {seasonStats.map((st, idx) => {
                 const player = playersById[st.player_id];
                 return (
-                  <div key={st.player_id} className="px-4 py-3.5">
+                  <button
+                    key={st.player_id}
+                    type="button"
+                    onClick={() => onSelectPlayer?.(st.player_id)}
+                    className="block w-full px-4 py-3.5 text-left transition hover:bg-emerald-50/40"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
@@ -334,7 +347,7 @@ export function StatsTab({
                           {idx + 1}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-extrabold text-[var(--color-ink)]">
+                          <p className="truncate text-sm font-extrabold text-[var(--color-ink)] underline decoration-emerald-400/70 underline-offset-2">
                             {player?.display_name ?? 'Joueur'}
                           </p>
                           <p className="text-[11px] font-medium text-[var(--color-muted)]">
@@ -391,7 +404,7 @@ export function StatsTab({
                         </p>
                       </div>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -424,7 +437,12 @@ export function StatsTab({
 
               return (
                 <div key={item.category_code} className="grid grid-cols-2 gap-2">
-                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-3.5">
+                  <button
+                    type="button"
+                    disabled={!item.bonus_player_id}
+                    onClick={() => item.bonus_player_id && onSelectPlayer?.(item.bonus_player_id)}
+                    className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-3.5 text-left transition hover:border-emerald-400 disabled:cursor-default"
+                  >
                     <div className="flex items-start gap-1.5 text-[11px] font-extrabold leading-tight text-emerald-800">
                       <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       <span>{item.bonus_title}</span>
@@ -435,9 +453,14 @@ export function StatsTab({
                     <p className="score-mono mt-0.5 text-[11px] font-bold text-emerald-700">
                       {item.bonus_metric ?? '—'}
                     </p>
-                  </div>
+                  </button>
 
-                  <div className="rounded-2xl border border-rose-200 bg-rose-50/75 p-3.5">
+                  <button
+                    type="button"
+                    disabled={!item.malus_player_id}
+                    onClick={() => item.malus_player_id && onSelectPlayer?.(item.malus_player_id)}
+                    className="rounded-2xl border border-rose-200 bg-rose-50/75 p-3.5 text-left transition hover:border-rose-400 disabled:cursor-default"
+                  >
                     <div className="flex items-start gap-1.5 text-[11px] font-extrabold leading-tight text-rose-700">
                       <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
                       <span>{item.malus_title}</span>
@@ -448,7 +471,7 @@ export function StatsTab({
                     <p className="score-mono mt-0.5 text-[11px] font-bold text-rose-600">
                       {item.malus_metric ?? '—'}
                     </p>
-                  </div>
+                  </button>
                 </div>
               );
             })}
@@ -479,9 +502,13 @@ export function StatsTab({
                 return (
                   <div key={playerId} className="rounded-2xl bg-[var(--color-linen)] p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-display text-sm font-extrabold text-[var(--color-ink)]">
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer?.(playerId)}
+                        className="font-display text-sm font-extrabold text-[var(--color-ink)] underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
+                      >
                         {player?.display_name ?? 'Joueur'}
-                      </span>
+                      </button>
                       <div className="score-mono flex items-center gap-2 text-[11px] font-extrabold">
                         <span className="text-emerald-700">+{counts.bonusTotal} Bonus</span>
                         <span className="text-slate-300">•</span>
@@ -553,11 +580,23 @@ export function StatsTab({
                     className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3.5"
                   >
                     <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[var(--color-ink)]">
-                      <span className="truncate">{pA}</span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer?.(d.player_a_id)}
+                        className="truncate text-left underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
+                      >
+                        {pA}
+                      </button>
                       <span className="score-mono shrink-0 rounded-full bg-white px-3 py-1 text-xs shadow-2xs ring-1 ring-slate-200/80">
                         {d.player_a_wins} – {d.ties} – {d.player_b_wins}
                       </span>
-                      <span className="truncate text-right">{pB}</span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer?.(d.player_b_id)}
+                        className="truncate text-right underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
+                      >
+                        {pB}
+                      </button>
                     </div>
 
                     <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-slate-200">

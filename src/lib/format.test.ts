@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BADGE_META,
+  MANUAL_MATCH_BADGES,
   classifyHoleScore,
   computeReviewOverall,
   formatRelativePar,
@@ -43,9 +44,16 @@ describe('format helpers', () => {
     expect(overall).toBeCloseTo(29 / 7, 4);
   });
 
-  it('defines 6 bonus and 6 malus mirror badges', () => {
+  it('defines 6+6 automatic mirror badges and 4+4 manual match badges', () => {
     const entries = Object.values(BADGE_META);
-    expect(entries.filter((b) => b.polarity === 'bonus')).toHaveLength(6);
-    expect(entries.filter((b) => b.polarity === 'malus')).toHaveLength(6);
+    const auto = entries.filter((b) => b.source === 'auto');
+    const manual = entries.filter((b) => b.source === 'manual');
+    expect(auto.filter((b) => b.polarity === 'bonus')).toHaveLength(6);
+    expect(auto.filter((b) => b.polarity === 'malus')).toHaveLength(6);
+    expect(manual.filter((b) => b.polarity === 'bonus')).toHaveLength(4);
+    expect(manual.filter((b) => b.polarity === 'malus')).toHaveLength(4);
+    expect(MANUAL_MATCH_BADGES).toHaveLength(8);
+    expect(MANUAL_MATCH_BADGES.filter((b) => b.category === 'chaos')).toHaveLength(4);
+    expect(MANUAL_MATCH_BADGES.filter((b) => b.category === 'highlight')).toHaveLength(4);
   });
 });

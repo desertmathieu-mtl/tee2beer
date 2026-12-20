@@ -1,7 +1,18 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowLeft, Check, Save } from 'lucide-react';
-import type { Course, Hole, Player, Round, RoundScore } from '../../lib/database.types';
+import type {
+  Course,
+  Hole,
+  ManualBadgeAssignment,
+  ManualBadgeCode,
+  Player,
+  Round,
+  RoundBadge,
+  RoundScore,
+} from '../../lib/database.types';
 import type { SaveRoundPayload } from '../../hooks/useTee2BeerData';
+import { MANUAL_MATCH_BADGES } from '../../lib/format';
+import { ManualBadgesPicker } from '../../components/ManualBadgesPicker';
 
 interface RoundEditorModalProps {
   courses: Course[];
@@ -9,6 +20,7 @@ interface RoundEditorModalProps {
   players: Player[];
   existingRound: Round | null;
   existingScores: RoundScore[];
+  existingBadges?: RoundBadge[];
   onClose: () => void;
   onSave: (payload: SaveRoundPayload) => Promise<void>;
 }
@@ -22,6 +34,7 @@ export function RoundEditorModal({
   players,
   existingRound,
   existingScores,
+  existingBadges = [],
   onClose,
   onSave,
 }: RoundEditorModalProps) {
@@ -44,6 +57,17 @@ export function RoundEditorModal({
   }, [existingScores, players]);
 
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>(initialPlayerIds);
+
+  const [manualBadges, setManualBadges] = useState<Partial<Record<ManualBadgeCode, string>>>(() => {
+    const manualCodeSet = new Set<string>(MANUAL_MATCH_BADGES.map((b) => b.code));
+    const init: Partial<Record<ManualBadgeCode, string>> = {};
+    for (const rb of existingBadges) {
+      if (manualCodeSet.has(rb.badge_code)) {
+        init[rb.badge_code as ManualBadgeCode] = rb.player_id;
+      }
+    }
+    return init;
+  });
 
   const courseHolesMap = useMemo(() => {
     const map: Record<number, number> = {};
@@ -139,6 +163,13 @@ export function RoundEditorModal({
       return;
     }
 
+    const manualAssignments: ManualBadgeAssignment[] = Object.entries(manualBadges)
+      .filter(([, pid]) => Boolean(pid))
+      .map(([code, pid]) => ({
+        badge_code: code as ManualBadgeCode,
+        player_id: pid as string,
+      }));
+
     setSaving(true);
     try {
       await onSave({
@@ -146,6 +177,7 @@ export function RoundEditorModal({
         playedOn,
         holesPlayed,
         scores: scoreRows,
+        manualBadges: manualAssignments,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de la sauvegarde.');
@@ -341,6 +373,20 @@ export function RoundEditorModal({
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {/* Attribution des badges de match manuels */}
+          {selectedPlayerIds.length > 0 && (
+            <div className="rounded-2xl border border-[var(--color-hairline)] bg-white p-4">
+              <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
+                Badges de match manuels (optionnels)
+              </p>
+              <ManualBadgesPicker
+                players={players.filter((p) => selectedPlayerIds.includes(p.id))}
+                value={manualBadges}
+                onChange={setManualBadges}
+              />
             </div>
           )}
 

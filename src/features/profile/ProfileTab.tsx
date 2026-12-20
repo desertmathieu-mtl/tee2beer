@@ -1,17 +1,52 @@
 import { useState, type FormEvent } from 'react';
-import { Check, Copy, KeyRound, LogOut, Shield, Smartphone, UserPlus, Users } from 'lucide-react';
-import type { Group, GroupMember, Player } from '../../lib/database.types';
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  KeyRound,
+  LogOut,
+  Plus,
+  Shield,
+  Smartphone,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import type {
+  Course,
+  CourseReview,
+  Group,
+  GroupMember,
+  HeadToHeadDuel,
+  Player,
+  PlayerStat,
+  Round,
+  RoundBadge,
+  RoundPlayer,
+} from '../../lib/database.types';
 import { getInitials } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
+import { PlayerProfileView } from './PlayerProfileView';
 
 interface ProfileTabProps {
   currentPlayer: Player;
   activeGroup: Group | null;
   groups: Group[];
   members: GroupMember[];
+  rounds: Round[];
+  roundPlayers: RoundPlayer[];
+  roundBadges: RoundBadge[];
+  coursesById: Record<string, Course>;
+  reviews: CourseReview[];
+  playerStats: PlayerStat[];
+  playersById: Record<string, Player>;
+  duelsBySeason: Record<number, HeadToHeadDuel[]>;
   isDemo: boolean;
+  onLoadSeasonDerived: (groupId: string, seasonYear: number) => Promise<void>;
   onSelectGroup: (groupId: string) => void;
   onJoinGroup: (inviteCode: string) => Promise<void>;
+  onCreateGroup: (name: string) => Promise<Group>;
+  onAddGuestToGroup: (displayName: string) => Promise<void>;
+  onSelectPlayer: (playerId: string) => void;
   onSignOut: () => void;
   onTestFirstLoginModal?: () => void;
 }
@@ -21,29 +56,112 @@ export function ProfileTab({
   activeGroup,
   groups,
   members,
+  rounds,
+  roundPlayers,
+  roundBadges,
+  coursesById,
+  reviews,
+  playerStats,
+  playersById,
+  duelsBySeason,
   isDemo,
+  onLoadSeasonDerived,
   onSelectGroup,
   onJoinGroup,
+  onCreateGroup,
+  onAddGuestToGroup,
+  onSelectPlayer,
   onSignOut,
   onTestFirstLoginModal,
 }: ProfileTabProps) {
-  const [copied, setCopied] = useState(false);
+  const [copiedGroupId, setCopiedGroupId] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [pwdStatus, setPwdStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [updatingPwd, setUpdatingPwd] = useState(false);
 
+  const [newGroupName, setNewGroupName] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [createGroupStatus, setCreateGroupStatus] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
   const [inviteInput, setInviteInput] = useState('');
   const [joinStatus, setJoinStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  async function handleCopyInvite() {
-    if (!activeGroup) return;
+  const [guestName, setGuestName] = useState('');
+  const [addingGuest, setAddingGuest] = useState(false);
+  const [guestStatus, setGuestStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const isCurrentUserOwner = members.some(
+    (m) => m.player_id === currentPlayer.id && m.role === 'owner'
+  );
+
+  async function handleCopyInvite(group: Group) {
     try {
-      await navigator.clipboard.writeText(activeGroup.invite_code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(group.invite_code);
+      setCopiedGroupId(group.id);
+      setTimeout(() => setCopiedGroupId(null), 1800);
     } catch {
       // Clipboard API indisponible
+    }
+  }
+
+  async function handleCreateGroup(e: FormEvent) {
+    e.preventDefault();
+    setCreateGroupStatus(null);
+    if (!newGroupName.trim()) return;
+    setCreatingGroup(true);
+    try {
+      const created = await onCreateGroup(newGroupName.trim());
+      setCreateGroupStatus({
+        kind: 'ok',
+        text: `Groupe « ${created.name} » créé ! Code d'invitation : ${created.invite_code}`,
+      });
+      setNewGroupName('');
+    } catch (err) {
+      setCreateGroupStatus({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Impossible de créer le groupe.',
+      });
+    } finally {
+      setCreatingGroup(false);
+    }
+  }
+
+  async function handleJoinGroup(e: FormEvent) {
+    e.preventDefault();
+    setJoinStatus(null);
+    if (!inviteInput.trim()) return;
+    try {
+      await onJoinGroup(inviteInput.trim());
+      setJoinStatus({ kind: 'ok', text: 'Groupe rejoint et activé !' });
+      setInviteInput('');
+    } catch (err) {
+      setJoinStatus({
+        kind: 'err',
+        text: err instanceof Error ? err.message : "Code d'invitation invalide.",
+      });
+    }
+  }
+
+  async function handleAddGuest(e: FormEvent) {
+    e.preventDefault();
+    setGuestStatus(null);
+    if (!guestName.trim()) return;
+    setAddingGuest(true);
+    try {
+      await onAddGuestToGroup(guestName.trim());
+      setGuestStatus({ kind: 'ok', text: `${guestName.trim()} ajouté comme joueur invité.` });
+      setGuestName('');
+    } catch (err) {
+      setGuestStatus({
+        kind: 'err',
+        text: err instanceof Error ? err.message : "Impossible d'ajouter cet invité.",
+      });
+    } finally {
+      setAddingGuest(false);
     }
   }
 
@@ -78,22 +196,6 @@ export function ProfileTab({
     }
   }
 
-  async function handleJoinGroup(e: FormEvent) {
-    e.preventDefault();
-    setJoinStatus(null);
-    if (!inviteInput.trim()) return;
-    try {
-      await onJoinGroup(inviteInput.trim());
-      setJoinStatus({ kind: 'ok', text: 'Groupe rejoint !' });
-      setInviteInput('');
-    } catch (err) {
-      setJoinStatus({
-        kind: 'err',
-        text: err instanceof Error ? err.message : "Code d'invitation invalide.",
-      });
-    }
-  }
-
   return (
     <section className="space-y-5">
       {/* Bannière joueur */}
@@ -106,7 +208,7 @@ export function ProfileTab({
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
-                Membre du club
+                Mon profil • {activeGroup?.name ?? 'Club'}
               </p>
               <h1 className="font-display truncate text-2xl font-extrabold tracking-tight sm:text-3xl">
                 {currentPlayer.display_name}
@@ -129,125 +231,158 @@ export function ProfileTab({
         </div>
       </header>
 
-      {/* Grille 2 colonnes sur Desktop */}
+      {/* Statistiques personnelles du joueur connecté */}
+      {activeGroup && (
+        <PlayerProfileView
+          player={currentPlayer}
+          groupId={activeGroup.id}
+          groupName={activeGroup.name}
+          memberRole={isCurrentUserOwner ? 'owner' : 'member'}
+          rounds={rounds}
+          roundPlayers={roundPlayers}
+          roundBadges={roundBadges}
+          coursesById={coursesById}
+          reviews={reviews}
+          playerStats={playerStats}
+          playersById={playersById}
+          duelsBySeason={duelsBySeason}
+          onLoadSeasonDerived={onLoadSeasonDerived}
+          onSelectPlayer={onSelectPlayer}
+          embedded
+        />
+      )}
+
+      {/* Multi-groupes, membres cliquables et paramètres compte */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-        {/* Gestion du groupe */}
-        {activeGroup && (
-          <div className="fun-card space-y-4 rounded-3xl p-4 sm:p-5 lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-emerald-600" />
-                <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                  Mon groupe
-                </h2>
-              </div>
+        <div className="fun-card space-y-5 rounded-3xl p-4 sm:p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-emerald-600" />
+              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                Mes groupes ({groups.length})
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold text-[var(--color-muted)]">
+              Clique sur un groupe pour basculer
+            </span>
+          </div>
 
-              {groups.length > 1 && (
-                <select
-                  aria-label="Sélectionner un groupe"
-                  value={activeGroup.id}
-                  onChange={(e) => onSelectGroup(e.target.value)}
-                  className="min-h-[40px] rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)] px-3 py-1.5 text-xs font-bold"
+          {/* Liste de tous les groupes auxquels appartient le joueur */}
+          <div className="space-y-2">
+            {groups.map((g) => {
+              const isActive = activeGroup?.id === g.id;
+              return (
+                <div
+                  key={g.id}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-3.5 transition ${
+                    isActive
+                      ? 'border-emerald-400 bg-emerald-50/70 ring-1 ring-emerald-300'
+                      : 'border-[var(--color-hairline)] bg-[var(--color-linen)]/60 hover:border-emerald-300'
+                  }`}
                 >
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--color-linen)] px-4 py-3.5">
-              <div className="min-w-0">
-                <p className="truncate font-display text-base font-extrabold text-[var(--color-ink)]">
-                  {activeGroup.name}
-                </p>
-                <p className="mt-0.5 text-xs text-[var(--color-muted)]">
-                  Code d'invitation :{' '}
-                  <span className="score-mono rounded-md bg-white px-2 py-0.5 font-extrabold tracking-wider text-emerald-700">
-                    {activeGroup.invite_code}
-                  </span>
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleCopyInvite}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs ring-1 ring-slate-200 transition hover:bg-emerald-50 hover:text-emerald-800"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-4 w-4 text-emerald-600" />
-                    Copié
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 text-emerald-600" />
-                    Copier le code
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Membres */}
-            <div>
-              <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
-                Membres ({members.length})
-              </p>
-              <div className="divide-y divide-[var(--color-hairline)]/60 rounded-2xl border border-[var(--color-hairline)]">
-                {members.map((m) => (
-                  <div
-                    key={m.player_id}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                  <button
+                    type="button"
+                    onClick={() => onSelectGroup(g.id)}
+                    className="min-h-[40px] min-w-0 flex-1 text-left"
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 font-display text-xs font-extrabold text-emerald-800">
-                        {getInitials(m.player?.display_name ?? 'M')}
+                    <div className="flex items-center gap-2">
+                      <span className="truncate font-display text-sm font-extrabold text-[var(--color-ink)]">
+                        {g.name}
                       </span>
-                      <div className="min-w-0">
-                        <p className="truncate font-bold text-[var(--color-ink)]">
-                          {m.player?.display_name ?? 'Membre'}
-                        </p>
-                        {m.player?.email && (
-                          <p className="truncate text-[11px] text-[var(--color-muted)]">
-                            {m.player.email}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {m.player?.is_guest && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                          Invité
+                      {isActive && (
+                        <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                          Actif
                         </span>
                       )}
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                          m.role === 'owner'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-emerald-50 text-emerald-800'
-                        }`}
-                      >
-                        {m.role === 'owner' ? 'Owner' : 'Membre'}
-                      </span>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
+                      Code :{' '}
+                      <span className="score-mono font-extrabold text-emerald-700">
+                        {g.invite_code}
+                      </span>
+                    </p>
+                  </button>
 
-            {/* Rejoindre un autre groupe */}
-            <form onSubmit={handleJoinGroup} className="flex flex-wrap gap-2 pt-1">
-              <label htmlFor="join-group-code" className="sr-only">
-                Code d'invitation d'un groupe
-              </label>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyInvite(g)}
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs ring-1 ring-slate-200 hover:bg-emerald-50"
+                  >
+                    {copiedGroupId === g.id ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        Copié
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5 text-emerald-600" />
+                        Copier
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Créer un nouveau groupe */}
+          <form
+            onSubmit={handleCreateGroup}
+            className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3.5"
+          >
+            <label
+              htmlFor="create-group-name"
+              className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-900"
+            >
+              Créer un nouveau groupe
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                id="create-group-name"
+                type="text"
+                minLength={2}
+                maxLength={80}
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                placeholder="Ex. Les Golfeurs du samedi, Ligue bureau…"
+                className="min-h-[44px] min-w-[180px] flex-1 rounded-xl border border-[var(--color-hairline)] bg-white px-3 py-2 text-xs font-semibold focus:border-emerald-500"
+              />
+              <button
+                id="create-group-btn"
+                type="submit"
+                disabled={creatingGroup}
+                className="hero-fairway inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold text-white shadow-xs transition hover:brightness-105 disabled:opacity-60"
+              >
+                <Plus className="h-4 w-4" />
+                {creatingGroup ? 'Création…' : 'Créer'}
+              </button>
+            </div>
+            {createGroupStatus && (
+              <p
+                className={`text-xs font-bold ${
+                  createGroupStatus.kind === 'ok' ? 'text-emerald-800' : 'text-rose-700'
+                }`}
+              >
+                {createGroupStatus.text}
+              </p>
+            )}
+          </form>
+
+          {/* Rejoindre un groupe existant par code */}
+          <form onSubmit={handleJoinGroup} className="space-y-2">
+            <label
+              htmlFor="join-group-code"
+              className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+            >
+              Rejoindre un autre groupe
+            </label>
+            <div className="flex flex-wrap gap-2">
               <input
                 id="join-group-code"
                 type="text"
                 value={inviteInput}
                 onChange={(e) => setInviteInput(e.target.value.toUpperCase())}
-                placeholder="Rejoindre avec un code…"
+                placeholder="Code d'invitation (ex. TEE2BEER)"
                 className="score-mono min-h-[44px] min-w-[160px] flex-1 rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-3 py-2 text-xs font-bold uppercase focus:border-emerald-500 focus:bg-white"
               />
               <button
@@ -257,7 +392,7 @@ export function ProfileTab({
                 <UserPlus className="h-4 w-4" />
                 Rejoindre
               </button>
-            </form>
+            </div>
             {joinStatus && (
               <p
                 className={`text-xs font-bold ${
@@ -267,8 +402,113 @@ export function ProfileTab({
                 {joinStatus.text}
               </p>
             )}
-          </div>
-        )}
+          </form>
+
+          {/* Membres du groupe actif — cliquables pour voir leur fiche profil */}
+          {activeGroup && (
+            <div className="space-y-2.5 border-t border-[var(--color-hairline)] pt-4">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
+                Membres de « {activeGroup.name} » ({members.length}) — clique pour voir les stats
+              </p>
+              <div className="divide-y divide-[var(--color-hairline)]/60 rounded-2xl border border-[var(--color-hairline)]">
+                {members.map((m) => {
+                  const isMe = m.player_id === currentPlayer.id;
+                  return (
+                    <button
+                      key={m.player_id}
+                      type="button"
+                      onClick={() => {
+                        if (!isMe) onSelectPlayer(m.player_id);
+                      }}
+                      className={`flex min-h-[52px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition ${
+                        isMe ? 'cursor-default bg-emerald-50/40' : 'hover:bg-emerald-50/60'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 font-display text-xs font-extrabold text-emerald-800">
+                          {getInitials(m.player?.display_name ?? 'M')}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-[var(--color-ink)]">
+                            {m.player?.display_name ?? 'Membre'}
+                            {isMe && (
+                              <span className="ml-1.5 text-[10px] font-extrabold text-emerald-700">
+                                (toi)
+                              </span>
+                            )}
+                          </p>
+                          {m.player?.email && (
+                            <p className="truncate text-[11px] text-[var(--color-muted)]">
+                              {m.player.email}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {m.player?.is_guest && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                            Invité
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                            m.role === 'owner'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-emerald-50 text-emerald-800'
+                          }`}
+                        >
+                          {m.role === 'owner' ? 'Owner' : 'Membre'}
+                        </span>
+                        {!isMe && <ChevronRight className="h-4 w-4 text-[var(--color-muted)]" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Ajouter un joueur invité (owner uniquement) */}
+              {isCurrentUserOwner && (
+                <form onSubmit={handleAddGuest} className="space-y-1.5 pt-1">
+                  <label
+                    htmlFor="add-guest-name"
+                    className="block text-[11px] font-bold text-[var(--color-muted)]"
+                  >
+                    Ajouter un joueur invité (sans compte) dans ce groupe
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      id="add-guest-name"
+                      type="text"
+                      minLength={2}
+                      maxLength={50}
+                      value={guestName}
+                      onChange={(e) => setGuestName(e.target.value)}
+                      placeholder="Prénom du joueur invité…"
+                      className="min-h-[42px] min-w-[160px] flex-1 rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-3 py-2 text-xs font-semibold focus:border-emerald-500 focus:bg-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={addingGuest}
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {addingGuest ? 'Ajout…' : 'Ajouter invité'}
+                    </button>
+                  </div>
+                  {guestStatus && (
+                    <p
+                      className={`text-xs font-bold ${
+                        guestStatus.kind === 'ok' ? 'text-emerald-700' : 'text-rose-700'
+                      }`}
+                    >
+                      {guestStatus.text}
+                    </p>
+                  )}
+                </form>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Sécurité + PWA */}
         <div className="space-y-4 lg:col-span-5">

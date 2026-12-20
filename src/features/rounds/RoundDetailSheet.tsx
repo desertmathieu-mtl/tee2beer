@@ -22,6 +22,7 @@ interface RoundDetailSheetProps {
   onClose?: () => void;
   onEdit: () => void;
   onDelete: () => Promise<void>;
+  onSelectPlayer?: (playerId: string) => void;
 }
 
 function formatBadgeMeta(badge: RoundBadge): string | null {
@@ -48,6 +49,7 @@ export function RoundDetailSheet({
   onClose,
   onEdit,
   onDelete,
+  onSelectPlayer,
 }: RoundDetailSheetProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -218,14 +220,26 @@ export function RoundDetailSheet({
                               {isWinner ? <Crown className="h-3.5 w-3.5" /> : idx + 1}
                             </span>
                             <div className="min-w-0">
-                              <p
-                                className={`truncate font-bold ${
-                                  isWinner ? 'text-emerald-800' : 'text-[var(--color-ink)]'
-                                }`}
-                              >
-                                {player?.display_name ?? 'Joueur'}
-                              </p>
-                              <span className="text-[10px] font-medium text-[var(--color-muted)]">
+                              {onSelectPlayer && player ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectPlayer(player.id)}
+                                  className={`truncate text-left font-bold underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-600 ${
+                                    isWinner ? 'text-emerald-800' : 'text-[var(--color-ink)]'
+                                  }`}
+                                >
+                                  {player.display_name}
+                                </button>
+                              ) : (
+                                <p
+                                  className={`truncate font-bold ${
+                                    isWinner ? 'text-emerald-800' : 'text-[var(--color-ink)]'
+                                  }`}
+                                >
+                                  {player?.display_name ?? 'Joueur'}
+                                </p>
+                              )}
+                              <span className="block text-[10px] font-medium text-[var(--color-muted)]">
                                 {rp.is_whs_exact ? 'WHS exact' : 'Diff. estimé'}
                               </span>
                             </div>

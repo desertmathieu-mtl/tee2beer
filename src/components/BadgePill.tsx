@@ -1,14 +1,22 @@
 import {
   Activity,
   Beer,
+  CircleDot,
   Crosshair,
   Crown,
   Flame,
   Ghost,
   Layers,
+  Mountain,
+  Rocket,
   ShieldAlert,
+  Sparkles,
   Swords,
+  Target,
+  Trees,
   TrendingDown,
+  Waves,
+  Wind,
   Zap,
 } from 'lucide-react';
 import type { BadgeCode, BadgePolarity } from '../lib/database.types';
@@ -20,7 +28,7 @@ interface BadgePillProps {
   title?: string;
 }
 
-function getBadgeIcon(code?: BadgeCode, polarity?: BadgePolarity) {
+export function getBadgeIcon(code?: BadgeCode, polarity?: BadgePolarity) {
   switch (code) {
     case 'stroke_winner':
       return Crown;
@@ -46,6 +54,24 @@ function getBadgeIcon(code?: BadgeCode, polarity?: BadgePolarity) {
       return Beer;
     case 'course_ghost':
       return Ghost;
+    // Manuels — Chaos / chambrage
+    case 'woodcutter':
+      return Trees;
+    case 'sandbox':
+      return Mountain;
+    case 'submarine':
+      return Waves;
+    case 'windshield_wiper':
+      return Wind;
+    // Manuels — Coups d'éclat
+    case 'longest_drive':
+      return Rocket;
+    case 'best_iron_7':
+      return Sparkles;
+    case 'best_approach':
+      return Target;
+    case 'best_putter':
+      return CircleDot;
     default:
       return polarity === 'malus' ? ShieldAlert : Crown;
   }

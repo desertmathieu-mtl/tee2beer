@@ -2,6 +2,16 @@ export type GroupRole = 'owner' | 'member';
 export type PlayAgain = 'yes' | 'maybe' | 'no';
 export type BadgePolarity = 'bonus' | 'malus';
 
+export type ManualBadgeCode =
+  | 'woodcutter'
+  | 'sandbox'
+  | 'submarine'
+  | 'windshield_wiper'
+  | 'longest_drive'
+  | 'best_iron_7'
+  | 'best_approach'
+  | 'best_putter';
+
 export type BadgeCode =
   | 'remontada'
   | 'house_of_cards'
@@ -14,7 +24,13 @@ export type BadgeCode =
   | 'match_play_king'
   | 'duel_victim'
   | 'clubhouse_pillar'
-  | 'course_ghost';
+  | 'course_ghost'
+  | ManualBadgeCode;
+
+export interface ManualBadgeAssignment {
+  badge_code: ManualBadgeCode;
+  player_id: string;
+}
 
 export interface Player {
   id: string;
@@ -124,6 +140,7 @@ export interface RoundBadge {
   player_id: string;
   badge_code: BadgeCode;
   polarity: BadgePolarity;
+  source?: 'auto' | 'manual';
   meta_json?: Record<string, unknown>;
   created_at?: string;
 }

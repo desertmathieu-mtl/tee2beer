@@ -8,6 +8,7 @@ import type {
   GroupMember,
   HeadToHeadDuel,
   Hole,
+  ManualBadgeAssignment,
   PlayAgain,
   Player,
   PlayerStat,
@@ -17,6 +18,7 @@ import type {
   RoundScore,
   SeasonTitle,
 } from '../lib/database.types';
+import { BADGE_META } from '../lib/format';
 import {
   DEMO_COURSES,
   DEMO_DUELS,
@@ -43,6 +45,7 @@ export interface SaveRoundPayload {
     par: number;
     strokes: number;
   }>;
+  manualBadges?: ManualBadgeAssignment[];
 }
 
 export interface UpsertReviewPayload {
@@ -166,19 +169,27 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const refresh = useCallback(async () => {
     if (isDemo) {
       setCurrentPlayer((prev) => prev ?? DEMO_PLAYERS[0]);
-      setGroups([DEMO_GROUP]);
+      setGroups((prev) => (prev.length > 0 ? prev : [DEMO_GROUP]));
       setActiveGroupId((prev) => prev ?? DEMO_GROUP.id);
-      setMembers(DEMO_MEMBERS);
-      setCourses(DEMO_COURSES);
-      setHoles(DEMO_HOLES);
-      setReviews(DEMO_REVIEWS);
-      setRounds(DEMO_ROUNDS);
-      setRoundPlayers(DEMO_ROUND_PLAYERS);
-      setRoundScores(DEMO_ROUND_SCORES);
-      setRoundBadges(DEMO_ROUND_BADGES);
-      setPlayerStats(DEMO_PLAYER_STATS);
-      setDuelsBySeason({ 0: DEMO_DUELS, 2026: DEMO_DUELS.slice(0, 4), 2025: DEMO_DUELS.slice(1, 2) });
-      setSeasonTitlesByYear({ 0: DEMO_SEASON_TITLES, 2026: DEMO_SEASON_TITLES, 2025: DEMO_SEASON_TITLES });
+      setMembers((prev) => (prev.length > 0 ? prev : DEMO_MEMBERS));
+      setCourses((prev) => (prev.length > 0 ? prev : DEMO_COURSES));
+      setHoles((prev) => (prev.length > 0 ? prev : DEMO_HOLES));
+      setReviews((prev) => (prev.length > 0 ? prev : DEMO_REVIEWS));
+      setRounds((prev) => (prev.length > 0 ? prev : DEMO_ROUNDS));
+      setRoundPlayers((prev) => (prev.length > 0 ? prev : DEMO_ROUND_PLAYERS));
+      setRoundScores((prev) => (prev.length > 0 ? prev : DEMO_ROUND_SCORES));
+      setRoundBadges((prev) => (prev.length > 0 ? prev : DEMO_ROUND_BADGES));
+      setPlayerStats((prev) => (prev.length > 0 ? prev : DEMO_PLAYER_STATS));
+      setDuelsBySeason((prev) =>
+        Object.keys(prev).length > 0
+          ? prev
+          : { 0: DEMO_DUELS, 2026: DEMO_DUELS.slice(0, 4), 2025: DEMO_DUELS.slice(1, 2) }
+      );
+      setSeasonTitlesByYear((prev) =>
+        Object.keys(prev).length > 0
+          ? prev
+          : { 0: DEMO_SEASON_TITLES, 2026: DEMO_SEASON_TITLES, 2025: DEMO_SEASON_TITLES }
+      );
       setError(null);
       return;
     }
@@ -393,6 +404,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
               player_id: sorted[0].player_id,
               badge_code: 'stroke_winner',
               polarity: 'bonus',
+              source: 'auto',
             });
           }
           const last = sorted[sorted.length - 1];
@@ -403,6 +415,24 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
               player_id: last.player_id,
               badge_code: 'red_lantern',
               polarity: 'malus',
+              source: 'auto',
+            });
+          }
+        }
+
+        if (payload.manualBadges && payload.manualBadges.length > 0) {
+          const seenCodes = new Set<string>();
+          for (const mb of payload.manualBadges) {
+            if (!mb.player_id || seenCodes.has(mb.badge_code)) continue;
+            seenCodes.add(mb.badge_code);
+            const meta = BADGE_META[mb.badge_code];
+            nextBadges.push({
+              id: `rb-demo-m-${roundId}-${mb.badge_code}`,
+              round_id: roundId,
+              player_id: mb.player_id,
+              badge_code: mb.badge_code,
+              polarity: meta.polarity,
+              source: 'manual',
             });
           }
         }
@@ -413,7 +443,17 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           )
         );
         setRoundPlayers((prev) => [...prev.filter((rp) => rp.round_id !== roundId), ...nextRp]);
-        setRoundBadges((prev) => [...prev.filter((rb) => rb.round_id !== roundId), ...nextBadges]);
+        setRoundBadges((prev) => {
+          const keptManual =
+            payload.manualBadges === undefined
+              ? prev.filter((rb) => rb.round_id === roundId && rb.source === 'manual')
+              : [];
+          return [
+            ...prev.filter((rb) => rb.round_id !== roundId),
+            ...keptManual,
+            ...nextBadges,
+          ];
+        });
         setRoundScores((prev) => [
           ...prev.filter((rs) => rs.round_id !== roundId),
           ...payload.scores.map((s) => ({ ...s, round_id: roundId })),
@@ -423,6 +463,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       if (!supabase) throw new Error('Supabase non configuré.');
 
+      let savedRoundId: string;
       const rpcRes = await supabase.rpc('save_round_with_scores', {
         p_group_id: activeGroup.id,
         p_course_id: payload.courseId,
@@ -432,53 +473,61 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       });
 
       if (!rpcRes.error && rpcRes.data) {
-        await refresh();
-        return rpcRes.data as string;
+        savedRoundId = rpcRes.data as string;
+      } else {
+        const { data: roundRow, error: roundErr } = await supabase
+          .from('rounds')
+          .upsert(
+            {
+              group_id: activeGroup.id,
+              course_id: payload.courseId,
+              played_on: payload.playedOn,
+              holes_played: payload.holesPlayed,
+            },
+            { onConflict: 'group_id,course_id,played_on' }
+          )
+          .select('id')
+          .single();
+
+        if (roundErr) throw roundErr;
+        savedRoundId = roundRow.id as string;
+
+        const { error: delErr } = await supabase
+          .from('round_scores')
+          .delete()
+          .eq('round_id', savedRoundId);
+        if (delErr) throw delErr;
+
+        if (payload.scores.length > 0) {
+          const { error: insErr } = await supabase.from('round_scores').insert(
+            payload.scores.map((s) => ({
+              round_id: savedRoundId,
+              player_id: s.player_id,
+              hole_number: s.hole_number,
+              par: s.par,
+              strokes: s.strokes,
+            }))
+          );
+          if (insErr) throw insErr;
+        }
+
+        const { error: finErr } = await supabase.rpc('finalize_round_outcomes', {
+          p_round_id: savedRoundId,
+        });
+        if (finErr) throw finErr;
       }
 
-      const { data: roundRow, error: roundErr } = await supabase
-        .from('rounds')
-        .upsert(
-          {
-            group_id: activeGroup.id,
-            course_id: payload.courseId,
-            played_on: payload.playedOn,
-            holes_played: payload.holesPlayed,
-          },
-          { onConflict: 'group_id,course_id,played_on' }
-        )
-        .select('id')
-        .single();
-
-      if (roundErr) throw roundErr;
-      const roundId = roundRow.id as string;
-
-      const { error: delErr } = await supabase
-        .from('round_scores')
-        .delete()
-        .eq('round_id', roundId);
-      if (delErr) throw delErr;
-
-      if (payload.scores.length > 0) {
-        const { error: insErr } = await supabase.from('round_scores').insert(
-          payload.scores.map((s) => ({
-            round_id: roundId,
-            player_id: s.player_id,
-            hole_number: s.hole_number,
-            par: s.par,
-            strokes: s.strokes,
-          }))
-        );
-        if (insErr) throw insErr;
+      // Enregistre les badges manuels de match si fournis (1 titulaire max par badge)
+      if (payload.manualBadges !== undefined) {
+        const { error: mbErr } = await supabase.rpc('set_round_manual_badges', {
+          p_round_id: savedRoundId,
+          p_badges: payload.manualBadges,
+        });
+        if (mbErr) throw mbErr;
       }
-
-      const { error: finErr } = await supabase.rpc('finalize_round_outcomes', {
-        p_round_id: roundId,
-      });
-      if (finErr) throw finErr;
 
       await refresh();
-      return roundId;
+      return savedRoundId;
     },
     [activeGroup, isDemo, rounds, coursesById, refresh]
   );
@@ -691,18 +740,125 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     [isDemo, session]
   );
 
+  const selectGroup = useCallback(
+    (nextGroupId: string) => {
+      setActiveGroupId(nextGroupId);
+      if (!isDemo) {
+        setDuelsBySeason({});
+        setSeasonTitlesByYear({});
+      }
+    },
+    [isDemo]
+  );
+
   const joinGroupByCode = useCallback(
     async (inviteCode: string) => {
-      if (isDemo) return;
+      if (isDemo) {
+        const clean = inviteCode.trim().toUpperCase();
+        const found = groups.find((g) => g.invite_code.toUpperCase() === clean);
+        if (found) {
+          setActiveGroupId(found.id);
+          return;
+        }
+        throw new Error('En mode démo, utilise le code TEE2BEER ou crée un nouveau groupe.');
+      }
       if (!supabase) throw new Error('Supabase non configuré.');
       const { data, error: joinErr } = await supabase.rpc('join_group_by_invite_code', {
         p_invite_code: inviteCode,
       });
       if (joinErr) throw joinErr;
-      if (typeof data === 'string') setActiveGroupId(data);
+      if (typeof data === 'string') {
+        selectGroup(data);
+      }
       await refresh();
     },
-    [isDemo, refresh]
+    [isDemo, groups, selectGroup, refresh]
+  );
+
+  const createGroup = useCallback(
+    async (name: string): Promise<Group> => {
+      const clean = name.trim();
+      if (clean.length < 2) {
+        throw new Error('Indique un nom de groupe (2 caractères minimum).');
+      }
+
+      if (isDemo) {
+        const owner = currentPlayer ?? DEMO_PLAYERS[0];
+        const randomCode = Math.random().toString(36).slice(2, 10).toUpperCase();
+        const newGroup: Group = {
+          id: `g-demo-${Date.now()}`,
+          name: clean,
+          invite_code: randomCode,
+          created_by: owner.id,
+        };
+        setGroups((prev) => [...prev, newGroup]);
+        setMembers((prev) => [
+          ...prev,
+          {
+            group_id: newGroup.id,
+            player_id: owner.id,
+            role: 'owner',
+            player: owner,
+          },
+        ]);
+        setActiveGroupId(newGroup.id);
+        return newGroup;
+      }
+
+      if (!supabase) throw new Error('Supabase non configuré.');
+      const { data, error: createErr } = await supabase.rpc('create_group', {
+        p_name: clean,
+      });
+      if (createErr) throw createErr;
+
+      const created = data as Group;
+      if (created?.id) {
+        selectGroup(created.id);
+      }
+      await refresh();
+      return created;
+    },
+    [isDemo, currentPlayer, selectGroup, refresh]
+  );
+
+  const addGuestToGroup = useCallback(
+    async (displayName: string): Promise<void> => {
+      if (!activeGroup) throw new Error('Aucun groupe actif.');
+      const clean = displayName.trim();
+      if (clean.length < 2) {
+        throw new Error('Indique le prénom ou surnom du joueur (2 caractères minimum).');
+      }
+
+      if (isDemo) {
+        const guest: Player = {
+          id: `p-demo-guest-${Date.now()}`,
+          auth_user_id: null,
+          display_name: clean,
+          email: null,
+          must_change_password: false,
+          is_guest: true,
+        };
+        setMembers((prev) => [
+          ...prev,
+          {
+            group_id: activeGroup.id,
+            player_id: guest.id,
+            role: 'member',
+            player: guest,
+          },
+        ]);
+        return;
+      }
+
+      if (!supabase) throw new Error('Supabase non configuré.');
+      const { error: guestErr } = await supabase.rpc('add_guest_to_group', {
+        p_group_id: activeGroup.id,
+        p_display_name: clean,
+      });
+      if (guestErr) throw guestErr;
+      await refresh();
+    },
+    [activeGroup, isDemo, refresh]
   );
 
   const toggleDemoFirstLoginModal = useCallback(() => {
@@ -712,26 +868,73 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     );
   }, [isDemo]);
 
+  // Filtrage propre par groupe actif (essentiel en mode démo multi-groupes)
+  const scopedMembers = useMemo(
+    () => (activeGroup ? members.filter((m) => m.group_id === activeGroup.id) : members),
+    [members, activeGroup]
+  );
+  const scopedReviews = useMemo(
+    () => (activeGroup ? reviews.filter((r) => r.group_id === activeGroup.id) : reviews),
+    [reviews, activeGroup]
+  );
+  const scopedRounds = useMemo(
+    () => (activeGroup ? rounds.filter((r) => r.group_id === activeGroup.id) : rounds),
+    [rounds, activeGroup]
+  );
+  const scopedRoundIds = useMemo(() => new Set(scopedRounds.map((r) => r.id)), [scopedRounds]);
+  const scopedRoundPlayers = useMemo(
+    () => roundPlayers.filter((rp) => scopedRoundIds.has(rp.round_id)),
+    [roundPlayers, scopedRoundIds]
+  );
+  const scopedRoundScores = useMemo(
+    () => roundScores.filter((rs) => scopedRoundIds.has(rs.round_id)),
+    [roundScores, scopedRoundIds]
+  );
+  const scopedRoundBadges = useMemo(
+    () => roundBadges.filter((rb) => scopedRoundIds.has(rb.round_id)),
+    [roundBadges, scopedRoundIds]
+  );
+  const scopedPlayerStats = useMemo(
+    () => (activeGroup ? playerStats.filter((st) => st.group_id === activeGroup.id) : playerStats),
+    [playerStats, activeGroup]
+  );
+  const scopedDuelsBySeason = useMemo(() => {
+    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP.id) return {};
+    return duelsBySeason;
+  }, [isDemo, activeGroup, duelsBySeason]);
+  const scopedSeasonTitlesByYear = useMemo(() => {
+    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP.id) return {};
+    return seasonTitlesByYear;
+  }, [isDemo, activeGroup, seasonTitlesByYear]);
+
+  const scopedPlayersById = useMemo(() => {
+    const map: Record<string, Player> = { ...playersById };
+    for (const m of scopedMembers) {
+      if (m.player) map[m.player.id] = m.player;
+    }
+    return map;
+  }, [playersById, scopedMembers]);
+
   return {
     loading,
     error,
     currentPlayer,
     groups,
     activeGroup,
-    setActiveGroupId,
-    members,
-    playersById,
+    setActiveGroupId: selectGroup,
+    members: scopedMembers,
+    playersById: scopedPlayersById,
     courses,
     coursesById,
     holes,
-    reviews,
-    rounds,
-    roundPlayers,
-    roundScores,
-    roundBadges,
-    playerStats,
-    duelsBySeason,
-    seasonTitlesByYear,
+    reviews: scopedReviews,
+    rounds: scopedRounds,
+    roundPlayers: scopedRoundPlayers,
+    roundScores: scopedRoundScores,
+    roundBadges: scopedRoundBadges,
+    playerStats: scopedPlayerStats,
+    duelsBySeason: scopedDuelsBySeason,
+    seasonTitlesByYear: scopedSeasonTitlesByYear,
     loadSeasonDerived,
     refresh,
     saveRound,
@@ -741,6 +944,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     updateCourseGeo,
     completeFirstPasswordChange,
     joinGroupByCode,
+    createGroup,
+    addGuestToGroup,
     toggleDemoFirstLoginModal,
   };
 }

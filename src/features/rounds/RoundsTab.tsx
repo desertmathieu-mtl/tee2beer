@@ -28,6 +28,7 @@ interface RoundsTabProps {
   playersById: Record<string, Player>;
   onSaveRound: (payload: SaveRoundPayload) => Promise<string>;
   onDeleteRound: (roundId: string) => Promise<void>;
+  onSelectPlayer?: (playerId: string) => void;
 }
 
 const CARD_BADGE_PRIORITY: Record<string, number> = {
@@ -35,12 +36,20 @@ const CARD_BADGE_PRIORITY: Record<string, number> = {
   match_play_king: 2,
   remontada: 3,
   house_of_cards: 4,
-  sniper: 5,
-  lumberjack: 6,
-  metronome: 7,
-  rollercoaster: 8,
-  red_lantern: 9,
-  duel_victim: 10,
+  longest_drive: 5,
+  woodcutter: 6,
+  submarine: 7,
+  sandbox: 8,
+  windshield_wiper: 9,
+  best_iron_7: 10,
+  best_approach: 11,
+  best_putter: 12,
+  sniper: 13,
+  lumberjack: 14,
+  metronome: 15,
+  rollercoaster: 16,
+  red_lantern: 17,
+  duel_victim: 18,
 };
 
 export function RoundsTab({
@@ -56,6 +65,7 @@ export function RoundsTab({
   playersById,
   onSaveRound,
   onDeleteRound,
+  onSelectPlayer,
 }: RoundsTabProps) {
   const [selectedSeason, setSelectedSeason] = useState<number>(0);
   const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
@@ -345,6 +355,9 @@ export function RoundsTab({
               existingScores={
                 editingRound ? roundScores.filter((s) => s.round_id === editingRound.id) : []
               }
+              existingBadges={
+                editingRound ? roundBadgesMap.get(editingRound.id) ?? [] : []
+              }
               onClose={() => setEditorOpen(false)}
               onSave={async (payload) => {
                 const id = await onSaveRound(payload);
@@ -370,6 +383,7 @@ export function RoundsTab({
                     await onDeleteRound(target.id);
                     setSelectedRoundId(null);
                   }}
+                  onSelectPlayer={onSelectPlayer}
                 />
               );
             })()
