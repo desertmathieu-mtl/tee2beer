@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Award,
-  Beer,
   Camera,
   ChevronDown,
   Flag,
@@ -122,9 +121,13 @@ export function AppHeader({
             onClick={() => onChange('rounds')}
             className="flex min-h-[44px] min-w-0 items-center gap-2 rounded-2xl pr-1 text-left transition hover:opacity-90"
           >
-            <span className="hero-fairway flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm sm:h-10 sm:w-10">
-              <Beer className="h-4 w-4 text-amber-300 sm:h-5 sm:w-5" strokeWidth={2.3} />
-            </span>
+            <img
+              src="/logo-96.png"
+              alt="Logo Tee2Beer"
+              width={40}
+              height={40}
+              className="h-9 w-9 shrink-0 rounded-2xl object-cover shadow-sm ring-1 ring-emerald-900/15 sm:h-10 sm:w-10"
+            />
             <div className="min-w-0 overflow-hidden">
               <div className="flex items-center gap-1.5">
                 <span className="truncate font-display text-base font-extrabold tracking-tight text-[var(--color-ink)] sm:text-xl">

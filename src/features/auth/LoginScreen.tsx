@@ -76,10 +76,14 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
               Les Golfeurs du dimanche
             </div>
 
-            <div className="mt-4 flex items-center gap-3">
-              <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-white/15 shadow-inner backdrop-blur-xs">
-                <Beer className="h-7 w-7 text-amber-300" strokeWidth={2.2} />
-              </div>
+            <div className="mt-4 flex items-center gap-3.5">
+              <img
+                src="/icon-192.png"
+                alt="Logo Tee2Beer"
+                width={56}
+                height={56}
+                className="h-14 w-14 shrink-0 rounded-2xl object-cover shadow-md ring-2 ring-amber-300/60"
+              />
               <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
                 Tee<span className="text-amber-300">2</span>Beer
               </h1>

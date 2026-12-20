@@ -1,5 +1,11 @@
-const CACHE_NAME = 'tee2beer-static-v2';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'tee2beer-static-v3';
+const APP_SHELL = [
+  '/',
+  '/manifest.webmanifest',
+  '/logo-96.png',
+  '/icon-192.png',
+  '/icon-512.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -29,7 +35,12 @@ self.addEventListener('fetch', (event) => {
   const isNavigation = event.request.mode === 'navigate';
   const isStaticAsset =
     url.pathname.startsWith('/assets/') ||
-    url.pathname === '/icon.svg' ||
+    url.pathname === '/logo-96.png' ||
+    url.pathname === '/icon-192.png' ||
+    url.pathname === '/icon-512.png' ||
+    url.pathname === '/icon-512-maskable.png' ||
+    url.pathname === '/apple-touch-icon.png' ||
+    url.pathname === '/favicon-32.png' ||
     url.pathname === '/manifest.webmanifest';
 
   // Network-first pour HTML (évite les versions périmées après déploiement Cloudflare Pages)
