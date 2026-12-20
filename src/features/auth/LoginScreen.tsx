@@ -6,6 +6,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { APP_ICONS } from '../../lib/iconRegistry';
+import { formatAuthErrorFr } from '../../lib/format';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 const {
@@ -37,7 +38,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
     e.preventDefault();
     if (!supabase) {
       setError(
-        "Supabase n'est pas encore configuré (.env.local). Utilise l'aperçu démo ci-dessous ou ajoute VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY."
+        "La connexion est momentanément indisponible. Tu peux explorer l'aperçu démo ci-dessous."
       );
       return;
     }
@@ -55,7 +56,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
         setError(
           authErr.message === 'Invalid login credentials'
             ? 'Courriel ou mot de passe incorrect. Pas encore de compte ? Utilise « Créer un compte ».'
-            : authErr.message
+            : formatAuthErrorFr(authErr.message, 'Impossible de te connecter pour le moment.')
         );
       }
     } else {
@@ -90,7 +91,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
       });
 
       if (signUpErr) {
-        setError(signUpErr.message);
+        setError(formatAuthErrorFr(signUpErr.message, 'Impossible de créer ton compte pour le moment.'));
       } else if (!data.session) {
         setNotice(
           cleanInvite
@@ -370,7 +371,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
                   <p className="font-bold">Mode aperçu disponible</p>
                   <p className="mt-0.5">
                     Explore les parties, la carte interactive, les badges Bonus/Malus et le scanner
-                    sans connexion Supabase.
+                    sans créer de compte.
                   </p>
                 </div>
               </div>
@@ -387,7 +388,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
           )}
 
           <p className="mt-5 text-center text-[11px] font-medium text-[var(--color-muted)]">
-            Desktop &amp; Mobile PWA • Calculs WHS &amp; Badges côté serveur Supabase
+            Tee2Beer • Suivi des parties, index WHS, badges &amp; avis de parcours
           </p>
         </section>
       </div>

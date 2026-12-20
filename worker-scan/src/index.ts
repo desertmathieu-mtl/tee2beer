@@ -8,14 +8,37 @@ interface ScanWorkerEnv extends Env {
 }
 
 const MAX_IMAGE_BASE64_BYTES = 8 * 1024 * 1024; // 8 Mo max
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+const GEMINI_TIMEOUT_MS = 25_000;
+const GEOCODE_TIMEOUT_MS = 8_000;
+const AUTH_TIMEOUT_MS = 6_000;
 
 const GEMINI_RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
     course_name: { type: 'STRING', nullable: true },
-    course_address: { type: 'STRING', nullable: true, description: 'Adresse postale du club si visible sur la carte' },
-    course_city: { type: 'STRING', nullable: true, description: 'Ville / municipalité du club si visible' },
-    course_website: { type: 'STRING', nullable: true, description: 'Site web du club si imprimé sur la carte' },
+    course_address: {
+      type: 'STRING',
+      nullable: true,
+      description: 'Adresse postale du club si visible sur la carte',
+    },
+    course_city: {
+      type: 'STRING',
+      nullable: true,
+      description: 'Ville / municipalité du club si visible',
+    },
+    course_website: {
+      type: 'STRING',
+      nullable: true,
+      description: 'Site web du club si imprimé sur la carte',
+    },
     played_on: { type: 'STRING', nullable: true, description: 'Format YYYY-MM-DD si lisible' },
     holes_played: { type: 'INTEGER' },
     holes: {
@@ -60,6 +83,18 @@ const GEMINI_RESPONSE_SCHEMA = {
   required: ['holes_played', 'holes', 'players'],
 };
 
+function sanitizeHintList(input: unknown, maxItems = 30, maxLen = 60): string[] {
+  if (!Array.isArray(input)) return [];
+  const cleaned: string[] = [];
+  for (const item of input) {
+    if (typeof item !== 'string') continue;
+    const normalized = item.replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen);
+    if (normalized) cleaned.push(normalized);
+    if (cleaned.length >= maxItems) break;
+  }
+  return cleaned;
+}
+
 function buildCorsHeaders(request: Request, env: ScanWorkerEnv): Record<string, string> {
   const origin = request.headers.get('Origin') ?? '';
   const allowed = (env.ALLOWED_ORIGINS ?? '')
@@ -67,19 +102,20 @@ function buildCorsHeaders(request: Request, env: ScanWorkerEnv): Record<string, 
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const allowOrigin =
-    allowed.length === 0 || allowed.includes('*')
-      ? '*'
-      : allowed.includes(origin)
-        ? origin
-        : allowed[0];
-
-  return {
-    'Access-Control-Allow-Origin': allowOrigin,
+  const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     Vary: 'Origin',
+    'X-Content-Type-Options': 'nosniff',
   };
+
+  if (allowed.includes('*')) {
+    headers['Access-Control-Allow-Origin'] = '*';
+  } else if (origin && allowed.includes(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+
+  return headers;
 }
 
 function jsonResponse(
@@ -91,27 +127,62 @@ function jsonResponse(
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
       ...corsHeaders,
     },
   });
 }
 
-async function verifySupabaseJwtIfConfigured(
+/**
+ * Vérification stricte (fail-closed) du jeton de session utilisateur avant tout
+ * appel payant (Gemini) ou externe (géocodage).
+ */
+async function verifyUserSession(
   request: Request,
   env: ScanWorkerEnv
-): Promise<boolean> {
-  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return true;
-  const authHeader = request.headers.get('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) return false;
+): Promise<{ ok: true } | { ok: false; status: 401 | 503; message: string }> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    console.error(JSON.stringify({ event: 'auth_config_missing' }));
+    return {
+      ok: false,
+      status: 503,
+      message: 'Service momentanément indisponible. Réessaie dans quelques instants.',
+    };
+  }
 
-  const verifyRes = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/auth/v1/user`, {
-    method: 'GET',
-    headers: {
-      Authorization: authHeader,
-      apikey: env.SUPABASE_ANON_KEY,
-    },
-  });
-  return verifyRes.ok;
+  const authHeader = request.headers.get('Authorization');
+  if (!authHeader?.startsWith('Bearer ') || authHeader.length < 24) {
+    return {
+      ok: false,
+      status: 401,
+      message: 'Connecte-toi pour utiliser cette fonctionnalité.',
+    };
+  }
+
+  try {
+    const verifyRes = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        Authorization: authHeader,
+        apikey: env.SUPABASE_ANON_KEY,
+      },
+      signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
+    });
+    if (!verifyRes.ok) {
+      return {
+        ok: false,
+        status: 401,
+        message: 'Ta session a expiré. Reconnecte-toi puis réessaie.',
+      };
+    }
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      message: 'Impossible de vérifier ta session pour le moment. Réessaie.',
+    };
+  }
 }
 
 async function geocodeSingleQuery(
@@ -126,78 +197,89 @@ async function geocodeSingleQuery(
   provider: 'google' | 'nominatim';
 } | null> {
   if (env.GOOGLE_MAPS_API_KEY) {
-    const gUrl = new URL('https://maps.googleapis.com/maps/api/geocode/json');
-    gUrl.searchParams.set('address', query);
-    gUrl.searchParams.set('key', env.GOOGLE_MAPS_API_KEY);
-    const gRes = await fetch(gUrl.toString());
-    if (gRes.ok) {
-      const gJson = (await gRes.json()) as {
-        results?: Array<{
-          formatted_address: string;
-          geometry: { location: { lat: number; lng: number } };
-          address_components?: Array<{ long_name: string; types: string[] }>;
-        }>;
-      };
-      const first = gJson.results?.[0];
-      if (first) {
-        const locality = first.address_components?.find((c) =>
-          c.types.includes('locality')
-        )?.long_name;
-        return {
-          latitude: Number(first.geometry.location.lat.toFixed(6)),
-          longitude: Number(first.geometry.location.lng.toFixed(6)),
-          address: first.formatted_address,
-          city: locality ?? null,
-          display_name: first.formatted_address,
-          provider: 'google',
+    try {
+      const gUrl = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+      gUrl.searchParams.set('address', query);
+      gUrl.searchParams.set('key', env.GOOGLE_MAPS_API_KEY);
+      const gRes = await fetch(gUrl.toString(), {
+        signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS),
+      });
+      if (gRes.ok) {
+        const gJson = (await gRes.json()) as {
+          results?: Array<{
+            formatted_address: string;
+            geometry: { location: { lat: number; lng: number } };
+            address_components?: Array<{ long_name: string; types: string[] }>;
+          }>;
         };
+        const first = gJson.results?.[0];
+        if (first) {
+          const locality = first.address_components?.find((c) =>
+            c.types.includes('locality')
+          )?.long_name;
+          return {
+            latitude: Number(first.geometry.location.lat.toFixed(6)),
+            longitude: Number(first.geometry.location.lng.toFixed(6)),
+            address: first.formatted_address,
+            city: locality ?? null,
+            display_name: first.formatted_address,
+            provider: 'google',
+          };
+        }
       }
+    } catch {
+      // Bascule sur Nominatim
     }
   }
 
-  const nominatimUrl = new URL('https://nominatim.openstreetmap.org/search');
-  nominatimUrl.searchParams.set('q', query);
-  nominatimUrl.searchParams.set('format', 'json');
-  nominatimUrl.searchParams.set('addressdetails', '1');
-  nominatimUrl.searchParams.set('limit', '1');
+  try {
+    const nominatimUrl = new URL('https://nominatim.openstreetmap.org/search');
+    nominatimUrl.searchParams.set('q', query);
+    nominatimUrl.searchParams.set('format', 'json');
+    nominatimUrl.searchParams.set('addressdetails', '1');
+    nominatimUrl.searchParams.set('limit', '1');
 
-  const res = await fetch(nominatimUrl.toString(), {
-    headers: {
-      'User-Agent': 'Tee2Beer-Golf-PWA/1.0 (https://tee2beer.pages.dev)',
-      Accept: 'application/json',
-    },
-  });
-  if (!res.ok) return null;
+    const res = await fetch(nominatimUrl.toString(), {
+      headers: {
+        'User-Agent': 'Tee2Beer-Golf-PWA/1.0 (https://tee2beer.com)',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
 
-  const items = (await res.json()) as Array<{
-    display_name: string;
-    lat: string;
-    lon: string;
-    address?: {
-      house_number?: string;
-      road?: string;
-      city?: string;
-      town?: string;
-      village?: string;
-      municipality?: string;
-      state?: string;
+    const items = (await res.json()) as Array<{
+      display_name: string;
+      lat: string;
+      lon: string;
+      address?: {
+        house_number?: string;
+        road?: string;
+        city?: string;
+        town?: string;
+        village?: string;
+        municipality?: string;
+        state?: string;
+      };
+    }>;
+    const first = items[0];
+    if (!first) return null;
+
+    const addr = first.address ?? {};
+    const street = [addr.house_number, addr.road].filter(Boolean).join(' ').trim();
+    const city = addr.city || addr.town || addr.village || addr.municipality || null;
+
+    return {
+      latitude: Number(Number(first.lat).toFixed(6)),
+      longitude: Number(Number(first.lon).toFixed(6)),
+      address: street || first.display_name,
+      city: city ? (addr.state ? `${city}, ${addr.state}` : city) : null,
+      display_name: first.display_name,
+      provider: 'nominatim',
     };
-  }>;
-  const first = items[0];
-  if (!first) return null;
-
-  const addr = first.address ?? {};
-  const street = [addr.house_number, addr.road].filter(Boolean).join(' ').trim();
-  const city = addr.city || addr.town || addr.village || addr.municipality || null;
-
-  return {
-    latitude: Number(Number(first.lat).toFixed(6)),
-    longitude: Number(Number(first.lon).toFixed(6)),
-    address: street || first.display_name,
-    city: city ? (addr.state ? `${city}, ${addr.state}` : city) : null,
-    display_name: first.display_name,
-    provider: 'nominatim',
-  };
+  } catch {
+    return null;
+  }
 }
 
 async function handleGeocodeCourse(
@@ -205,24 +287,24 @@ async function handleGeocodeCourse(
   env: ScanWorkerEnv,
   corsHeaders: Record<string, string>
 ): Promise<Response> {
-  const authorized = await verifySupabaseJwtIfConfigured(request, env);
-  if (!authorized) {
-    return jsonResponse({ error: 'Authentification requise.' }, 401, corsHeaders);
+  const auth = await verifyUserSession(request, env);
+  if (!auth.ok) {
+    return jsonResponse({ error: auth.message }, auth.status, corsHeaders);
   }
 
   let body: { name?: string; address?: string | null; city?: string | null };
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return jsonResponse({ error: 'Corps JSON invalide.' }, 400, corsHeaders);
+    return jsonResponse({ error: 'Requête invalide.' }, 400, corsHeaders);
   }
 
-  const name = body.name?.trim() ?? '';
-  const address = body.address?.trim() ?? '';
-  const city = body.city?.trim() ?? '';
+  const name = body.name?.trim().slice(0, 120) ?? '';
+  const address = body.address?.trim().slice(0, 160) ?? '';
+  const city = body.city?.trim().slice(0, 80) ?? '';
 
   if (!name && !address) {
-    return jsonResponse({ error: 'Nom ou adresse du parcours requis.' }, 400, corsHeaders);
+    return jsonResponse({ error: 'Indique le nom ou l’adresse du parcours.' }, 400, corsHeaders);
   }
 
   const candidates = Array.from(
@@ -264,22 +346,23 @@ async function handleScanScorecard(
   env: ScanWorkerEnv,
   corsHeaders: Record<string, string>
 ): Promise<Response> {
+  const auth = await verifyUserSession(request, env);
+  if (!auth.ok) {
+    return jsonResponse({ error: auth.message }, auth.status, corsHeaders);
+  }
+
   if (!env.GEMINI_API_KEY) {
+    console.error(JSON.stringify({ event: 'gemini_key_missing' }));
     return jsonResponse(
-      { error: 'GEMINI_API_KEY manquant sur le Worker Cloudflare.' },
-      500,
+      { error: 'Le service de lecture photo est momentanément indisponible.' },
+      503,
       corsHeaders
     );
   }
 
-  const authorized = await verifySupabaseJwtIfConfigured(request, env);
-  if (!authorized) {
-    return jsonResponse({ error: 'Authentification requise.' }, 401, corsHeaders);
-  }
-
   const contentLength = Number(request.headers.get('Content-Length') ?? '0');
   if (contentLength > MAX_IMAGE_BASE64_BYTES + 65536) {
-    return jsonResponse({ error: 'Image trop volumineuse (max 8 Mo).' }, 413, corsHeaders);
+    return jsonResponse({ error: 'Photo trop volumineuse (max 8 Mo).' }, 413, corsHeaders);
   }
 
   let body: {
@@ -291,32 +374,34 @@ async function handleScanScorecard(
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return jsonResponse({ error: 'Corps JSON invalide.' }, 400, corsHeaders);
+    return jsonResponse({ error: 'Requête invalide.' }, 400, corsHeaders);
   }
 
   if (!body.image_base64 || typeof body.image_base64 !== 'string') {
-    return jsonResponse({ error: 'Champ image_base64 requis.' }, 400, corsHeaders);
+    return jsonResponse({ error: 'Aucune photo reçue pour la lecture.' }, 400, corsHeaders);
   }
   if (body.image_base64.length > MAX_IMAGE_BASE64_BYTES) {
-    return jsonResponse({ error: 'Image encodée trop volumineuse.' }, 413, corsHeaders);
+    return jsonResponse({ error: 'Photo trop volumineuse.' }, 413, corsHeaders);
   }
 
-  const mimeType =
-    typeof body.mime_type === 'string' && body.mime_type.startsWith('image/')
-      ? body.mime_type
-      : 'image/jpeg';
+  const normalizedMime =
+    typeof body.mime_type === 'string' ? body.mime_type.trim().toLowerCase() : 'image/jpeg';
+  const mimeType = ALLOWED_IMAGE_MIME_TYPES.has(normalizedMime)
+    ? normalizedMime === 'image/jpg'
+      ? 'image/jpeg'
+      : normalizedMime
+    : 'image/jpeg';
+
+  const knownPlayers = sanitizeHintList(body.known_players);
+  const knownCourses = sanitizeHintList(body.known_courses);
 
   const knownPlayersHint =
-    Array.isArray(body.known_players) && body.known_players.length > 0
-      ? `Joueurs habituels du groupe : ${body.known_players.join(', ')}.`
-      : '';
+    knownPlayers.length > 0 ? `Joueurs habituels du groupe : ${knownPlayers.join(', ')}.` : '';
   const knownCoursesHint =
-    Array.isArray(body.known_courses) && body.known_courses.length > 0
-      ? `Parcours connus du groupe : ${body.known_courses.join(', ')}.`
-      : '';
+    knownCourses.length > 0 ? `Parcours connus du groupe : ${knownCourses.join(', ')}.` : '';
 
   const prompt = [
-    'Tu es un expert en lecture OCR de cartes de score de golf (Québec / francophone / anglophone).',
+    'Tu es un expert en lecture de cartes de score de golf (Québec / francophone / anglophone).',
     'Extrais fidèlement toutes les informations visibles sur cette photo de carte de score :',
     '- course_name : nom du club / parcours si lisible, sinon null.',
     '- course_address : adresse postale du club si imprimée sur la carte, sinon null.',
@@ -338,43 +423,54 @@ async function handleScanScorecard(
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const startedAt = Date.now();
-  const geminiRes = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': env.GEMINI_API_KEY,
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            {
-              inline_data: {
-                mime_type: mimeType,
-                data: body.image_base64,
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: GEMINI_RESPONSE_SCHEMA,
+  let geminiRes: Response;
+  try {
+    geminiRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': env.GEMINI_API_KEY,
       },
-    }),
-  });
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: body.image_base64,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: GEMINI_RESPONSE_SCHEMA,
+        },
+      }),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    });
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: 'gemini_scan_timeout_or_network',
+        model,
+        duration_ms: Date.now() - startedAt,
+        detail: err instanceof Error ? err.message : 'network error',
+      })
+    );
+    return jsonResponse(
+      { error: 'La lecture de la carte prend trop de temps. Réessaie dans quelques instants.' },
+      504,
+      corsHeaders
+    );
+  }
 
   if (!geminiRes.ok) {
     const errText = await geminiRes.text();
-    let apiMessage = '';
-    try {
-      const parsedErr = JSON.parse(errText) as { error?: { message?: string } };
-      apiMessage = parsedErr.error?.message?.trim() ?? '';
-    } catch {
-      apiMessage = '';
-    }
     console.error(
       JSON.stringify({
         event: 'gemini_scan_error',
@@ -385,11 +481,7 @@ async function handleScanScorecard(
       })
     );
     return jsonResponse(
-      {
-        error: apiMessage
-          ? `Gemini API indisponible (HTTP ${geminiRes.status}) : ${apiMessage.slice(0, 180)}`
-          : `Gemini API indisponible (HTTP ${geminiRes.status}).`,
-      },
+      { error: 'Impossible de lire cette carte pour le moment. Réessaie dans quelques instants.' },
       502,
       corsHeaders
     );
@@ -407,7 +499,7 @@ async function handleScanScorecard(
     parsedRaw = JSON.parse(rawText);
   } catch {
     return jsonResponse(
-      { error: 'Réponse IA non structurée. Réessaie avec une photo mieux éclairée.' },
+      { error: 'Carte difficile à lire. Réessaie avec une photo mieux éclairée et bien à plat.' },
       502,
       corsHeaders
     );
@@ -429,13 +521,19 @@ async function handleScanScorecard(
 }
 
 async function handleLegacyGeocode(
+  request: Request,
   url: URL,
   env: ScanWorkerEnv,
   corsHeaders: Record<string, string>
 ): Promise<Response> {
-  const query = url.searchParams.get('q')?.trim();
+  const auth = await verifyUserSession(request, env);
+  if (!auth.ok) {
+    return jsonResponse({ error: auth.message }, auth.status, corsHeaders);
+  }
+
+  const query = url.searchParams.get('q')?.trim().slice(0, 160);
   if (!query || query.length < 3) {
-    return jsonResponse({ error: 'Paramètre q requis (min 3 caractères).' }, 400, corsHeaders);
+    return jsonResponse({ error: 'Saisis au moins 3 caractères pour la recherche.' }, 400, corsHeaders);
   }
   const found = await geocodeSingleQuery(query, env);
   return jsonResponse({ results: found ? [found] : [] }, 200, corsHeaders);
@@ -456,9 +554,8 @@ export default {
         {
           ok: true,
           service: 'tee2beer-scan',
-          model: env.GEMINI_MODEL,
-          gemini_configured: Boolean(env.GEMINI_API_KEY),
-          geocode_provider: env.GOOGLE_MAPS_API_KEY ? 'google' : 'nominatim',
+          auth_enforced: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
+          scan_ready: Boolean(env.GEMINI_API_KEY),
         },
         200,
         corsHeaders
@@ -474,9 +571,9 @@ export default {
     }
 
     if (request.method === 'GET' && url.pathname === '/api/geocode') {
-      return handleLegacyGeocode(url, env, corsHeaders);
+      return handleLegacyGeocode(request, url, env, corsHeaders);
     }
 
-    return jsonResponse({ error: 'Route introuvable.' }, 404, corsHeaders);
+    return jsonResponse({ error: 'Service introuvable.' }, 404, corsHeaders);
   },
-} satisfies ExportedHandler<ScanWorkerEnv>;
+};

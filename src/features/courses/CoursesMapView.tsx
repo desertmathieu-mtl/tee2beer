@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import type { Course } from '../../lib/database.types';
 import { APP_ICONS } from '../../lib/iconRegistry';
@@ -32,20 +33,27 @@ interface CoursesMapViewProps {
 }
 
 const DEFAULT_CENTER: [number, number] = [45.52, -73.56]; // Grand Montréal
+const pinIconCache = new Map<string, L.DivIcon>();
 
 function createPinIcon(color: string, label?: string): L.DivIcon {
+  const cacheKey = `${color}::${label ?? '⛳'}`;
+  const cached = pinIconCache.get(cacheKey);
+  if (cached) return cached;
+
   const html = `
     <div style="position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9999px;background:${color};border:3px solid #ffffff;box-shadow:0 6px 14px rgba(15,23,42,0.34);color:#ffffff;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;">
       ${label ?? '⛳'}
     </div>
   `;
-  return L.divIcon({
+  const icon = L.divIcon({
     html,
     className: '',
     iconSize: [34, 34],
     iconAnchor: [17, 17],
     popupAnchor: [0, -18],
   });
+  pinIconCache.set(cacheKey, icon);
+  return icon;
 }
 
 function createUserLocationIcon(): L.DivIcon {
@@ -65,9 +73,11 @@ function createUserLocationIcon(): L.DivIcon {
 
 function FitBoundsController({
   coords,
+  boundsKey,
   userCoords,
 }: {
   coords: Array<[number, number]>;
+  boundsKey: string;
   userCoords: UserCoords | null;
 }) {
   const map = useMap();
@@ -90,7 +100,8 @@ function FitBoundsController({
     }, 60);
 
     return () => window.clearTimeout(timer);
-  }, [map, coords, userCoords]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, boundsKey, userCoords?.latitude, userCoords?.longitude]);
 
   return null;
 }
@@ -116,6 +127,15 @@ export function CoursesMapView({
         item.course.latitude as number,
         item.course.longitude as number,
       ]),
+    [geocodedItems]
+  );
+
+  const boundsKey = useMemo(
+    () =>
+      geocodedItems
+        .map((item) => `${item.course.id}:${item.course.latitude}:${item.course.longitude}`)
+        .sort()
+        .join('|'),
     [geocodedItems]
   );
 
@@ -160,7 +180,11 @@ export function CoursesMapView({
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          <FitBoundsController coords={boundsCoords} userCoords={userCoords} />
+          <FitBoundsController
+            coords={boundsCoords}
+            boundsKey={boundsKey}
+            userCoords={userCoords}
+          />
 
           {userCoords && (
             <Marker position={[userCoords.latitude, userCoords.longitude]} icon={userIcon}>

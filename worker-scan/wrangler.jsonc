@@ -11,6 +11,8 @@
   },
   "vars": {
     "GEMINI_MODEL": "gemini-3.5-flash-lite",
-    "ALLOWED_ORIGINS": "https://tee2beer.com,https://www.tee2beer.com,https://tee2beer.pages.dev,http://localhost:5173"
+    "ALLOWED_ORIGINS": "https://tee2beer.com,https://www.tee2beer.com,https://tee2beer.pages.dev",
+    "SUPABASE_URL": "https://rjjubepogwmpoeiiomns.supabase.co",
+    "SUPABASE_ANON_KEY": "sb_publishable_QP0F3KweAB9rqrSY1wgRhw_MTCAE3rf"
   }
 }

@@ -272,14 +272,14 @@ export const BADGE_META: Record<BadgeCode, BadgeMetaItem> = {
     shortLabel: 'Métronome',
     polarity: 'bonus',
     source: 'auto',
-    description: 'Écart-type le plus régulier trou par trou',
+    description: 'Jeu le plus régulier d’un trou à l’autre',
   },
   rollercoaster: {
     label: 'Montagnes russes',
     shortLabel: 'Grand Huit',
     polarity: 'malus',
     source: 'auto',
-    description: 'Plus forte volatilité entre meilleur et pire trou',
+    description: 'Les plus grands écarts entre meilleur et pire trou',
   },
   stroke_winner: {
     label: 'Stroke Play',
@@ -390,3 +390,67 @@ export const BADGE_META: Record<BadgeCode, BadgeMetaItem> = {
     description: 'Meilleur coup au putter sur les greens',
   },
 };
+
+/**
+ * Valide qu'une URL externe utilise strictement http:// ou https:// (protection anti-XSS).
+ */
+export function getSafeHttpUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Convertit les libellés métriques techniques (ex. "σ 0.41") en texte lisible ("Écart ±0.4").
+ */
+export function formatMetricDisplay(label: string | null | undefined): string {
+  if (!label) return '';
+  return label.replace(/σ\s*([0-9]+(?:[.,][0-9]+)?)/gi, (_m, rawNum: string) => {
+    const num = Number(rawNum.replace(',', '.'));
+    if (Number.isNaN(num)) return `Écart ±${rawNum}`;
+    return `Écart ±${num.toFixed(1)}`;
+  });
+}
+
+/**
+ * Traduit les messages d'erreur d'authentification en français naturel pour l'utilisateur.
+ */
+export function formatAuthErrorFr(rawMessage: string | null | undefined, fallback: string): string {
+  if (!rawMessage) return fallback;
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'Courriel ou mot de passe incorrect.';
+  }
+  if (lower.includes('user already registered') || lower.includes('already been registered')) {
+    return 'Un compte existe déjà avec ce courriel. Essaie de te connecter.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Confirme ton adresse courriel via le lien reçu avant de te connecter.';
+  }
+  if (lower.includes('password should be at least') || lower.includes('weak password')) {
+    return 'Le mot de passe doit contenir au moins 8 caractères.';
+  }
+  if (lower.includes('same password') || lower.includes('different from the old password')) {
+    return 'Choisis un nouveau mot de passe différent de l’ancien.';
+  }
+  if (lower.includes('rate limit') || lower.includes('too many requests')) {
+    return 'Trop de tentatives. Attends quelques instants avant de réessayer.';
+  }
+  if (lower.includes('invalid email') || lower.includes('unable to validate email')) {
+    return 'Vérifie le format de ton adresse courriel.';
+  }
+  if (lower.includes('network') || lower.includes('failed to fetch')) {
+    return 'Connexion réseau impossible. Vérifie ton accès Internet puis réessaie.';
+  }
+  return rawMessage;
+}
+

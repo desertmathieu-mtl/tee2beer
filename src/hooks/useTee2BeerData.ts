@@ -51,21 +51,7 @@ function writeLocalClubDistances(playerId: string, distances: ClubDistances): vo
     // Stockage local indisponible
   }
 }
-import {
-  DEMO_COURSES,
-  DEMO_DUELS,
-  DEMO_GROUP,
-  DEMO_HOLES,
-  DEMO_MEMBERS,
-  DEMO_PLAYERS,
-  DEMO_PLAYER_STATS,
-  DEMO_REVIEWS,
-  DEMO_ROUNDS,
-  DEMO_ROUND_BADGES,
-  DEMO_ROUND_PLAYERS,
-  DEMO_ROUND_SCORES,
-  DEMO_SEASON_TITLES,
-} from '../lib/demoData';
+const DEMO_GROUP_ID = 'g-dimanche';
 
 export interface SaveRoundPayload {
   courseId: string;
@@ -147,6 +133,9 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const loadedGroupIdRef = useRef<string | null>(null);
   const refreshSeqRef = useRef(0);
   const derivedRequestsRef = useRef<Set<string>>(new Set());
+  const sessionRef = useRef<Session | null>(session);
+  sessionRef.current = session;
+  const sessionUserId = session?.user?.id ?? null;
 
   const activeGroup = useMemo(
     () => groups.find((g) => g.id === activeGroupId) ?? groups[0] ?? null,
@@ -176,46 +165,56 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       }
       derivedRequestsRef.current.add(requestKey);
 
-      if (isDemo) {
-        if (groupId !== DEMO_GROUP.id) {
+      try {
+        if (isDemo) {
+          if (groupId !== DEMO_GROUP_ID) {
+            return;
+          }
+          const demo = await import('../lib/demoData');
+          setDuelsBySeason((prev) => ({ ...prev, [seasonYear]: demo.DEMO_DUELS }));
+          setSeasonTitlesByYear((prev) => ({ ...prev, [seasonYear]: demo.DEMO_SEASON_TITLES }));
           return;
         }
-        setDuelsBySeason((prev) => ({ ...prev, [seasonYear]: DEMO_DUELS }));
-        setSeasonTitlesByYear((prev) => ({ ...prev, [seasonYear]: DEMO_SEASON_TITLES }));
-        return;
+        if (!supabase) return;
+
+        const [duelsRes, titlesRes] = await Promise.all([
+          supabase.rpc('get_head_to_head_duels', {
+            p_group_id: groupId,
+            p_season_year: seasonYear,
+          }),
+          supabase.rpc('get_season_titles', {
+            p_group_id: groupId,
+            p_season_year: seasonYear,
+          }),
+        ]);
+
+        if (duelsRes.error && titlesRes.error) {
+          derivedRequestsRef.current.delete(requestKey);
+          return;
+        }
+
+        // Ignore les réponses obsolètes si l'utilisateur a changé de groupe entre-temps
+        if (activeGroupIdRef.current && activeGroupIdRef.current !== groupId) {
+          return;
+        }
+
+        setDuelsBySeason((prev) => ({
+          ...prev,
+          [seasonYear]:
+            !duelsRes.error && Array.isArray(duelsRes.data)
+              ? (duelsRes.data as HeadToHeadDuel[])
+              : prev[seasonYear] ?? [],
+        }));
+        setSeasonTitlesByYear((prev) => ({
+          ...prev,
+          [seasonYear]:
+            !titlesRes.error && Array.isArray(titlesRes.data)
+              ? (titlesRes.data as SeasonTitle[])
+              : prev[seasonYear] ?? [],
+        }));
+      } catch {
+        derivedRequestsRef.current.delete(requestKey);
       }
-      if (!supabase) return;
-
-      const [duelsRes, titlesRes] = await Promise.all([
-        supabase.rpc('get_head_to_head_duels', {
-          p_group_id: groupId,
-          p_season_year: seasonYear,
-        }),
-        supabase.rpc('get_season_titles', {
-          p_group_id: groupId,
-          p_season_year: seasonYear,
-        }),
-      ]);
-
-      // Ignore les réponses obsolètes si l'utilisateur a changé de groupe entre-temps
-      if (activeGroupIdRef.current && activeGroupIdRef.current !== groupId) {
-        return;
-      }
-
-      setDuelsBySeason((prev) => ({
-        ...prev,
-        [seasonYear]:
-          !duelsRes.error && Array.isArray(duelsRes.data)
-            ? (duelsRes.data as HeadToHeadDuel[])
-            : prev[seasonYear] ?? [],
-      }));
-      setSeasonTitlesByYear((prev) => ({
-        ...prev,
-        [seasonYear]:
-          !titlesRes.error && Array.isArray(titlesRes.data)
-            ? (titlesRes.data as SeasonTitle[])
-            : prev[seasonYear] ?? [],
-      }));
     },
     [isDemo]
   );
@@ -223,38 +222,48 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const refresh = useCallback(
     async (overrideGroupId?: string) => {
       if (isDemo) {
-        setCurrentPlayer((prev) => prev ?? DEMO_PLAYERS[0]);
-        setGroups((prev) => (prev.length > 0 ? prev : [DEMO_GROUP]));
+        const demo = await import('../lib/demoData');
+        setCurrentPlayer((prev) => prev ?? demo.DEMO_PLAYERS[0]);
+        setGroups((prev) => (prev.length > 0 ? prev : [demo.DEMO_GROUP]));
         setActiveGroupId((prev) => {
-          const next = overrideGroupId ?? prev ?? DEMO_GROUP.id;
+          const next = overrideGroupId ?? prev ?? demo.DEMO_GROUP.id;
           activeGroupIdRef.current = next;
           loadedGroupIdRef.current = next;
           return next;
         });
-        setMembers((prev) => (prev.length > 0 ? prev : DEMO_MEMBERS));
-        setCourses((prev) => (prev.length > 0 ? prev : DEMO_COURSES));
-        setHoles((prev) => (prev.length > 0 ? prev : DEMO_HOLES));
-        setReviews((prev) => (prev.length > 0 ? prev : DEMO_REVIEWS));
-        setRounds((prev) => (prev.length > 0 ? prev : DEMO_ROUNDS));
-        setRoundPlayers((prev) => (prev.length > 0 ? prev : DEMO_ROUND_PLAYERS));
-        setRoundScores((prev) => (prev.length > 0 ? prev : DEMO_ROUND_SCORES));
-        setRoundBadges((prev) => (prev.length > 0 ? prev : DEMO_ROUND_BADGES));
-        setPlayerStats((prev) => (prev.length > 0 ? prev : DEMO_PLAYER_STATS));
+        setMembers((prev) => (prev.length > 0 ? prev : demo.DEMO_MEMBERS));
+        setCourses((prev) => (prev.length > 0 ? prev : demo.DEMO_COURSES));
+        setHoles((prev) => (prev.length > 0 ? prev : demo.DEMO_HOLES));
+        setReviews((prev) => (prev.length > 0 ? prev : demo.DEMO_REVIEWS));
+        setRounds((prev) => (prev.length > 0 ? prev : demo.DEMO_ROUNDS));
+        setRoundPlayers((prev) => (prev.length > 0 ? prev : demo.DEMO_ROUND_PLAYERS));
+        setRoundScores((prev) => (prev.length > 0 ? prev : demo.DEMO_ROUND_SCORES));
+        setRoundBadges((prev) => (prev.length > 0 ? prev : demo.DEMO_ROUND_BADGES));
+        setPlayerStats((prev) => (prev.length > 0 ? prev : demo.DEMO_PLAYER_STATS));
         setDuelsBySeason((prev) =>
           Object.keys(prev).length > 0
             ? prev
-            : { 0: DEMO_DUELS, 2026: DEMO_DUELS.slice(0, 4), 2025: DEMO_DUELS.slice(1, 2) }
+            : {
+                0: demo.DEMO_DUELS,
+                2026: demo.DEMO_DUELS.slice(0, 4),
+                2025: demo.DEMO_DUELS.slice(1, 2),
+              }
         );
         setSeasonTitlesByYear((prev) =>
           Object.keys(prev).length > 0
             ? prev
-            : { 0: DEMO_SEASON_TITLES, 2026: DEMO_SEASON_TITLES, 2025: DEMO_SEASON_TITLES }
+            : {
+                0: demo.DEMO_SEASON_TITLES,
+                2026: demo.DEMO_SEASON_TITLES,
+                2025: demo.DEMO_SEASON_TITLES,
+              }
         );
         setError(null);
         return;
       }
 
-      if (!supabase || !session?.user) {
+      const activeSession = sessionRef.current;
+      if (!supabase || !sessionUserId || !activeSession?.user) {
         activeGroupIdRef.current = null;
         loadedGroupIdRef.current = null;
         derivedRequestsRef.current.clear();
@@ -277,18 +286,18 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         let { data: playerRow, error: playerErr } = await supabase
           .from('players')
           .select('*')
-          .eq('auth_user_id', session.user.id)
+          .eq('auth_user_id', sessionUserId)
           .maybeSingle();
 
         if (playerErr) throw playerErr;
         if (seq !== refreshSeqRef.current) return;
 
         // Fallback si auth_user_id n'est pas encore lié mais que l'email correspond
-        if (!playerRow && session.user.email) {
+        if (!playerRow && activeSession.user.email) {
           const byEmail = await supabase
             .from('players')
             .select('*')
-            .ilike('email', session.user.email)
+            .ilike('email', activeSession.user.email)
             .maybeSingle();
           if (!byEmail.error && byEmail.data) {
             playerRow = byEmail.data;
@@ -307,7 +316,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
         if (!playerRow) {
           throw new Error(
-            `Aucun profil joueur lié à ${session.user.email ?? 'ce compte'}. Vérifie que la migration 0010_real_user_signup.sql est bien appliquée dans Supabase.`
+            "Ton profil joueur n'est pas encore prêt. Déconnecte-toi puis réessaie dans quelques instants."
           );
         }
         const hydratedPlayer = playerRow as Player;
@@ -434,10 +443,15 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           setRoundBadges([]);
         }
 
-        await loadSeasonDerived(targetGroupId, 0, true);
+        // Charge les duels et titres en arrière-plan sans bloquer le premier affichage des parties
+        void loadSeasonDerived(targetGroupId, 0, true);
       } catch (err) {
         if (seq === refreshSeqRef.current) {
-          setError(err instanceof Error ? err.message : 'Erreur de chargement Supabase.');
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Impossible de charger les données. Vérifie ta connexion.'
+          );
         }
       } finally {
         if (seq === refreshSeqRef.current) {
@@ -445,7 +459,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         }
       }
     },
-    [isDemo, session, loadSeasonDerived]
+    [isDemo, sessionUserId, loadSeasonDerived]
   );
 
   // Chargement initial ou changement de session / mode démo
@@ -587,7 +601,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return roundId;
       }
 
-      if (!supabase) throw new Error('Supabase non configuré.');
+      if (!supabase) throw new Error('Service momentanément indisponible.');
 
       let savedRoundId: string;
       const rpcRes = await supabase.rpc('save_round_with_scores', {
@@ -706,7 +720,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return;
       }
 
-      if (!supabase) throw new Error('Supabase non configuré.');
+      if (!supabase) throw new Error('Service momentanément indisponible.');
 
       const { error: revErr } = await supabase.from('course_reviews').upsert(
         {
@@ -718,9 +732,16 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         { onConflict: 'group_id,course_id,player_id' }
       );
       if (revErr) throw revErr;
-      await refresh();
+
+      const { data: freshReviews } = await supabase
+        .from('course_reviews')
+        .select('*')
+        .eq('group_id', activeGroup.id);
+      if (freshReviews) {
+        setReviews(freshReviews as CourseReview[]);
+      }
     },
-    [activeGroup, currentPlayer, isDemo, refresh]
+    [activeGroup, currentPlayer, isDemo]
   );
 
   const createCourseWithHoles = useCallback(
@@ -749,7 +770,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return newCourse;
       }
 
-      if (!supabase) throw new Error('Supabase non configuré.');
+      if (!supabase) throw new Error('Service momentanément indisponible.');
 
       const { data: courseRow, error: cErr } = await supabase
         .from('courses')
@@ -808,7 +829,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return;
       }
 
-      if (!supabase) throw new Error('Supabase non configuré.');
+      if (!supabase) throw new Error('Service momentanément indisponible.');
 
       const patch: Record<string, unknown> = {
         latitude: payload.latitude,
@@ -895,7 +916,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         }
         throw new Error('En mode démo, utilise le code TEE2BEER ou crée un nouveau groupe.');
       }
-      if (!supabase) throw new Error('Supabase non configuré.');
+      if (!supabase) throw new Error('Service momentanément indisponible.');
       const { data, error: joinErr } = await supabase.rpc('join_group_by_invite_code', {
         p_invite_code: inviteCode,
       });
@@ -922,7 +943,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       }
 
       if (isDemo) {
-        const owner = currentPlayer ?? DEMO_PLAYERS[0];
+        const demo = await import('../lib/demoData');
+        const owner = currentPlayer ?? demo.DEMO_PLAYERS[0];
         const randomCode = Math.random().toString(36).slice(2, 10).toUpperCase();
         const newGroup: Group = {
           id: `g-demo-${Date.now()}`,
@@ -947,7 +969,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return newGroup;
       }
 
-      if (!supabase) throw new Error('Supabase non configuré.');
+      if (!supabase) throw new Error('Service momentanément indisponible.');
       const { data, error: createErr } = await supabase.rpc('create_group', {
         p_name: clean,
       });
@@ -998,15 +1020,22 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return;
       }
 
-      if (!supabase) throw new Error('Supabase non configuré.');
+      if (!supabase) throw new Error('Service momentanément indisponible.');
       const { error: guestErr } = await supabase.rpc('add_guest_to_group', {
         p_group_id: activeGroup.id,
         p_display_name: clean,
       });
       if (guestErr) throw guestErr;
-      await refresh();
+
+      const { data: freshMembers } = await supabase
+        .from('group_members')
+        .select('group_id, player_id, role, joined_at, player:players(*)')
+        .eq('group_id', activeGroup.id);
+      if (freshMembers) {
+        setMembers(freshMembers as unknown as GroupMember[]);
+      }
     },
-    [activeGroup, isDemo, refresh]
+    [activeGroup, isDemo]
   );
 
   const saveClubDistances = useCallback(
@@ -1030,7 +1059,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return { persistedToServer: true };
       }
 
-      if (!supabase) throw new Error('Supabase non configuré.');
+      if (!supabase) throw new Error('Service momentanément indisponible.');
 
       const { data, error: rpcErr } = await supabase.rpc('update_my_club_distances', {
         p_distances: cleaned,
@@ -1117,7 +1146,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return;
       }
 
-      if (!supabase) throw new Error('Supabase non configuré.');
+      if (!supabase) throw new Error('Service momentanément indisponible.');
 
       const { error: authErr } = await supabase.auth.updateUser({
         data: { tee2beer_avatar: cleanAvatar },
@@ -1175,11 +1204,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     [playerStats, activeGroup]
   );
   const scopedDuelsBySeason = useMemo(() => {
-    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP.id) return EMPTY_DUELS_BY_SEASON;
+    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP_ID) return EMPTY_DUELS_BY_SEASON;
     return duelsBySeason;
   }, [isDemo, activeGroup, duelsBySeason]);
   const scopedSeasonTitlesByYear = useMemo(() => {
-    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP.id) return EMPTY_TITLES_BY_YEAR;
+    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP_ID) return EMPTY_TITLES_BY_YEAR;
     return seasonTitlesByYear;
   }, [isDemo, activeGroup, seasonTitlesByYear]);
 

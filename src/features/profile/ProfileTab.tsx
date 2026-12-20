@@ -31,7 +31,7 @@ import {
   AVATAR_THEMES,
   type PlayerAvatarConfig,
 } from '../../lib/avatar';
-import { getInitials } from '../../lib/format';
+import { formatAuthErrorFr, getInitials } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { PlayerAvatar } from '../../components/PlayerAvatar';
 import { HandicapRingBadge, PlayerProfileView } from './PlayerProfileView';
@@ -270,7 +270,10 @@ export function ProfileTab({
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     setUpdatingPwd(false);
     if (error) {
-      setPwdStatus({ kind: 'err', text: error.message });
+      setPwdStatus({
+        kind: 'err',
+        text: formatAuthErrorFr(error.message, 'Impossible de modifier le mot de passe.'),
+      });
     } else {
       setPwdStatus({ kind: 'ok', text: 'Mot de passe modifié avec succès.' });
       setNewPassword('');
@@ -296,7 +299,7 @@ export function ProfileTab({
               />
               {isCurrentUserOwner && (
                 <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/50">
-                  Owner
+                  Capitaine
                 </span>
               )}
             </div>
@@ -604,7 +607,7 @@ export function ProfileTab({
                               : 'bg-emerald-50 text-emerald-800'
                           }`}
                         >
-                          {m.role === 'owner' ? 'Owner' : 'Membre'}
+                          {m.role === 'owner' ? 'Capitaine' : 'Membre'}
                         </span>
                         <ChevronRight className="h-4 w-4 text-[var(--color-muted)]" />
                       </div>
@@ -869,7 +872,7 @@ export function ProfileTab({
                   className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
                 >
                   <Shield className="h-4 w-4 text-amber-600" />
-                  Tester l'écran 1re connexion (must_change_password)
+                  Aperçu de l'écran de première connexion
                 </button>
               )}
             </form>
@@ -880,11 +883,11 @@ export function ProfileTab({
                   <Smartphone className="h-5 w-5" />
                 </div>
                 <div className="text-xs leading-relaxed text-[var(--color-muted)]">
-                  <p className="font-bold text-[var(--color-ink)]">Application installable (PWA)</p>
+                  <p className="font-bold text-[var(--color-ink)]">Application sur l'écran d'accueil</p>
                   <p className="mt-0.5">
                     Ajoute Tee2Beer sur l'écran d'accueil de ton téléphone ou de ton ordinateur pour
-                    un accès plein écran. Les scores et classements sont toujours récupérés à jour
-                    depuis Supabase.
+                    un accès plein écran. Tes scores et classements restent toujours synchronisés en
+                    temps réel.
                   </p>
                 </div>
               </div>

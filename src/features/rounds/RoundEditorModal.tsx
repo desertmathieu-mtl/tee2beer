@@ -410,7 +410,7 @@ export function RoundEditorModal({
               className="hero-fairway inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-5 text-xs font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:brightness-105 disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
-              {saving ? 'Calcul serveur…' : 'Enregistrer & Calculer'}
+              {saving ? 'Enregistrement…' : 'Enregistrer la partie'}
             </button>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -64,6 +64,14 @@ export function ScanTab({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl && previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
 
   // État de validation humaine après scan IA
   const [scanned, setScanned] = useState<ScannedScorecard | null>(null);
@@ -153,7 +161,9 @@ export function ScanTab({
       setGeocodeMsg(`GPS trouvé (${res.latitude.toFixed(4)}, ${res.longitude.toFixed(4)})`);
     } catch (err) {
       setGeocodeMsg(
-        err instanceof Error ? err.message : 'Géocodage impossible — le parcours restera enregistrable.'
+        err instanceof Error
+          ? err.message
+          : 'Localisation automatique impossible — le parcours restera enregistrable.'
       );
     } finally {
       setGeocoding(false);
@@ -226,7 +236,7 @@ export function ScanTab({
         },
       ],
       confidence_notes: [
-        'Simulation démo : vérifie les scores détectés puis enregistre pour déclencher finalize_round_outcomes.',
+        'Aperçu démo : vérifie les scores détectés puis enregistre la partie pour mettre à jour les classements et badges.',
       ],
     };
     hydrateValidationForm(simulated);
@@ -396,7 +406,7 @@ export function ScanTab({
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
-              Cloudflare Worker • Gemini Flash + GPS
+              Scan photo intelligent • Lecture automatique
             </p>
             <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
               Scanner une carte de score
@@ -445,12 +455,12 @@ export function ScanTab({
 
             <h2 className="font-display mt-5 text-xl font-extrabold text-[var(--color-ink)]">
               {scanning
-                ? 'Analyse Gemini Flash en cours…'
+                ? 'Lecture de ta carte de score en cours…'
                 : 'Photographie ta carte de score papier'}
             </h2>
             <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[var(--color-muted)] sm:text-sm">
-              L'IA lit le parcours, son adresse/ville (pour la carte GPS), la date, le par par trou
-              et tous les scores. Tu vérifies et ajustes avant de calculer les badges !
+              L'assistant lit le parcours, son adresse, la date, le par par trou et tous les scores.
+              Tu vérifies et ajustes avant de valider la partie !
             </p>
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -483,10 +493,10 @@ export function ScanTab({
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <div>
-                  <p className="font-bold">Worker de scan non configuré</p>
+                  <p className="font-bold">Scan photo momentanément indisponible</p>
                   <p className="mt-0.5 leading-relaxed">
-                    Configure <code className="rounded bg-white/80 px-1">VITE_SCAN_WORKER_URL</code>{' '}
-                    avec le secret <code className="rounded bg-white/80 px-1">GEMINI_API_KEY</code>.
+                    Tu peux saisir ta partie manuellement dans l’onglet Parties, ou tester le flux
+                    de validation ci-dessous.
                   </p>
                 </div>
               </div>
@@ -569,8 +579,8 @@ export function ScanTab({
                   {scanned.course_name ? (
                     <>
                       Parcours lu sur la carte :{' '}
-                      <strong className="font-extrabold">« {scanned.course_name} »</strong> (absent
-                      de ta base). Choisis de le{' '}
+                      <strong className="font-extrabold">« {scanned.course_name} »</strong>{' '}
+                      (nouveau parcours). Choisis de le{' '}
                       <strong className="font-extrabold">rattacher à un parcours existant</strong>{' '}
                       ou de <strong className="font-extrabold">créer un nouveau parcours</strong>.
                     </>
@@ -728,7 +738,7 @@ export function ScanTab({
                       <MapPin className="h-3.5 w-3.5 text-emerald-600" />
                       {newCourseLat !== null && newCourseLng !== null
                         ? `GPS prêt (${newCourseLat.toFixed(4)}, ${newCourseLng.toFixed(4)})`
-                        : 'Géocodage auto à la sauvegarde'}
+                        : 'Localisation auto à la sauvegarde'}
                     </span>
                     {isScanWorkerConfigured && (
                       <button
@@ -742,7 +752,7 @@ export function ScanTab({
                         ) : (
                           <LocateFixed className="h-3.5 w-3.5" />
                         )}
-                        Géocoder
+                        Localiser
                       </button>
                     )}
                   </div>
@@ -1043,7 +1053,7 @@ export function ScanTab({
               className="hero-fairway flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:brightness-105 disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
-              {saving ? 'Enregistrement & calcul serveur…' : 'Valider et enregistrer la partie'}
+              {saving ? 'Enregistrement de la partie…' : 'Valider et enregistrer la partie'}
             </button>
           </div>
         </div>

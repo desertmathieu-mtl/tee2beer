@@ -130,6 +130,16 @@ export function RoundsTab({
     return map;
   }, [roundBadges]);
 
+  const roundScoresMap = useMemo(() => {
+    const map = new Map<string, RoundScore[]>();
+    for (const s of roundScores) {
+      const list = map.get(s.round_id) ?? [];
+      list.push(s);
+      map.set(s.round_id, list);
+    }
+    return map;
+  }, [roundScores]);
+
   const selectedRound = useMemo(
     () => rounds.find((r) => r.id === selectedRoundId) ?? null,
     [rounds, selectedRoundId]
@@ -306,7 +316,7 @@ export function RoundsTab({
               players={players}
               existingRound={editingRound}
               existingScores={
-                editingRound ? roundScores.filter((s) => s.round_id === editingRound.id) : []
+                editingRound ? roundScoresMap.get(editingRound.id) ?? [] : []
               }
               existingBadges={
                 editingRound ? roundBadgesMap.get(editingRound.id) ?? [] : []
@@ -327,7 +337,7 @@ export function RoundsTab({
                   round={target}
                   course={coursesById[target.course_id]}
                   participants={roundPlayersMap.get(target.id) ?? []}
-                  scores={roundScores.filter((s) => s.round_id === target.id)}
+                  scores={roundScoresMap.get(target.id) ?? []}
                   badges={roundBadgesMap.get(target.id) ?? []}
                   playersById={playersById}
                   onClose={() => setSelectedRoundId(null)}

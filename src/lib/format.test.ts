@@ -4,7 +4,10 @@ import {
   MANUAL_MATCH_BADGES,
   classifyHoleScore,
   computeReviewOverall,
+  formatAuthErrorFr,
+  formatMetricDisplay,
   formatRelativePar,
+  getSafeHttpUrl,
   matchScannedCourse,
 } from './format';
 
@@ -72,4 +75,22 @@ describe('format helpers', () => {
     expect(matchScannedCourse('Club de Golf Boucherville', catalog)).toBeNull();
     expect(matchScannedCourse(null, catalog)).toBeNull();
   });
+
+  it('validates safe HTTP(S) URLs and rejects javascript/data schemes', () => {
+    expect(getSafeHttpUrl('https://golfstraphael.com')).toBe('https://golfstraphael.com/');
+    expect(getSafeHttpUrl('http://example.org/tee-time')).toBe('http://example.org/tee-time');
+    expect(getSafeHttpUrl('javascript:alert(1)')).toBeNull();
+    expect(getSafeHttpUrl('data:text/html,hi')).toBeNull();
+    expect(getSafeHttpUrl('not a url')).toBeNull();
+  });
+
+  it('formats technical sigma metrics and translates common auth errors to French', () => {
+    expect(formatMetricDisplay('σ 0.41')).toBe('Écart ±0.4');
+    expect(formatMetricDisplay('3 victoires')).toBe('3 victoires');
+    expect(formatAuthErrorFr('Invalid login credentials', 'Erreur')).toBe(
+      'Courriel ou mot de passe incorrect.'
+    );
+    expect(formatAuthErrorFr('User already registered', 'Erreur')).toContain('existe déjà');
+  });
 });
+

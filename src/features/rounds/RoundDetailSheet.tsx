@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, Pencil, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, Pencil, Share2, Trash2, X } from 'lucide-react';
 import type {
   Course,
   Player,
@@ -37,7 +37,7 @@ function formatBadgeMeta(badge: RoundBadge): string | null {
   if (typeof m.lost_lead === 'number') return `${m.lost_lead} coups perdus`;
   if (typeof m.pars_or_better === 'number') return `${m.pars_or_better} pars & mieux`;
   if (typeof m.big_scores === 'number') return `${m.big_scores} doubles+`;
-  if (typeof m.std_dev === 'number') return `σ ${m.std_dev}`;
+  if (typeof m.std_dev === 'number') return `Écart ±${m.std_dev}`;
   return null;
 }
 
@@ -60,6 +60,7 @@ export function RoundDetailSheet({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [inspectedBadgeId, setInspectedBadgeId] = useState<string | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const holeNumbers = useMemo(() => {
     const maxHole = Math.max(round.holes_played, ...scores.map((s) => s.hole_number), 1);
@@ -103,6 +104,82 @@ export function RoundDetailSheet({
     () => (inspectedBadgeId ? badges.find((b) => b.id === inspectedBadgeId) ?? null : null),
     [inspectedBadgeId, badges]
   );
+
+  async function handleShareRound() {
+    const lines: string[] = [
+      `⛳ ${course?.name ?? 'Partie de golf'} — ${formatDateFr(round.played_on)} (${round.holes_played}T, Par ${parTotal})`,
+    ];
+    if (strokeWinnerPlayer) {
+      lines.push(
+        `🏆 Stroke Play : ${strokeWinnerPlayer.display_name}${
+          strokeWinnerRow ? ` (${strokeWinnerRow.total_strokes})` : ''
+        }`
+      );
+    }
+    if (matchWinnerPlayer) {
+      lines.push(`🚩 Match Play : ${matchWinnerPlayer.display_name}`);
+    }
+    if (participants.length > 0) {
+      lines.push('');
+      participants.forEach((rp, idx) => {
+        const pName = playersById[rp.player_id]?.display_name ?? 'Joueur';
+        lines.push(
+          `${idx + 1}. ${pName} : ${rp.total_strokes} (${formatRelativePar(
+            rp.total_strokes,
+            rp.par_total
+          )}, éq.18 ${formatDecimal(rp.equiv_18, 1)})`
+        );
+      });
+    }
+    const highlightBadges = badges.filter((b) =>
+      [
+        'remontada',
+        'house_of_cards',
+        'longest_drive',
+        'best_iron_7',
+        'best_approach',
+        'best_putter',
+        'woodcutter',
+        'sandbox',
+        'submarine',
+        'windshield_wiper',
+      ].includes(b.badge_code)
+    );
+    if (highlightBadges.length > 0) {
+      lines.push('');
+      lines.push(
+        highlightBadges
+          .map((b) => {
+            const meta = BADGE_META[b.badge_code];
+            const pName = playersById[b.player_id]?.display_name ?? 'Joueur';
+            return `${meta?.label ?? b.badge_code} : ${pName}`;
+          })
+          .join(' • ')
+      );
+    }
+    lines.push('🍺 tee2beer.com');
+
+    const text = lines.join('\n');
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: `Tee2Beer — ${course?.name ?? 'Carte de score'}`,
+          text,
+        });
+        return;
+      }
+    } catch {
+      // L'utilisateur a annulé le partage natif ou non supporté → repli presse-papiers
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2200);
+    } catch {
+      // Presse-papiers indisponible
+    }
+  }
 
   async function handleConfirmDelete() {
     setDeleting(true);
@@ -200,6 +277,25 @@ export function RoundDetailSheet({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              id="share-round-btn"
+              type="button"
+              onClick={() => void handleShareRound()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-white/25"
+              title="Partager ou copier le résumé de la partie"
+            >
+              {shareCopied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-amber-300" />
+                  Copié !
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5" />
+                  Partager
+                </>
+              )}
+            </button>
             <button
               type="button"
               onClick={onEdit}

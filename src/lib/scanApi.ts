@@ -14,9 +14,21 @@ export interface GeocodedCourseResult {
   provider: 'google' | 'nominatim';
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      resolve(result.split(',')[1] ?? '');
+    };
+    reader.onerror = () => reject(new Error('Impossible de lire la photo sélectionnée.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 /**
  * Compresse et redimensionne une photo mobile côté client (max 1600px, JPEG 0.84)
- * pour un envoi rapide vers le Cloudflare Worker + Gemini Flash.
+ * de manière asynchrone via canvas.toBlob + Object URL pour préserver la fluidité mobile.
  */
 export async function compressScorecardImage(
   file: File
@@ -32,17 +44,29 @@ export async function compressScorecardImage(
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error('Impossible de préparer la compression image.');
+    bitmap.close();
+    throw new Error('Impossible de préparer cette photo.');
   }
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
 
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
-  const base64 = dataUrl.split(',')[1] ?? '';
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => {
+        if (b) resolve(b);
+        else reject(new Error('Impossible de compresser cette photo.'));
+      },
+      'image/jpeg',
+      0.84
+    );
+  });
+
+  const base64 = await blobToBase64(blob);
+  const previewUrl = URL.createObjectURL(blob);
   return {
     base64,
     mimeType: 'image/jpeg',
-    previewUrl: dataUrl,
+    previewUrl,
   };
 }
 
@@ -55,7 +79,7 @@ export async function scanScorecardWithWorker(params: {
 }): Promise<ScannedScorecard> {
   if (!workerBaseUrl) {
     throw new Error(
-      "VITE_SCAN_WORKER_URL n'est pas configuré. Déploie worker-scan puis ajoute son URL dans Cloudflare Pages."
+      "Le scan photo est temporairement indisponible. Tu peux saisir ta partie manuellement dans l'onglet Parties."
     );
   }
 
@@ -78,9 +102,10 @@ export async function scanScorecardWithWorker(params: {
   });
 
   if (!response.ok) {
-    const errPayload = await response.json().catch(() => ({ error: response.statusText }));
+    const errPayload = await response.json().catch(() => ({}));
     throw new Error(
-      (errPayload as { error?: string }).error || `Erreur du worker de scan (${response.status})`
+      (errPayload as { error?: string }).error ||
+        'Impossible de lire cette photo. Réessaie avec une image plus nette.'
     );
   }
 
@@ -95,7 +120,7 @@ export async function geocodeCourseWithWorker(params: {
   accessToken?: string;
 }): Promise<GeocodedCourseResult> {
   if (!workerBaseUrl) {
-    throw new Error("VITE_SCAN_WORKER_URL n'est pas configuré pour le géocodage.");
+    throw new Error('La localisation automatique est temporairement indisponible.');
   }
 
   const headers: Record<string, string> = {
@@ -116,9 +141,10 @@ export async function geocodeCourseWithWorker(params: {
   });
 
   if (!response.ok) {
-    const errPayload = await response.json().catch(() => ({ error: response.statusText }));
+    const errPayload = await response.json().catch(() => ({}));
     throw new Error(
-      (errPayload as { error?: string }).error || `Géocodage impossible (${response.status})`
+      (errPayload as { error?: string }).error ||
+        'Localisation automatique impossible pour le moment.'
     );
   }
 

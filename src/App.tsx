@@ -1,21 +1,49 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Loader2, RefreshCw, WifiOff } from 'lucide-react';
+import { Loader2, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
 import type { ActiveTab, ProfileSection } from './lib/database.types';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { AppHeader, BottomNav } from './components/BottomNav';
 import { PwaInstallModal } from './components/PwaInstallModal';
-import { LoginScreen } from './features/auth/LoginScreen';
-import { ForcePasswordChangeModal } from './features/auth/ForcePasswordChangeModal';
 import { RoundsTab } from './features/rounds/RoundsTab';
-import { ScanTab } from './features/scan/ScanTab';
-import { CoursesTab } from './features/courses/CoursesTab';
-import { StatsTab } from './features/stats/StatsTab';
-import { ProfileTab } from './features/profile/ProfileTab';
-import { PlayerProfileView } from './features/profile/PlayerProfileView';
-import { GroupOnboardingCard } from './components/GroupOnboardingCard';
+
+const LoginScreen = lazy(() =>
+  import('./features/auth/LoginScreen').then((m) => ({ default: m.LoginScreen }))
+);
+const ForcePasswordChangeModal = lazy(() =>
+  import('./features/auth/ForcePasswordChangeModal').then((m) => ({
+    default: m.ForcePasswordChangeModal,
+  }))
+);
+const ScanTab = lazy(() =>
+  import('./features/scan/ScanTab').then((m) => ({ default: m.ScanTab }))
+);
+const CoursesTab = lazy(() =>
+  import('./features/courses/CoursesTab').then((m) => ({ default: m.CoursesTab }))
+);
+const StatsTab = lazy(() =>
+  import('./features/stats/StatsTab').then((m) => ({ default: m.StatsTab }))
+);
+const ProfileTab = lazy(() =>
+  import('./features/profile/ProfileTab').then((m) => ({ default: m.ProfileTab }))
+);
+const PlayerProfileView = lazy(() =>
+  import('./features/profile/PlayerProfileView').then((m) => ({ default: m.PlayerProfileView }))
+);
+const GroupOnboardingCard = lazy(() =>
+  import('./components/GroupOnboardingCard').then((m) => ({ default: m.GroupOnboardingCard }))
+);
+
+function ScreenFallback() {
+  return (
+    <div className="flex flex-col items-center justify-center py-20 text-xs font-semibold text-[var(--color-muted)]">
+      <Loader2 className="h-7 w-7 animate-spin text-emerald-600" />
+      <p className="mt-2.5">Chargement…</p>
+    </div>
+  );
+}
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -25,6 +53,7 @@ export function App() {
   const [profileSection, setProfileSection] = useState<ProfileSection>('golfer');
   const [viewingPlayerId, setViewingPlayerId] = useState<string | null>(null);
   const [pendingRoundId, setPendingRoundId] = useState<string | null>(null);
+  const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
@@ -32,11 +61,17 @@ export function App() {
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
+    const handleSwUpdate = (ev: Event) => {
+      const reg = (ev as CustomEvent<ServiceWorkerRegistration>).detail;
+      if (reg) setSwUpdateReg(reg);
+    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('tee2beer-sw-update', handleSwUpdate);
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('tee2beer-sw-update', handleSwUpdate);
     };
   }, []);
 
@@ -81,44 +116,62 @@ export function App() {
     return data.playersById[viewingPlayerId] ?? null;
   }, [viewingPlayerId, data.playersById]);
 
-  function handleChangeTab(next: ActiveTab) {
+  const handleChangeTab = useCallback((next: ActiveTab) => {
     setViewingPlayerId(null);
     if (next === 'profile') {
       setProfileSection('golfer');
     }
     setActiveTab(next);
-  }
+  }, []);
 
-  function handleOpenProfileSection(section: ProfileSection) {
+  const handleOpenProfileSection = useCallback((section: ProfileSection) => {
     setViewingPlayerId(null);
     setProfileSection(section);
     setActiveTab('profile');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
+  }, []);
 
-  function handleSelectPlayer(playerId: string) {
-    if (data.currentPlayer && playerId === data.currentPlayer.id) {
-      setViewingPlayerId(null);
-      setProfileSection('golfer');
-      setActiveTab('profile');
-      return;
-    }
-    setViewingPlayerId(playerId);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
+  const handleSelectPlayer = useCallback(
+    (playerId: string) => {
+      if (data.currentPlayer && playerId === data.currentPlayer.id) {
+        setViewingPlayerId(null);
+        setProfileSection('golfer');
+        setActiveTab('profile');
+        return;
+      }
+      setViewingPlayerId(playerId);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [data.currentPlayer]
+  );
 
-  function handleSelectRound(roundId: string) {
+  const handleSelectRound = useCallback((roundId: string) => {
     setViewingPlayerId(null);
     setPendingRoundId(roundId);
     setActiveTab('rounds');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
+  }, []);
 
-  function handleSelectGroup(groupId: string) {
-    setViewingPlayerId(null);
+  const handleConsumeInitialRound = useCallback(() => {
     setPendingRoundId(null);
-    data.setActiveGroupId(groupId);
-  }
+  }, []);
+
+  const handleSelectGroup = useCallback(
+    (groupId: string) => {
+      setViewingPlayerId(null);
+      setPendingRoundId(null);
+      data.setActiveGroupId(groupId);
+    },
+    [data]
+  );
+
+  const handleApplySwUpdate = useCallback(() => {
+    if (swUpdateReg?.waiting) {
+      swUpdateReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      window.location.reload();
+    }
+  }, [swUpdateReg]);
 
   async function handleSignOut() {
     setViewingPlayerId(null);
@@ -141,17 +194,23 @@ export function App() {
   }
 
   if (!session && !isDemo) {
-    return <LoginScreen onEnterDemo={() => setIsDemo(true)} />;
+    return (
+      <Suspense fallback={<ScreenFallback />}>
+        <LoginScreen onEnterDemo={() => setIsDemo(true)} />
+      </Suspense>
+    );
   }
 
   // Blocage strict 1re connexion tant que player.must_change_password === true (écran plein, sans modale)
   if (data.currentPlayer?.must_change_password) {
     return (
-      <ForcePasswordChangeModal
-        player={data.currentPlayer}
-        onSubmitPassword={data.completeFirstPasswordChange}
-        onSignOut={handleSignOut}
-      />
+      <Suspense fallback={<ScreenFallback />}>
+        <ForcePasswordChangeModal
+          player={data.currentPlayer}
+          onSubmitPassword={data.completeFirstPasswordChange}
+          onSignOut={handleSignOut}
+        />
+      </Suspense>
     );
   }
 
@@ -178,6 +237,29 @@ export function App() {
           setIsDemo(false);
         }}
       />
+
+      {/* Bandeau discret de nouvelle version disponible */}
+      {swUpdateReg && (
+        <div
+          role="status"
+          className="border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-950"
+        >
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-2.5 text-center">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              Une nouvelle version de Tee2Beer est disponible.
+            </span>
+            <button
+              type="button"
+              onClick={handleApplySwUpdate}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-emerald-700 px-3 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-emerald-800"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Actualiser
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Bandeau réseau hors-ligne */}
       {isOffline && (
@@ -227,31 +309,35 @@ export function App() {
             <p className="mt-3">Chargement du club-house…</p>
           </div>
         ) : data.currentPlayer && !data.loading && data.groups.length === 0 && activeTab !== 'profile' ? (
-          <GroupOnboardingCard
-            playerName={data.currentPlayer.display_name}
-            onJoinGroup={data.joinGroupByCode}
-            onCreateGroup={data.createGroup}
-          />
+          <Suspense fallback={<ScreenFallback />}>
+            <GroupOnboardingCard
+              playerName={data.currentPlayer.display_name}
+              onJoinGroup={data.joinGroupByCode}
+              onCreateGroup={data.createGroup}
+            />
+          </Suspense>
         ) : viewingPlayer && data.activeGroup ? (
           /* Vue dédiée inline de la fiche profil d'un autre joueur (zéro modale) */
-          <PlayerProfileView
-            player={viewingPlayer}
-            groupId={data.activeGroup.id}
-            groupName={data.activeGroup.name}
-            memberRole={data.members.find((m) => m.player_id === viewingPlayer.id)?.role}
-            rounds={data.rounds}
-            roundPlayers={data.roundPlayers}
-            roundScores={data.roundScores}
-            roundBadges={data.roundBadges}
-            playerStats={data.playerStats}
-            playersById={data.playersById}
-            duelsBySeason={data.duelsBySeason}
-            onLoadSeasonDerived={data.loadSeasonDerived}
-            onSelectPlayer={handleSelectPlayer}
-            onBack={() => setViewingPlayerId(null)}
-          />
+          <Suspense fallback={<ScreenFallback />}>
+            <PlayerProfileView
+              player={viewingPlayer}
+              groupId={data.activeGroup.id}
+              groupName={data.activeGroup.name}
+              memberRole={data.members.find((m) => m.player_id === viewingPlayer.id)?.role}
+              rounds={data.rounds}
+              roundPlayers={data.roundPlayers}
+              roundScores={data.roundScores}
+              roundBadges={data.roundBadges}
+              playerStats={data.playerStats}
+              playersById={data.playersById}
+              duelsBySeason={data.duelsBySeason}
+              onLoadSeasonDerived={data.loadSeasonDerived}
+              onSelectPlayer={handleSelectPlayer}
+              onBack={() => setViewingPlayerId(null)}
+            />
+          </Suspense>
         ) : (
-          <>
+          <Suspense fallback={<ScreenFallback />}>
             {activeTab === 'rounds' && (
               <RoundsTab
                 groupName={data.activeGroup?.name ?? 'Mon club'}
@@ -265,7 +351,7 @@ export function App() {
                 players={memberPlayers}
                 playersById={data.playersById}
                 initialRoundId={pendingRoundId}
-                onConsumeInitialRound={() => setPendingRoundId(null)}
+                onConsumeInitialRound={handleConsumeInitialRound}
                 onSaveRound={data.saveRound}
                 onDeleteRound={data.deleteRound}
                 onSelectPlayer={handleSelectPlayer}
@@ -341,7 +427,7 @@ export function App() {
                 onTestFirstLoginModal={data.toggleDemoFirstLoginModal}
               />
             )}
-          </>
+          </Suspense>
         )}
       </main>
 

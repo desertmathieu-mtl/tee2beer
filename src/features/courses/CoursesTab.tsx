@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DollarSign,
   List,
@@ -40,7 +40,10 @@ import {
   type UserCoords,
 } from '../../lib/geo';
 import { CourseDetailSheet } from './CourseDetailSheet';
-import { CoursesMapView } from './CoursesMapView';
+
+const LazyCoursesMapView = lazy(() =>
+  import('./CoursesMapView').then((mod) => ({ default: mod.CoursesMapView }))
+);
 
 interface CoursesTabProps {
   courses: Course[];
@@ -580,11 +583,19 @@ export function CoursesTab({
 
         {(isDesktop || viewMode === 'map') && (
           <div className="lg:col-span-7 lg:sticky lg:top-20">
-            <CoursesMapView
-              items={filtered}
-              userCoords={userCoords}
-              onSelectCourse={setSelectedCourseId}
-            />
+            <Suspense
+              fallback={
+                <div className="fun-card flex h-[420px] items-center justify-center rounded-3xl text-xs font-semibold text-[var(--color-muted)]">
+                  Chargement de la carte des parcours…
+                </div>
+              }
+            >
+              <LazyCoursesMapView
+                items={filtered}
+                userCoords={userCoords}
+                onSelectCourse={setSelectedCourseId}
+              />
+            </Suspense>
           </div>
         )}
       </div>

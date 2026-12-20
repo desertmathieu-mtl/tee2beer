@@ -239,7 +239,7 @@ export function PlayerProfileView({
                     )}
                     {memberRole === 'owner' && (
                       <span className="rounded-full bg-amber-300/25 px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
-                        Owner
+                        Capitaine
                       </span>
                     )}
                   </div>

@@ -449,10 +449,10 @@ export const DEMO_SEASON_TITLES: SeasonTitle[] = [
     category_code: 'regularity',
     bonus_title: 'Métronome de la saison',
     bonus_player_id: 'p-laurence',
-    bonus_metric: 'σ 0.41',
+    bonus_metric: 'Écart ±0.4',
     malus_title: 'Grand Huit',
     malus_player_id: 'p-pierre',
-    malus_metric: 'σ 0.89',
+    malus_metric: 'Écart ±0.9',
   },
 ];
 

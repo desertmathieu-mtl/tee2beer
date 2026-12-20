@@ -35,7 +35,7 @@ export const PROFILE_BADGE_GROUPS: BadgeGroupConfig[] = [
   {
     id: 'auto_bonus',
     title: 'Trophées automatiques',
-    subtitle: 'Calculés par Supabase',
+    subtitle: 'Attribués automatiquement',
     codes: [
       'stroke_winner',
       'match_play_king',
@@ -48,7 +48,7 @@ export const PROFILE_BADGE_GROUPS: BadgeGroupConfig[] = [
   {
     id: 'auto_malus',
     title: 'Malus automatiques',
-    subtitle: 'Calculés par Supabase',
+    subtitle: 'Attribués automatiquement',
     codes: [
       'red_lantern',
       'duel_victim',

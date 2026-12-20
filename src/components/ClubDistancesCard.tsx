@@ -131,7 +131,7 @@ export function ClubDistancesCard({
           ? { kind: 'ok', text: 'Distances de ton sac enregistrées.' }
           : {
               kind: 'info',
-              text: 'Distances sauvegardées sur cet appareil (en attente de la migration SQL).',
+              text: 'Distances enregistrées sur cet appareil.',
             }
       );
     } catch (err) {

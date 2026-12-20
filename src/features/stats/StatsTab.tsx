@@ -5,7 +5,7 @@ import type {
   PlayerStat,
   SeasonTitle,
 } from '../../lib/database.types';
-import { formatDecimal, getInitials } from '../../lib/format';
+import { formatDecimal, formatMetricDisplay, getInitials } from '../../lib/format';
 import { APP_ICONS, getSeasonTitleBadgeCodes } from '../../lib/iconRegistry';
 import { BadgeMedallion } from '../../components/BadgeMedallion';
 import { BadgePill } from '../../components/BadgePill';
@@ -87,7 +87,7 @@ export function StatsTab({
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
-              Classement officiel • Calculs serveur Supabase
+              Classement officiel du groupe
             </p>
             <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
               Palmarès &amp; Duels
@@ -479,7 +479,7 @@ export function StatsTab({
                           bonusUnlocked ? 'text-emerald-700' : 'text-slate-400'
                         }`}
                       >
-                        {item.bonus_metric ?? '—'}
+                        {item.bonus_metric ? formatMetricDisplay(item.bonus_metric) : '—'}
                       </p>
                     </div>
                   </button>
@@ -537,7 +537,7 @@ export function StatsTab({
                           malusUnlocked ? 'text-rose-600' : 'text-slate-400'
                         }`}
                       >
-                        {item.malus_metric ?? '—'}
+                        {item.malus_metric ? formatMetricDisplay(item.malus_metric) : '—'}
                       </p>
                     </div>
                   </button>
