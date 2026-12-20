@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Plus, UserPlus, Users } from 'lucide-react';
+import { Plus, UserPlus } from 'lucide-react';
+import { APP_ICONS } from '../lib/iconRegistry';
+
+const Users = APP_ICONS.groups;
 import type { Group } from '../lib/database.types';
 
 interface GroupOnboardingCardProps {

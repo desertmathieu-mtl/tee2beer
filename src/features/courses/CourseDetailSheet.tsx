@@ -1,19 +1,23 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Beer,
   Calendar,
   ExternalLink,
-  Flag,
   Globe,
   Loader2,
   LocateFixed,
-  MapPin,
   MessageSquarePlus,
-  Navigation,
-  Star,
-  Trophy,
 } from 'lucide-react';
+import { APP_ICONS } from '../../lib/iconRegistry';
+
+const {
+  beer: Beer,
+  navRounds: Flag,
+  navCourses: MapPin,
+  navigation: Navigation,
+  star: Star,
+  navStats: Trophy,
+} = APP_ICONS;
 import type {
   Course,
   CourseReview,

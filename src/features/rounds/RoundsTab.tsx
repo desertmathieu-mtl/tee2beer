@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, ChevronRight, Crown, Flag, Plus, Sparkles } from 'lucide-react';
+import { Calendar, ChevronRight, Plus } from 'lucide-react';
 import type {
   Course,
   Hole,
@@ -11,9 +11,14 @@ import type {
 } from '../../lib/database.types';
 import type { SaveRoundPayload } from '../../hooks/useTee2BeerData';
 import { BADGE_META, formatDateFr, formatDecimal, formatRelativePar } from '../../lib/format';
+import { APP_ICONS } from '../../lib/iconRegistry';
 import { BadgePill } from '../../components/BadgePill';
 import { RoundDetailSheet } from './RoundDetailSheet';
 import { RoundEditorModal } from './RoundEditorModal';
+
+const StrokePlayIcon = APP_ICONS.strokePlay;
+const RoundsFlagIcon = APP_ICONS.navRounds;
+const GroupSparklesIcon = APP_ICONS.bonusFallback;
 
 interface RoundsTabProps {
   groupName: string;
@@ -158,7 +163,7 @@ export function RoundsTab({
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-200">
-              <Sparkles className="h-3.5 w-3.5" />
+              <GroupSparklesIcon className="h-3.5 w-3.5" />
               {groupName}
             </span>
             <h1 className="font-display mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -215,7 +220,7 @@ export function RoundsTab({
         >
           {filteredRounds.length === 0 ? (
             <div className="fun-card rounded-3xl border-dashed p-8 text-center">
-              <Flag className="mx-auto h-9 w-9 text-emerald-500/60" />
+              <RoundsFlagIcon className="mx-auto h-9 w-9 text-emerald-500/60" />
               <p className="mt-3 text-sm font-bold text-[var(--color-ink)]">
                 Aucune partie enregistrée
               </p>
@@ -303,7 +308,7 @@ export function RoundsTab({
                             <div className="flex min-w-0 items-center gap-2">
                               <span className="score-mono flex w-4 shrink-0 justify-center text-[11px] font-extrabold text-[var(--color-muted)]">
                                 {isWinner ? (
-                                  <Crown className="h-3.5 w-3.5 text-amber-500" />
+                                  <StrokePlayIcon className="h-3.5 w-3.5 text-amber-500" />
                                 ) : (
                                   `${index + 1}.`
                                 )}
@@ -389,7 +394,7 @@ export function RoundsTab({
             })()
           ) : (
             <div className="fun-card rounded-3xl p-10 text-center">
-              <Flag className="mx-auto h-10 w-10 text-emerald-500/50" />
+              <RoundsFlagIcon className="mx-auto h-10 w-10 text-emerald-500/50" />
               <p className="mt-3 font-display text-base font-extrabold text-[var(--color-ink)]">
                 Sélectionne une partie
               </p>

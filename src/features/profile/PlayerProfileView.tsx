@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight, Crown, Swords, Trophy } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type {
   BadgeCode,
   ClubDistances,
@@ -14,10 +14,16 @@ import type {
 } from '../../lib/database.types';
 import { formatDecimal, getInitials } from '../../lib/format';
 import { computePlayerHolePerformance } from '../../lib/holeStats';
-import { BadgePill, GolfFlagHoleIcon } from '../../components/BadgePill';
+import { APP_ICONS } from '../../lib/iconRegistry';
+import { BadgePill } from '../../components/BadgePill';
 import { BadgeTrophyWall } from '../../components/BadgeTrophyWall';
 import { ClubDistancesCard } from '../../components/ClubDistancesCard';
 import { HolePerformanceCard } from '../../components/HolePerformanceCard';
+
+const StrokePlayIcon = APP_ICONS.strokePlay;
+const MatchPlayIcon = APP_ICONS.matchPlay;
+const DuelsIcon = APP_ICONS.duels;
+const TrophyIcon = APP_ICONS.navStats;
 
 interface PlayerProfileViewProps {
   player: Player;
@@ -256,7 +262,7 @@ export function PlayerProfileView({
       <div className="fun-card space-y-4 rounded-3xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-amber-500" />
+            <TrophyIcon className="h-5 w-5 text-amber-500" />
             <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
               {embedded ? 'Mes statistiques' : `Statistiques de ${player.display_name}`}
             </h2>
@@ -335,7 +341,7 @@ export function PlayerProfileView({
               Stroke Play
             </p>
             <p className="score-mono mt-1 inline-flex items-center justify-center gap-1 text-xl font-extrabold text-amber-700">
-              <Crown className="h-4 w-4 text-amber-500" />
+              <StrokePlayIcon className="h-4 w-4 text-amber-500" />
               {stat?.stroke_wins ?? 0}
             </p>
           </div>
@@ -345,7 +351,7 @@ export function PlayerProfileView({
               Match Play
             </p>
             <p className="score-mono mt-1 inline-flex items-center justify-center gap-1 text-xl font-extrabold text-sky-700">
-              <GolfFlagHoleIcon className="h-4 w-4" />
+              <MatchPlayIcon className="h-4 w-4" />
               {stat?.hole_play_wins ?? 0}
             </p>
           </div>
@@ -372,7 +378,7 @@ export function PlayerProfileView({
       {/* Duels face-à-face du joueur */}
       <div className="fun-card rounded-3xl p-4 sm:p-5">
         <div className="flex items-center gap-2">
-          <Swords className="h-5 w-5 text-sky-600" />
+          <DuelsIcon className="h-5 w-5 text-sky-600" />
           <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
             Bilan en duels
           </h3>

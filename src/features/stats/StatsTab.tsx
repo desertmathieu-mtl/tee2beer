@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Crown, Medal, ShieldAlert, Sparkles, Swords, Trophy } from 'lucide-react';
+import { X } from 'lucide-react';
 import type {
   BadgeCode,
   HeadToHeadDuel,
@@ -10,7 +10,16 @@ import type {
   SeasonTitle,
 } from '../../lib/database.types';
 import { BADGE_META, formatDecimal, getInitials } from '../../lib/format';
+import { APP_ICONS, getSeasonTitleBadgeCodes } from '../../lib/iconRegistry';
+import { BadgeMedallion } from '../../components/BadgeMedallion';
 import { BadgePill } from '../../components/BadgePill';
+
+const AwardIcon = APP_ICONS.awards;
+const StrokePlayIcon = APP_ICONS.strokePlay;
+const MatchPlayIcon = APP_ICONS.matchPlay;
+const DuelsIcon = APP_ICONS.duels;
+const MedalIcon = APP_ICONS.medal;
+const TrophyIcon = APP_ICONS.navStats;
 
 interface StatsTabProps {
   groupId: string;
@@ -39,6 +48,7 @@ export function StatsTab({
 }: StatsTabProps) {
   const [season, setSeason] = useState<number>(0);
   const [selectedDuelPlayerId, setSelectedDuelPlayerId] = useState<string>('all');
+  const [inspectedBadgeCode, setInspectedBadgeCode] = useState<BadgeCode | null>(null);
 
   const availableSeasons = useMemo(() => {
     const yrs = new Set<number>(DEFAULT_SEASONS);
@@ -103,6 +113,8 @@ export function StatsTab({
     );
   }, [rounds, roundBadges, season]);
 
+  const inspectedMeta = inspectedBadgeCode ? BADGE_META[inspectedBadgeCode] : null;
+
   return (
     <section className="space-y-5">
       {/* Bannière Hero Fun */}
@@ -114,7 +126,7 @@ export function StatsTab({
               Classement officiel • Calculs serveur Supabase
             </p>
             <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Palmarès & Duels
+              Palmarès &amp; Duels
             </h1>
           </div>
 
@@ -174,7 +186,7 @@ export function StatsTab({
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${podiumStyles.badge}`}
                   >
-                    <Medal className="h-3.5 w-3.5" />
+                    <MedalIcon className="h-3.5 w-3.5" />
                     {podiumStyles.label}
                   </span>
                   {st.handicap_index !== null && (
@@ -218,7 +230,7 @@ export function StatsTab({
       <div className="fun-card overflow-hidden rounded-3xl">
         <div className="flex items-center justify-between border-b border-[var(--color-hairline)] px-4 py-3.5 sm:px-5">
           <div className="flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-amber-500" />
+            <TrophyIcon className="h-4 w-4 text-amber-500" />
             <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
               Classement du groupe
             </h2>
@@ -307,13 +319,13 @@ export function StatsTab({
                         </td>
                         <td className="score-mono px-3 py-3 text-right font-extrabold text-emerald-700">
                           <span className="inline-flex items-center gap-1">
-                            <Crown className="h-3.5 w-3.5 text-amber-500" />
+                            <StrokePlayIcon className="h-3.5 w-3.5 text-amber-500" />
                             {st.stroke_wins}
                           </span>
                         </td>
                         <td className="score-mono px-4 py-3 text-right font-extrabold text-sky-700">
                           <span className="inline-flex items-center gap-1">
-                            <Swords className="h-3.5 w-3.5" />
+                            <MatchPlayIcon className="h-3.5 w-3.5" />
                             {st.hole_play_wins}
                           </span>
                         </td>
@@ -390,7 +402,7 @@ export function StatsTab({
                           Stroke Play
                         </p>
                         <p className="score-mono inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700">
-                          <Crown className="h-3 w-3 text-amber-500" />
+                          <StrokePlayIcon className="h-3.5 w-3.5 text-amber-500" />
                           {st.stroke_wins}
                         </p>
                       </div>
@@ -399,7 +411,7 @@ export function StatsTab({
                           Match Play
                         </p>
                         <p className="score-mono inline-flex items-center gap-1 text-xs font-extrabold text-sky-700">
-                          <Swords className="h-3 w-3" />
+                          <MatchPlayIcon className="h-3.5 w-3.5" />
                           {st.hole_play_wins}
                         </p>
                       </div>
@@ -412,13 +424,23 @@ export function StatsTab({
         )}
       </div>
 
-      {/* 2. Titres de saison (Bonus ↔ Malus) — Grille 2 colonnes sur Desktop */}
+      {/* 2. Titres de saison (Bonus ↔ Malus) — Médaillons ronds colorés façon Profil */}
       <div className="fun-card rounded-3xl p-4 sm:p-5">
-        <div className="flex items-center gap-2">
-          <Award className="h-5 w-5 text-emerald-600" />
-          <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-            Titres de saison (Bonus ↔ Malus)
-          </h2>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <AwardIcon className="h-5 w-5 text-emerald-600" />
+              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                Titres de saison (Bonus ↔ Malus)
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--color-muted)]">
+              Médaillons colorés pour les titulaires de la période, grisés tant que non attribués.
+            </p>
+          </div>
+          <span className="rounded-full bg-[var(--color-linen)] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
+            {season === 0 ? 'Toutes saisons' : `Saison ${season}`}
+          </span>
         </div>
 
         {seasonTitles.length === 0 ? (
@@ -426,51 +448,134 @@ export function StatsTab({
             Aucun titre calculé pour cette période.
           </p>
         ) : (
-          <div className="mt-3.5 grid grid-cols-1 gap-3 xl:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
             {seasonTitles.map((item) => {
+              const badgeCodes = getSeasonTitleBadgeCodes(item.category_code);
+              const bonusUnlocked = Boolean(item.bonus_player_id);
+              const malusUnlocked = Boolean(item.malus_player_id);
               const bonusName = item.bonus_player_id
                 ? playersById[item.bonus_player_id]?.display_name ?? '—'
-                : '—';
+                : 'Non attribué';
               const malusName = item.malus_player_id
                 ? playersById[item.malus_player_id]?.display_name ?? '—'
-                : '—';
+                : 'Non attribué';
 
               return (
-                <div key={item.category_code} className="grid grid-cols-2 gap-2">
+                <div key={item.category_code} className="grid grid-cols-2 gap-2.5">
+                  {/* Carte Titre Bonus */}
                   <button
                     type="button"
-                    disabled={!item.bonus_player_id}
+                    disabled={!bonusUnlocked}
                     onClick={() => item.bonus_player_id && onSelectPlayer?.(item.bonus_player_id)}
-                    className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-3.5 text-left transition hover:border-emerald-400 disabled:cursor-default"
+                    className={`group flex min-h-[146px] flex-col items-center justify-between rounded-2xl border p-3 text-center transition sm:p-3.5 ${
+                      bonusUnlocked
+                        ? 'border-emerald-200/90 bg-gradient-to-b from-emerald-50/75 to-white hover:border-emerald-400 hover:shadow-xs'
+                        : 'border-dashed border-slate-200 bg-slate-50/70 disabled:cursor-default'
+                    }`}
                   >
-                    <div className="flex items-start gap-1.5 text-[11px] font-extrabold leading-tight text-emerald-800">
-                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>{item.bonus_title}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${
+                        bonusUnlocked
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-200/70 text-slate-500'
+                      }`}
+                    >
+                      Bonus
+                    </span>
+
+                    <div className="my-2">
+                      <BadgeMedallion
+                        code={badgeCodes?.bonus}
+                        polarity="bonus"
+                        unlocked={bonusUnlocked}
+                        size="md"
+                        interactiveHover={bonusUnlocked}
+                      />
                     </div>
-                    <p className="mt-2 truncate font-display text-base font-extrabold text-[var(--color-ink)]">
-                      {bonusName}
-                    </p>
-                    <p className="score-mono mt-0.5 text-[11px] font-bold text-emerald-700">
-                      {item.bonus_metric ?? '—'}
-                    </p>
+
+                    <div className="w-full min-w-0 space-y-1">
+                      <p
+                        className={`line-clamp-2 text-[11px] font-extrabold leading-tight sm:text-xs ${
+                          bonusUnlocked ? 'text-emerald-900' : 'text-slate-400'
+                        }`}
+                      >
+                        {item.bonus_title}
+                      </p>
+                      <p
+                        className={`truncate font-display text-sm font-extrabold sm:text-base ${
+                          bonusUnlocked
+                            ? 'text-[var(--color-ink)] underline decoration-emerald-400/60 underline-offset-2 group-hover:text-emerald-700'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {bonusName}
+                      </p>
+                      <p
+                        className={`score-mono truncate text-[11px] font-bold ${
+                          bonusUnlocked ? 'text-emerald-700' : 'text-slate-400'
+                        }`}
+                      >
+                        {item.bonus_metric ?? '—'}
+                      </p>
+                    </div>
                   </button>
 
+                  {/* Carte Titre Malus */}
                   <button
                     type="button"
-                    disabled={!item.malus_player_id}
+                    disabled={!malusUnlocked}
                     onClick={() => item.malus_player_id && onSelectPlayer?.(item.malus_player_id)}
-                    className="rounded-2xl border border-rose-200 bg-rose-50/75 p-3.5 text-left transition hover:border-rose-400 disabled:cursor-default"
+                    className={`group flex min-h-[146px] flex-col items-center justify-between rounded-2xl border p-3 text-center transition sm:p-3.5 ${
+                      malusUnlocked
+                        ? 'border-rose-200/90 bg-gradient-to-b from-rose-50/75 to-white hover:border-rose-400 hover:shadow-xs'
+                        : 'border-dashed border-slate-200 bg-slate-50/70 disabled:cursor-default'
+                    }`}
                   >
-                    <div className="flex items-start gap-1.5 text-[11px] font-extrabold leading-tight text-rose-700">
-                      <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
-                      <span>{item.malus_title}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${
+                        malusUnlocked
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-slate-200/70 text-slate-500'
+                      }`}
+                    >
+                      Malus
+                    </span>
+
+                    <div className="my-2">
+                      <BadgeMedallion
+                        code={badgeCodes?.malus}
+                        polarity="malus"
+                        unlocked={malusUnlocked}
+                        size="md"
+                        interactiveHover={malusUnlocked}
+                      />
                     </div>
-                    <p className="mt-2 truncate font-display text-base font-extrabold text-[var(--color-ink)]">
-                      {malusName}
-                    </p>
-                    <p className="score-mono mt-0.5 text-[11px] font-bold text-rose-600">
-                      {item.malus_metric ?? '—'}
-                    </p>
+
+                    <div className="w-full min-w-0 space-y-1">
+                      <p
+                        className={`line-clamp-2 text-[11px] font-extrabold leading-tight sm:text-xs ${
+                          malusUnlocked ? 'text-rose-800' : 'text-slate-400'
+                        }`}
+                      >
+                        {item.malus_title}
+                      </p>
+                      <p
+                        className={`truncate font-display text-sm font-extrabold sm:text-base ${
+                          malusUnlocked
+                            ? 'text-[var(--color-ink)] underline decoration-rose-400/60 underline-offset-2 group-hover:text-rose-700'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {malusName}
+                      </p>
+                      <p
+                        className={`score-mono truncate text-[11px] font-bold ${
+                          malusUnlocked ? 'text-rose-600' : 'text-slate-400'
+                        }`}
+                      >
+                        {item.malus_metric ?? '—'}
+                      </p>
+                    </div>
                   </button>
                 </div>
               );
@@ -479,53 +584,146 @@ export function StatsTab({
         )}
       </div>
 
-      {/* 3 & 4. Compteurs de badges + Duels face-à-face côte à côte sur Desktop */}
+      {/* 3 & 4. Compteur de badges (médaillons fun) + Duels face-à-face côte à côte sur Desktop */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
-        {/* Compteurs de badges */}
-        <div className="fun-card rounded-3xl p-4 sm:p-5">
-          <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-            Compteur de badges
-          </h2>
-          <p className="mt-0.5 text-xs text-[var(--color-muted)]">
-            Cumul des badges Bonus (vert) et Malus (corail) sur la période
-          </p>
+        {/* Compteurs de badges façon vitrine Profil */}
+        <div className="fun-card space-y-3.5 rounded-3xl p-4 sm:p-5">
+          <div>
+            <div className="flex items-center gap-2">
+              <AwardIcon className="h-5 w-5 text-emerald-600" />
+              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                Compteur de badges
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--color-muted)]">
+              Cumul des médaillons Bonus et Malus — appuie sur un badge pour voir sa règle.
+            </p>
+          </div>
+
+          {/* Détail inline du médaillon inspecté (tactile + clavier, zéro modale) */}
+          {inspectedBadgeCode && inspectedMeta && (
+            <div
+              className={`flex items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-xs ${
+                inspectedMeta.polarity === 'bonus'
+                  ? 'border-emerald-200 bg-emerald-50/80'
+                  : 'border-rose-200 bg-rose-50/80'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <BadgeMedallion
+                  code={inspectedBadgeCode}
+                  polarity={inspectedMeta.polarity}
+                  unlocked
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-display text-xs font-extrabold text-[var(--color-ink)]">
+                      {inspectedMeta.label}
+                    </span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${
+                        inspectedMeta.polarity === 'bonus'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-rose-100 text-rose-700'
+                      }`}
+                    >
+                      {inspectedMeta.polarity === 'bonus' ? 'Bonus' : 'Malus'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
+                    {inspectedMeta.description}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedBadgeCode(null)}
+                aria-label="Fermer le détail du badge"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[var(--color-muted)] ring-1 ring-slate-200 transition hover:text-[var(--color-ink)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {badgeCountersByPlayer.length === 0 ? (
-            <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
+            <p className="rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
               Aucun badge attribué sur cette période.
             </p>
           ) : (
-            <div className="mt-3.5 space-y-2.5">
+            <div className="space-y-3">
               {badgeCountersByPlayer.map(([playerId, counts]) => {
                 const player = playersById[playerId];
-                const codes = Object.entries(counts.byCode) as Array<[BadgeCode, number]>;
+                const codes = (Object.entries(counts.byCode) as Array<[BadgeCode, number]>).sort(
+                  (a, b) => {
+                    const polA = BADGE_META[a[0]].polarity === 'bonus' ? 0 : 1;
+                    const polB = BADGE_META[b[0]].polarity === 'bonus' ? 0 : 1;
+                    if (polA !== polB) return polA - polB;
+                    return b[1] - a[1];
+                  }
+                );
+
                 return (
-                  <div key={playerId} className="rounded-2xl bg-[var(--color-linen)] p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div
+                    key={playerId}
+                    className="rounded-2xl border border-[var(--color-hairline)]/80 bg-[var(--color-linen)]/75 p-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => onSelectPlayer?.(playerId)}
-                        className="font-display text-sm font-extrabold text-[var(--color-ink)] underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
+                        className="inline-flex min-h-[36px] items-center gap-2 text-left"
                       >
-                        {player?.display_name ?? 'Joueur'}
+                        <span className="hero-fairway flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[11px] font-extrabold text-white shadow-2xs">
+                          {getInitials(player?.display_name ?? 'J')}
+                        </span>
+                        <span className="font-display text-sm font-extrabold text-[var(--color-ink)] underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700">
+                          {player?.display_name ?? 'Joueur'}
+                        </span>
                       </button>
-                      <div className="score-mono flex items-center gap-2 text-[11px] font-extrabold">
-                        <span className="text-emerald-700">+{counts.bonusTotal} Bonus</span>
-                        <span className="text-slate-300">•</span>
-                        <span className="text-rose-600">{counts.malusTotal} Malus</span>
+
+                      <div className="score-mono flex items-center gap-1.5 text-[11px] font-extrabold">
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">
+                          +{counts.bonusTotal} Bonus
+                        </span>
+                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-rose-700">
+                          {counts.malusTotal} Malus
+                        </span>
                       </div>
                     </div>
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+
+                    <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-4">
                       {codes.map(([code, qty]) => {
                         const meta = BADGE_META[code];
+                        const isSelected = inspectedBadgeCode === code;
                         return (
-                          <BadgePill
+                          <button
                             key={code}
-                            kind={meta.polarity}
-                            code={code}
-                            label={`${meta.shortLabel} ×${qty}`}
-                            title={meta.description}
-                          />
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() =>
+                              setInspectedBadgeCode((prev) => (prev === code ? null : code))
+                            }
+                            title={`${meta.label} — ${meta.description}`}
+                            className={`group flex flex-col items-center rounded-2xl p-1.5 text-center transition ${
+                              isSelected
+                                ? 'bg-white ring-2 ring-emerald-400'
+                                : 'hover:bg-white/80'
+                            }`}
+                          >
+                            <BadgeMedallion
+                              code={code}
+                              polarity={meta.polarity}
+                              unlocked
+                              count={qty}
+                              size="md"
+                              interactiveHover
+                            />
+                            <span className="mt-1.5 line-clamp-2 text-[10px] font-extrabold leading-tight text-[var(--color-ink)] sm:text-[11px]">
+                              {meta.shortLabel}
+                            </span>
+                          </button>
                         );
                       })}
                     </div>
@@ -540,7 +738,7 @@ export function StatsTab({
         <div className="fun-card rounded-3xl p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Swords className="h-5 w-5 text-sky-600" />
+              <DuelsIcon className="h-5 w-5 text-sky-600" />
               <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
                 Duels face-à-face
               </h2>

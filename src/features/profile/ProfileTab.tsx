@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  Award,
   Check,
   ChevronRight,
   Copy,
@@ -9,10 +8,11 @@ import {
   Plus,
   Shield,
   Smartphone,
-  UserCog,
   UserPlus,
-  Users,
 } from 'lucide-react';
+import { APP_ICONS } from '../../lib/iconRegistry';
+
+const { awards: Award, accountSettings: UserCog, groups: Users } = APP_ICONS;
 import type {
   ClubDistances,
   Group,

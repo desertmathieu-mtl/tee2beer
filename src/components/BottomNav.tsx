@@ -1,20 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Award,
-  Camera,
-  ChevronDown,
-  Flag,
-  LogOut,
-  MapPin,
-  RefreshCw,
-  Trophy,
-  User,
-  UserCog,
-  Users,
-} from 'lucide-react';
+import { ChevronDown, LogOut, RefreshCw } from 'lucide-react';
 import type { ActiveTab, Group, Player, ProfileSection } from '../lib/database.types';
 import type { PlayerAvatarConfig } from '../lib/avatar';
+import { APP_ICONS, type IconComponent } from '../lib/iconRegistry';
 import { PlayerAvatar } from './PlayerAvatar';
+
+const AccountSettingsIcon = APP_ICONS.accountSettings;
+const AwardsIcon = APP_ICONS.awards;
+const GroupsIcon = APP_ICONS.groups;
 
 interface NavProps {
   activeTab: ActiveTab;
@@ -39,14 +32,14 @@ interface TopBarProps extends NavProps {
 export const NAV_ITEMS: Array<{
   id: ActiveTab;
   label: string;
-  icon: typeof Flag;
+  icon: IconComponent;
   featured?: boolean;
 }> = [
-  { id: 'rounds', label: 'Parties', icon: Flag },
-  { id: 'courses', label: 'Parcours', icon: MapPin },
-  { id: 'scan', label: 'Scanner', icon: Camera, featured: true },
-  { id: 'stats', label: 'Palmarès', icon: Trophy },
-  { id: 'profile', label: 'Golfeur', icon: User },
+  { id: 'rounds', label: 'Parties', icon: APP_ICONS.navRounds },
+  { id: 'courses', label: 'Parcours', icon: APP_ICONS.navCourses },
+  { id: 'scan', label: 'Scanner', icon: APP_ICONS.navScan, featured: true },
+  { id: 'stats', label: 'Palmarès', icon: APP_ICONS.navStats },
+  { id: 'profile', label: 'Golfeur', icon: APP_ICONS.navProfile },
 ];
 
 /**
@@ -297,7 +290,7 @@ export function AppHeader({
                       }`}
                     >
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100/80 text-emerald-700">
-                        <UserCog className="h-4 w-4" />
+                        <AccountSettingsIcon className="h-4 w-4" />
                       </span>
                       <span className="min-w-0">
                         <span className="block text-xs font-extrabold">Mon profil</span>
@@ -319,7 +312,7 @@ export function AppHeader({
                       }`}
                     >
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700">
-                        <Award className="h-4 w-4" />
+                        <AwardsIcon className="h-4 w-4" />
                       </span>
                       <span className="min-w-0">
                         <span className="block text-xs font-extrabold">Golfeur</span>
@@ -341,7 +334,7 @@ export function AppHeader({
                       }`}
                     >
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100/80 text-sky-700">
-                        <Users className="h-4 w-4" />
+                        <GroupsIcon className="h-4 w-4" />
                       </span>
                       <span className="min-w-0">
                         <span className="block text-xs font-extrabold">Mes groupes</span>

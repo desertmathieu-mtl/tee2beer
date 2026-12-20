@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Check, Pencil, Ruler, X } from 'lucide-react';
+import { Check, Pencil, X } from 'lucide-react';
 import type { ClubDistances, ClubKey } from '../lib/database.types';
 import { CLUB_CATALOG, computeClubRange, sanitizeClubDistances } from '../lib/clubs';
-import { GolfFlagHoleIcon } from './BadgePill';
+import { APP_ICONS } from '../lib/iconRegistry';
+
+const ClubsIcon = APP_ICONS.clubs;
+const FlagHoleIcon = APP_ICONS.matchPlay;
 
 interface ClubDistancesCardProps {
   distances: ClubDistances | null | undefined;
@@ -17,29 +20,21 @@ function getClubColors(family: 'wood' | 'hybrid' | 'iron' | 'wedge') {
       return {
         chip: 'bg-amber-100 text-amber-900 ring-amber-200',
         bar: 'bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500',
-        arc: '#d97706',
-        flag: 'text-amber-600',
       };
     case 'hybrid':
       return {
         chip: 'bg-sky-100 text-sky-900 ring-sky-200',
         bar: 'bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500',
-        arc: '#2563eb',
-        flag: 'text-sky-600',
       };
     case 'iron':
       return {
         chip: 'bg-emerald-100 text-emerald-900 ring-emerald-200',
         bar: 'bg-gradient-to-r from-emerald-400 via-emerald-500 to-teal-600',
-        arc: '#059669',
-        flag: 'text-emerald-600',
       };
     case 'wedge':
       return {
         chip: 'bg-teal-100 text-teal-900 ring-teal-200',
         bar: 'bg-gradient-to-r from-teal-400 via-teal-500 to-cyan-600',
-        arc: '#0d9488',
-        flag: 'text-teal-600',
       };
   }
 }
@@ -155,7 +150,7 @@ export function ClubDistancesCard({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Ruler className="h-5 w-5 text-emerald-600" />
+            <ClubsIcon className="h-5 w-5 text-emerald-600" />
             <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
               {canEdit ? 'Mon sac & distances' : `Sac & distances de ${playerName}`}
             </h3>
@@ -283,7 +278,7 @@ export function ClubDistancesCard({
         </form>
       ) : filledClubs.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-emerald-200 bg-[var(--color-linen)]/70 p-6 text-center">
-          <GolfFlagHoleIcon className="mx-auto h-7 w-7 text-emerald-600/70" />
+          <FlagHoleIcon className="mx-auto h-7 w-7 text-emerald-600/70" />
           <p className="mt-2 text-xs font-bold text-[var(--color-ink)]">
             {canEdit
               ? 'Aucune distance de club renseignée pour le moment.'
@@ -338,7 +333,7 @@ export function ClubDistancesCard({
                 className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-emerald-700 shadow-xs ring-1 ring-emerald-200"
                 title={`Objectif (${maxScale} vg)`}
               >
-                <GolfFlagHoleIcon className="h-5 w-5" />
+                <FlagHoleIcon className="h-5 w-5" />
               </span>
             </div>
 
@@ -350,16 +345,14 @@ export function ClubDistancesCard({
             </div>
           </div>
 
-          {/* Lignes de chaque club : plage remplie ±10 % + courbe en pointillé vers le drapeau */}
-          <div className="space-y-2.5">
+          {/* Lignes de chaque club : plage remplie ±10 % et repère central sur la cible */}
+          <div className="space-y-2">
             {filledClubs.map(({ club, range }) => {
               const colors = getClubColors(club.family);
               const minPct = Math.max(0, Math.min(100, (range.min / maxScale) * 100));
               const maxPct = Math.max(minPct + 2, Math.min(100, (range.max / maxScale) * 100));
               const targetPct = Math.max(minPct, Math.min(maxPct, (range.target / maxScale) * 100));
               const widthPct = Math.max(3, maxPct - minPct);
-              // Hauteur du sommet de l'arc parabolique (plus petit y = plus haut)
-              const ctrlY = Math.round(22 - club.arcHeight * 19);
 
               return (
                 <div
@@ -391,54 +384,23 @@ export function ClubDistancesCard({
                       </div>
                     </div>
 
-                    {/* Piste graphique : courbe en pointillé + barre remplie ±10 % + drapeau */}
-                    <div className="relative h-11 w-full shrink-0 sm:h-10 sm:w-auto sm:min-w-0 sm:flex-1">
-                      {/* Courbe en pointillé partant de la gauche jusqu'au drapeau à droite */}
-                      <svg
-                        viewBox="0 0 100 32"
-                        preserveAspectRatio="none"
-                        className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d={`M 1 25 Q ${(targetPct * 0.52).toFixed(1)} ${ctrlY} ${targetPct.toFixed(1)} 23`}
-                          fill="none"
-                          stroke={colors.arc}
-                          strokeOpacity={0.55}
-                          strokeWidth="1.6"
-                          strokeDasharray="3.5 3.5"
-                          strokeLinecap="round"
-                          vectorEffect="non-scaling-stroke"
-                        />
-                      </svg>
-
+                    {/* Piste graphique : barre remplie ±10 % + repère cible */}
+                    <div className="relative flex h-5 w-full shrink-0 items-center sm:w-auto sm:min-w-0 sm:flex-1">
                       {/* Rail de fond */}
-                      <div className="absolute bottom-1.5 left-0 right-0 h-3 rounded-full bg-slate-200/80" />
-
-                      {/* Point de départ gauche (tee) */}
-                      <span className="absolute bottom-[9px] left-0 h-1.5 w-1.5 rounded-full bg-slate-500" />
+                      <div className="h-3 w-full rounded-full bg-slate-200/80" />
 
                       {/* Ligne remplie couvrant exactement ±10 % de la distance */}
                       <div
                         style={{ left: `${minPct}%`, width: `${widthPct}%` }}
                         title={`${club.label} : ${range.min} à ${range.max} vg (cible ${range.target} vg)`}
-                        className={`absolute bottom-1.5 h-3 rounded-full shadow-2xs ${colors.bar}`}
+                        className={`absolute h-3 rounded-full shadow-2xs ${colors.bar}`}
                       />
 
                       {/* Repère central sur la distance cible exacte */}
                       <span
                         style={{ left: `${targetPct}%` }}
-                        className="pointer-events-none absolute bottom-1 h-4 w-0.5 -translate-x-1/2 rounded-full bg-white shadow-xs ring-1 ring-slate-900/20"
+                        className="pointer-events-none absolute h-4 w-0.5 -translate-x-1/2 rounded-full bg-white shadow-xs ring-1 ring-slate-900/20"
                       />
-
-                      {/* Drapeau de golf au point d'arrivée de la courbe */}
-                      <span
-                        style={{ left: `${Math.min(97, targetPct)}%` }}
-                        className={`pointer-events-none absolute bottom-4 -translate-x-1/2 ${colors.flag}`}
-                        aria-hidden="true"
-                      >
-                        <GolfFlagHoleIcon className="h-4 w-4 drop-shadow-2xs" />
-                      </span>
                     </div>
 
                     {/* Valeur cible + plage ±10 % sur Desktop */}

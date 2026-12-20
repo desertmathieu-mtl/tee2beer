@@ -1,6 +1,9 @@
-import { BarChart3, Sparkles } from 'lucide-react';
 import type { PlayerHolePerformance, TrackedPar } from '../lib/holeStats';
 import { formatDecimal } from '../lib/format';
+import { APP_ICONS } from '../lib/iconRegistry';
+
+const HolePerfIcon = APP_ICONS.holePerformance;
+const SparklesIcon = APP_ICONS.bonusFallback;
 
 interface HolePerformanceCardProps {
   performance: PlayerHolePerformance;
@@ -30,7 +33,7 @@ export function HolePerformanceCard({ performance, seasonLabel }: HolePerformanc
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-emerald-600" />
+            <HolePerfIcon className="h-5 w-5 text-emerald-600" />
             <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
               Eagles, Birdies, Pars &amp; espérance par Par
             </h3>
@@ -46,7 +49,7 @@ export function HolePerformanceCard({ performance, seasonLabel }: HolePerformanc
         {totalHoles > 0 && (
           <div className="score-mono flex flex-wrap items-center gap-1.5 text-xs font-extrabold">
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-amber-900 ring-1 ring-amber-200">
-              <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+              <SparklesIcon className="h-3.5 w-3.5 text-amber-600" />
               {totals.eagles} Eagle{totals.eagles > 1 ? 's' : ''}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-800 ring-1 ring-emerald-200">

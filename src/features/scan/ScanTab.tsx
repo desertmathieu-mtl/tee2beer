@@ -1,16 +1,18 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
-  Camera,
   CheckCircle2,
+  Link2,
   Loader2,
   LocateFixed,
-  MapPin,
+  Plus,
   RotateCcw,
   Save,
-  Sparkles,
   Upload,
 } from 'lucide-react';
+import { APP_ICONS } from '../../lib/iconRegistry';
+
+const { navScan: Camera, navCourses: MapPin, bonusFallback: Sparkles } = APP_ICONS;
 import type {
   Course,
   ManualBadgeAssignment,
@@ -19,6 +21,7 @@ import type {
   ScannedScorecard,
 } from '../../lib/database.types';
 import type { CreateCoursePayload, SaveRoundPayload } from '../../hooks/useTee2BeerData';
+import { matchScannedCourse } from '../../lib/format';
 import { ManualBadgesPicker } from '../../components/ManualBadgesPicker';
 import {
   compressScorecardImage,
@@ -50,17 +53,6 @@ function fuzzyMatchPlayer(rawName: string, players: Player[]): string {
   return starts?.id ?? '';
 }
 
-function fuzzyMatchCourse(rawName: string | null, courses: Course[]): string {
-  if (!rawName) return courses[0]?.id ?? '__new__';
-  const norm = rawName.trim().toLowerCase();
-  const match = courses.find(
-    (c) =>
-      c.name.toLowerCase().includes(norm) ||
-      norm.includes(c.name.toLowerCase().split(' ')[0] ?? '')
-  );
-  return match?.id ?? '__new__';
-}
-
 export function ScanTab({
   courses,
   players,
@@ -81,6 +73,8 @@ export function ScanTab({
 
   // État de validation humaine après scan IA
   const [scanned, setScanned] = useState<ScannedScorecard | null>(null);
+  const [courseMode, setCourseMode] = useState<'existing' | 'new'>('existing');
+  const [courseAutoMatched, setCourseAutoMatched] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [newCourseName, setNewCourseName] = useState('');
   const [newCourseAddress, setNewCourseAddress] = useState('');
@@ -99,8 +93,16 @@ export function ScanTab({
 
   function hydrateValidationForm(card: ScannedScorecard) {
     setScanned(card);
-    const matchedCourse = fuzzyMatchCourse(card.course_name, courses);
-    setSelectedCourseId(matchedCourse);
+    const matchedCourseId = matchScannedCourse(card.course_name, courses);
+    if (matchedCourseId) {
+      setCourseAutoMatched(true);
+      setCourseMode('existing');
+      setSelectedCourseId(matchedCourseId);
+    } else {
+      setCourseAutoMatched(false);
+      setCourseMode('new');
+      setSelectedCourseId(courses[0]?.id ?? '');
+    }
     setNewCourseName(card.course_name ?? '');
     setNewCourseAddress(card.course_address ?? '');
     setNewCourseCity(card.course_city ?? '');
@@ -256,7 +258,7 @@ export function ScanTab({
 
     try {
       let targetCourseId = selectedCourseId;
-      if (targetCourseId === '__new__') {
+      if (courseMode === 'new') {
         if (!newCourseName.trim()) {
           throw new Error('Indique le nom du nouveau parcours.');
         }
@@ -304,6 +306,8 @@ export function ScanTab({
           }),
         });
         targetCourseId = created.id;
+      } else if (!targetCourseId) {
+        throw new Error('Sélectionne un parcours existant ou crée un nouveau parcours.');
       }
 
       const mappedScores: SaveRoundPayload['scores'] = [];
@@ -513,33 +517,108 @@ export function ScanTab({
 
             {/* Étape 1 : Parcours & Date */}
             <div className="fun-card space-y-3 rounded-3xl p-4 sm:p-5">
-              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                1. Parcours & Date
-              </h2>
-
-              <div>
-                <label
-                  htmlFor="scan-course-select"
-                  className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
-                >
-                  Parcours
-                </label>
-                <select
-                  id="scan-course-select"
-                  value={selectedCourseId}
-                  onChange={(e) => setSelectedCourseId(e.target.value)}
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-3 py-2 text-sm font-semibold focus:border-emerald-500 focus:bg-white"
-                >
-                  {courses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                  <option value="__new__">+ Créer un nouveau parcours…</option>
-                </select>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                  1. Parcours &amp; Date
+                </h2>
+                {courseAutoMatched ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Parcours reconnu
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Parcours non reconnu
+                  </span>
+                )}
               </div>
 
-              {selectedCourseId === '__new__' && (
+              {!courseAutoMatched && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
+                  {scanned.course_name ? (
+                    <>
+                      Parcours lu sur la carte :{' '}
+                      <strong className="font-extrabold">« {scanned.course_name} »</strong> (absent
+                      de ta base). Choisis de le{' '}
+                      <strong className="font-extrabold">rattacher à un parcours existant</strong>{' '}
+                      ou de <strong className="font-extrabold">créer un nouveau parcours</strong>.
+                    </>
+                  ) : (
+                    <>
+                      Nom du parcours non détecté sur la carte. Rattache cette partie à un parcours
+                      existant ou crée un nouveau parcours ci-dessous.
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Choix explicite 1-tap : Existant vs Nouveau */}
+              <div
+                role="tablist"
+                aria-label="Choix du parcours"
+                className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)] p-1"
+              >
+                <button
+                  id="scan-course-mode-existing"
+                  type="button"
+                  role="tab"
+                  aria-selected={courseMode === 'existing'}
+                  disabled={courses.length === 0}
+                  onClick={() => {
+                    setCourseMode('existing');
+                    if (!selectedCourseId && courses[0]) {
+                      setSelectedCourseId(courses[0].id);
+                    }
+                  }}
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold transition disabled:opacity-50 ${
+                    courseMode === 'existing'
+                      ? 'bg-white text-emerald-800 shadow-xs ring-1 ring-emerald-200'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  <Link2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>Parcours existant</span>
+                </button>
+                <button
+                  id="scan-course-mode-new"
+                  type="button"
+                  role="tab"
+                  aria-selected={courseMode === 'new'}
+                  onClick={() => setCourseMode('new')}
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold transition ${
+                    courseMode === 'new'
+                      ? 'hero-fairway text-white shadow-xs'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>Nouveau parcours</span>
+                </button>
+              </div>
+
+              {courseMode === 'existing' ? (
+                <div>
+                  <label
+                    htmlFor="scan-course-select"
+                    className="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]"
+                  >
+                    Rattacher à un parcours existant ({courses.length})
+                  </label>
+                  <select
+                    id="scan-course-select"
+                    value={selectedCourseId}
+                    onChange={(e) => setSelectedCourseId(e.target.value)}
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 px-3 py-2 text-sm font-semibold focus:border-emerald-500 focus:bg-white"
+                  >
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
                 <div className="space-y-3 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3.5">
                   <div>
                     <label

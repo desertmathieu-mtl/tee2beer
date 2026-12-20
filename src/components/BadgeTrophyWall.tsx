@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Lock, Sparkles } from 'lucide-react';
+import { CheckCircle2, Lock } from 'lucide-react';
 import type { BadgeCode } from '../lib/database.types';
 import { BADGE_META } from '../lib/format';
-import { getBadgeIcon } from './BadgePill';
+import { APP_ICONS } from '../lib/iconRegistry';
+import { BadgeMedallion } from './BadgeMedallion';
 
 interface BadgeTrophyWallProps {
   countsByCode: Partial<Record<BadgeCode, number>>;
@@ -61,76 +62,8 @@ export const PROFILE_BADGE_GROUPS: BadgeGroupConfig[] = [
 
 export const ALL_PROFILE_BADGE_CODES: BadgeCode[] = PROFILE_BADGE_GROUPS.flatMap((g) => g.codes);
 
-/**
- * Palette vibrante façon MisterProno sur carte blanche cohérente avec l'ensemble Tee2Beer :
- * - Médaillons débloqués lumineux avec anneau doux et pastille de décompte très lisible.
- */
-function getUnlockedCircleClasses(code: BadgeCode): {
-  disc: string;
-  pill: string;
-} {
-  switch (code) {
-    // Coups d'éclat
-    case 'longest_drive':
-      return {
-        disc: 'bg-gradient-to-br from-amber-400 via-orange-500 to-amber-600 ring-amber-200 shadow-md shadow-amber-500/30',
-        pill: 'bg-slate-900 text-amber-300 ring-white',
-      };
-    case 'best_iron_7':
-      return {
-        disc: 'bg-gradient-to-br from-yellow-400 via-amber-500 to-orange-500 ring-yellow-200 shadow-md shadow-amber-500/30',
-        pill: 'bg-slate-900 text-yellow-300 ring-white',
-      };
-    case 'best_approach':
-      return {
-        disc: 'bg-gradient-to-br from-emerald-400 via-teal-500 to-emerald-700 ring-emerald-200 shadow-md shadow-emerald-500/30',
-        pill: 'bg-slate-900 text-emerald-300 ring-white',
-      };
-    case 'best_putter':
-      return {
-        disc: 'bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 ring-sky-200 shadow-md shadow-sky-500/30',
-        pill: 'bg-slate-900 text-sky-200 ring-white',
-      };
-    // Chaos / chambrage
-    case 'woodcutter':
-      return {
-        disc: 'bg-gradient-to-br from-rose-500 via-red-600 to-amber-700 ring-rose-200 shadow-md shadow-rose-500/30',
-        pill: 'bg-slate-900 text-rose-200 ring-white',
-      };
-    case 'sandbox':
-      return {
-        disc: 'bg-gradient-to-br from-orange-400 via-amber-600 to-rose-600 ring-orange-200 shadow-md shadow-orange-500/30',
-        pill: 'bg-slate-900 text-orange-200 ring-white',
-      };
-    case 'submarine':
-      return {
-        disc: 'bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700 ring-cyan-200 shadow-md shadow-cyan-500/30',
-        pill: 'bg-slate-900 text-cyan-200 ring-white',
-      };
-    case 'windshield_wiper':
-      return {
-        disc: 'bg-gradient-to-br from-fuchsia-500 via-rose-500 to-pink-600 ring-pink-200 shadow-md shadow-rose-500/30',
-        pill: 'bg-slate-900 text-pink-200 ring-white',
-      };
-    // Auto Bonus
-    case 'stroke_winner':
-    case 'match_play_king':
-    case 'remontada':
-    case 'sniper':
-    case 'metronome':
-    case 'clubhouse_pillar':
-      return {
-        disc: 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700 ring-emerald-200 shadow-md shadow-emerald-500/30',
-        pill: 'bg-slate-900 text-emerald-200 ring-white',
-      };
-    // Auto Malus
-    default:
-      return {
-        disc: 'bg-gradient-to-br from-rose-500 via-rose-600 to-red-700 ring-rose-200 shadow-md shadow-rose-500/30',
-        pill: 'bg-slate-900 text-rose-200 ring-white',
-      };
-  }
-}
+const AwardIcon = APP_ICONS.awards;
+const EmptySparklesIcon = APP_ICONS.bonusFallback;
 
 /**
  * Vitrine de badges ronds façon MisterProno sur carte blanche lumineuse :
@@ -181,7 +114,6 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
 
   const activeMeta = activeSelection ? BADGE_META[activeSelection] : null;
   const activeQty = activeSelection ? countsByCode[activeSelection] ?? 0 : 0;
-  const ActiveIcon = activeSelection ? getBadgeIcon(activeSelection, activeMeta?.polarity) : Award;
 
   return (
     <div className="fun-card space-y-4 rounded-3xl p-4 sm:p-5">
@@ -189,7 +121,7 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <Award className="h-5 w-5 text-emerald-600" />
+            <AwardIcon className="h-5 w-5 text-emerald-600" />
             <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
               Collection de badges
             </h3>
@@ -259,15 +191,12 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
           }`}
         >
           <div className="flex min-w-0 items-center gap-3">
-            <span
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-                activeQty > 0
-                  ? `${getUnlockedCircleClasses(activeSelection).disc} text-white ring-2`
-                  : 'border-2 border-dashed border-slate-300 bg-slate-200/70 text-slate-400'
-              }`}
-            >
-              <ActiveIcon className="h-5 w-5" />
-            </span>
+            <BadgeMedallion
+              code={activeSelection}
+              polarity={activeMeta.polarity}
+              unlocked={activeQty > 0}
+              size="sm"
+            />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <p className="font-display text-sm font-extrabold text-[var(--color-ink)]">
@@ -309,7 +238,7 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
       {/* Grilles de médaillons ronds par famille */}
       {visibleGroups.length === 0 ? (
         <div className="rounded-2xl bg-[var(--color-linen)] p-6 text-center text-xs text-[var(--color-muted)]">
-          <Sparkles className="mx-auto mb-1.5 h-5 w-5 text-slate-400" />
+          <EmptySparklesIcon className="mx-auto mb-1.5 h-5 w-5 text-slate-400" />
           {playerName ? `${playerName} n'a` : 'Tu n’as'} pas encore débloqué de badge dans ce
           filtre.
         </div>
@@ -332,8 +261,6 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
                   const qty = countsByCode[code] ?? 0;
                   const unlocked = qty > 0;
                   const isSelected = activeSelection === code;
-                  const Icon = getBadgeIcon(code, meta.polarity);
-                  const palette = getUnlockedCircleClasses(code);
 
                   return (
                     <button
@@ -348,28 +275,14 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
                           : 'hover:bg-[var(--color-linen)]/80'
                       }`}
                     >
-                      <div className="relative flex items-center justify-center">
-                        <span
-                          className={`flex h-16 w-16 items-center justify-center rounded-full transition-transform duration-200 group-hover:scale-105 sm:h-[68px] sm:w-[68px] ${
-                            unlocked
-                              ? `${palette.disc} text-white ring-[3px]`
-                              : 'border-2 border-dashed border-slate-300 bg-slate-100 text-slate-400 opacity-75 grayscale'
-                          }`}
-                        >
-                          <Icon
-                            className={`h-7 w-7 ${unlocked ? 'drop-shadow-2xs' : 'opacity-70'}`}
-                          />
-                        </span>
-
-                        {/* Pastille de décompte façon MisterProno lorsque débloqué */}
-                        {unlocked && (
-                          <span
-                            className={`score-mono absolute -right-1 -top-1 inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full px-1.5 text-[11px] font-extrabold shadow-sm ring-2 ${palette.pill}`}
-                          >
-                            {qty > 1 ? `×${qty}` : '1'}
-                          </span>
-                        )}
-                      </div>
+                      <BadgeMedallion
+                        code={code}
+                        polarity={meta.polarity}
+                        unlocked={unlocked}
+                        count={qty}
+                        size="lg"
+                        interactiveHover
+                      />
 
                       <span
                         className={`mt-2 line-clamp-2 text-[11px] font-extrabold leading-tight ${

@@ -1,4 +1,4 @@
-import { Beer, Star } from 'lucide-react';
+import { APP_ICONS } from '../lib/iconRegistry';
 
 interface RatingBarProps {
   value: number | null;
@@ -9,7 +9,7 @@ interface RatingBarProps {
 
 export function RatingBar({ value, onChange, variant = 'star', label }: RatingBarProps) {
   const numeric = value ?? 0;
-  const Icon = variant === 'beer' ? Beer : Star;
+  const Icon = variant === 'beer' ? APP_ICONS.beer : APP_ICONS.star;
   const activeColor = variant === 'beer' ? 'text-amber-500' : 'text-emerald-600';
 
   return (

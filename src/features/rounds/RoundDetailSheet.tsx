@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, Crown, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Calendar, Pencil, Trash2 } from 'lucide-react';
 import type {
   Course,
   Player,
@@ -9,8 +9,11 @@ import type {
   RoundScore,
 } from '../../lib/database.types';
 import { BADGE_META, formatDateFr, formatDecimal, formatRelativePar } from '../../lib/format';
+import { APP_ICONS } from '../../lib/iconRegistry';
 import { BadgePill } from '../../components/BadgePill';
 import { ScoreCell } from '../../components/ScoreCell';
+
+const StrokePlayIcon = APP_ICONS.strokePlay;
 
 interface RoundDetailSheetProps {
   round: Round;
@@ -217,7 +220,7 @@ export function RoundDetailSheet({
                                   : 'bg-slate-100 text-slate-600'
                               }`}
                             >
-                              {isWinner ? <Crown className="h-3.5 w-3.5" /> : idx + 1}
+                              {isWinner ? <StrokePlayIcon className="h-3.5 w-3.5" /> : idx + 1}
                             </span>
                             <div className="min-w-0">
                               {onSelectPlayer && player ? (

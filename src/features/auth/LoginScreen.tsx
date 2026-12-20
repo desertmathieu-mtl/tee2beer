@@ -1,18 +1,22 @@
 import { useState, type FormEvent } from 'react';
 import {
-  Beer,
-  Camera,
-  Flame,
   KeyRound,
   Lock,
   Mail,
-  MapPin,
-  Sparkles,
-  Trophy,
-  User,
   UserPlus,
 } from 'lucide-react';
+import { APP_ICONS } from '../../lib/iconRegistry';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+
+const {
+  beer: Beer,
+  navScan: Camera,
+  chaosCategory: Flame,
+  navCourses: MapPin,
+  bonusFallback: Sparkles,
+  navStats: Trophy,
+  navProfile: User,
+} = APP_ICONS;
 
 interface LoginScreenProps {
   onEnterDemo: () => void;

@@ -1,8 +1,10 @@
 import { useEffect, useMemo } from 'react';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
-import { Beer, Flag, Navigation, Star } from 'lucide-react';
 import type { Course } from '../../lib/database.types';
+import { APP_ICONS } from '../../lib/iconRegistry';
+
+const { beer: Beer, navRounds: Flag, navigation: Navigation, star: Star } = APP_ICONS;
 import { formatDecimal, formatPriceCad } from '../../lib/format';
 import {
   VERDICT_META,

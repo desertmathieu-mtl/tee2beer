@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Beer,
   DollarSign,
-  Flag,
   List,
   Loader2,
   LocateFixed,
   Map as MapIcon,
-  MapPin,
-  Navigation,
   Search,
-  Star,
 } from 'lucide-react';
+import { APP_ICONS } from '../../lib/iconRegistry';
+
+const {
+  beer: Beer,
+  navRounds: Flag,
+  navCourses: MapPin,
+  navigation: Navigation,
+  star: Star,
+} = APP_ICONS;
 import type {
   Course,
   CourseReview,

@@ -5,6 +5,7 @@ import {
   classifyHoleScore,
   computeReviewOverall,
   formatRelativePar,
+  matchScannedCourse,
 } from './format';
 
 describe('format helpers', () => {
@@ -55,5 +56,20 @@ describe('format helpers', () => {
     expect(MANUAL_MATCH_BADGES).toHaveLength(8);
     expect(MANUAL_MATCH_BADGES.filter((b) => b.category === 'chaos')).toHaveLength(4);
     expect(MANUAL_MATCH_BADGES.filter((b) => b.category === 'highlight')).toHaveLength(4);
+  });
+
+  it('matches known courses accurately without false positives on generic words', () => {
+    const catalog = [
+      { id: 'c1', name: 'Golf Tao' },
+      { id: 'c2', name: 'Club de Golf Saint-Raphaël (Bleu)' },
+      { id: 'c3', name: 'Golf La Prairie' },
+    ];
+    expect(matchScannedCourse('Golf Tao', catalog)).toBe('c1');
+    expect(matchScannedCourse('Saint-Raphael', catalog)).toBe('c2');
+    expect(matchScannedCourse('Club de Golf La Prairie', catalog)).toBe('c3');
+    // Un nouveau parcours commençant par "Golf" ou "Club" ne doit PAS matcher un parcours existant
+    expect(matchScannedCourse('Golf Mont-Tremblant', catalog)).toBeNull();
+    expect(matchScannedCourse('Club de Golf Boucherville', catalog)).toBeNull();
+    expect(matchScannedCourse(null, catalog)).toBeNull();
   });
 });

@@ -68,6 +68,90 @@ export function getInitials(name: string): string {
     .join('');
 }
 
+const COURSE_STOP_WORDS = new Set([
+  'golf',
+  'club',
+  'parcours',
+  'de',
+  'du',
+  'des',
+  'le',
+  'la',
+  'les',
+  'et',
+  'au',
+  'aux',
+  'd',
+  'l',
+]);
+
+function normalizeCourseTokens(value: string): string[] {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length >= 2 && !COURSE_STOP_WORDS.has(token));
+}
+
+/**
+ * Associe un nom de parcours lu par OCR à un parcours existant en base.
+ * Ignore les mots génériques ("golf", "club", "de"…) pour éviter les faux positifs.
+ * Retourne l'ID du parcours reconnu, ou null si inconnu en base.
+ */
+export function matchScannedCourse(
+  rawName: string | null | undefined,
+  courses: Array<{ id: string; name: string }>
+): string | null {
+  if (!rawName || !rawName.trim() || courses.length === 0) return null;
+
+  const rawNorm = rawName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+  // 1. Correspondance exacte (sans accents)
+  for (const c of courses) {
+    const cNorm = c.name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+    if (cNorm === rawNorm) return c.id;
+  }
+
+  // 2. Recoupement de mots-clés significatifs (hors "golf", "club", etc.)
+  const rawTokens = normalizeCourseTokens(rawName);
+  if (rawTokens.length === 0) return null;
+
+  let bestId: string | null = null;
+  let bestScore = 0;
+
+  for (const c of courses) {
+    const cTokens = normalizeCourseTokens(c.name);
+    if (cTokens.length === 0) continue;
+
+    let overlap = 0;
+    for (const rt of rawTokens) {
+      if (cTokens.some((ct) => ct === rt || (ct.length >= 4 && rt.length >= 4 && (ct.includes(rt) || rt.includes(ct))))) {
+        overlap += 1;
+      }
+    }
+
+    if (overlap === 0) continue;
+    const ratio = overlap / Math.min(rawTokens.length, cTokens.length);
+    if (ratio >= 0.6 && ratio > bestScore) {
+      bestScore = ratio;
+      bestId = c.id;
+    }
+  }
+
+  return bestId;
+}
+
 export interface BadgeMetaItem {
   label: string;
   shortLabel: string;

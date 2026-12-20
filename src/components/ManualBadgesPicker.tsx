@@ -1,7 +1,10 @@
-import { Flame, Sparkles, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { ManualBadgeCode, Player } from '../lib/database.types';
 import { MANUAL_MATCH_BADGES } from '../lib/format';
-import { getBadgeIcon } from './BadgePill';
+import { APP_ICONS, getBadgeIcon } from '../lib/iconRegistry';
+
+const ChaosIcon = APP_ICONS.chaosCategory;
+const HighlightIcon = APP_ICONS.highlightCategory;
 
 interface ManualBadgesPickerProps {
   players: Player[];
@@ -131,7 +134,7 @@ export function ManualBadgesPicker({ players, value, onChange }: ManualBadgesPic
           {/* Chaos / chambrage */}
           <div className="space-y-2">
             <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-rose-700">
-              <Flame className="h-3.5 w-3.5" />
+              <ChaosIcon className="h-3.5 w-3.5" />
               Chaos / chambrage
             </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -142,7 +145,7 @@ export function ManualBadgesPicker({ players, value, onChange }: ManualBadgesPic
           {/* Coups d'éclat */}
           <div className="space-y-2">
             <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
-              <Sparkles className="h-3.5 w-3.5" />
+              <HighlightIcon className="h-3.5 w-3.5" />
               Coups d'éclat
             </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
