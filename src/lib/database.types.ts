@@ -219,5 +219,41 @@ export interface ScannedScorecard {
   confidence_notes?: string[];
 }
 
+export const REACTION_EMOJIS = ['🔥', '😂', '🍺', '⛳', '👏', '💀'] as const;
+export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
+
+export interface RoundComment {
+  id: string;
+  round_id: string;
+  group_id: string;
+  player_id: string;
+  body: string;
+  created_at: string;
+}
+
+export interface RoundCommentReaction {
+  comment_id: string;
+  player_id: string;
+  emoji: ReactionEmoji;
+  created_at?: string;
+}
+
+export interface RoundPhoto {
+  id: string;
+  round_id: string;
+  group_id: string;
+  player_id: string;
+  storage_path: string;
+  caption: string | null;
+  width: number | null;
+  height: number | null;
+  size_bytes: number;
+  mime_type: 'image/webp' | 'image/jpeg';
+  created_at: string;
+  /** URL signée résolue côté client (non stockée en base) */
+  signed_url?: string;
+}
+
 export type ActiveTab = 'rounds' | 'scan' | 'courses' | 'stats' | 'profile';
 export type ProfileSection = 'golfer' | 'groups' | 'account';
+

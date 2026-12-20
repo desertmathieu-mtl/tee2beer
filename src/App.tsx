@@ -350,6 +350,11 @@ export function App() {
                 holes={data.holes}
                 players={memberPlayers}
                 playersById={data.playersById}
+                currentPlayerId={data.currentPlayer?.id ?? null}
+                isCurrentUserOwner={data.members.some(
+                  (m) => m.player_id === data.currentPlayer?.id && m.role === 'owner'
+                )}
+                isDemo={isDemo}
                 initialRoundId={pendingRoundId}
                 onConsumeInitialRound={handleConsumeInitialRound}
                 onSaveRound={data.saveRound}

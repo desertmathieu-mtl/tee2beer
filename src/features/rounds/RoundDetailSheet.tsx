@@ -11,7 +11,10 @@ import type {
 import { BADGE_META, formatDateFr, formatDecimal, formatRelativePar } from '../../lib/format';
 import { APP_ICONS } from '../../lib/iconRegistry';
 import { BadgeMedallion } from '../../components/BadgeMedallion';
+import { RoundCommentsWall } from '../../components/RoundCommentsWall';
+import { RoundPhotosCard } from '../../components/RoundPhotosCard';
 import { ScoreCell } from '../../components/ScoreCell';
+import { useRoundSocial } from '../../hooks/useRoundSocial';
 
 const AwardIcon = APP_ICONS.awards;
 const StrokePlayIcon = APP_ICONS.strokePlay;
@@ -24,6 +27,9 @@ interface RoundDetailSheetProps {
   scores: RoundScore[];
   badges: RoundBadge[];
   playersById: Record<string, Player>;
+  currentPlayerId: string | null;
+  isCurrentUserOwner: boolean;
+  isDemo: boolean;
   onClose?: () => void;
   onEdit: () => void;
   onDelete: () => Promise<void>;
@@ -52,6 +58,9 @@ export function RoundDetailSheet({
   scores,
   badges,
   playersById,
+  currentPlayerId,
+  isCurrentUserOwner,
+  isDemo,
   onClose,
   onEdit,
   onDelete,
@@ -61,6 +70,13 @@ export function RoundDetailSheet({
   const [deleting, setDeleting] = useState(false);
   const [inspectedBadgeId, setInspectedBadgeId] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
+
+  const social = useRoundSocial({
+    roundId: round.id,
+    groupId: round.group_id,
+    currentPlayerId,
+    isDemo,
+  });
 
   const holeNumbers = useMemo(() => {
     const maxHole = Math.max(round.holes_played, ...scores.map((s) => s.hole_number), 1);
@@ -703,6 +719,43 @@ export function RoundDetailSheet({
               </table>
             </div>
           </div>
+
+          {social.error && (
+            <p
+              role="alert"
+              className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700"
+            >
+              {social.error}
+            </p>
+          )}
+
+          {/* Galerie photo optimisée de la partie (zéro modale) */}
+          <RoundPhotosCard
+            photos={social.photos}
+            playersById={playersById}
+            currentPlayerId={currentPlayerId}
+            isCurrentUserOwner={isCurrentUserOwner}
+            loading={social.loading}
+            uploading={social.uploadingPhoto}
+            onUploadPhoto={social.uploadPhoto}
+            onDeletePhoto={social.deletePhoto}
+            onSelectPlayer={onSelectPlayer}
+          />
+
+          {/* Mur de commentaires & réactions emoji (zéro modale) */}
+          <RoundCommentsWall
+            comments={social.comments}
+            reactions={social.reactions}
+            playersById={playersById}
+            currentPlayerId={currentPlayerId}
+            isCurrentUserOwner={isCurrentUserOwner}
+            loading={social.loading}
+            submitting={social.submittingComment}
+            onAddComment={social.addComment}
+            onDeleteComment={social.deleteComment}
+            onToggleReaction={social.toggleReaction}
+            onSelectPlayer={onSelectPlayer}
+          />
 
           {/* Barre d'actions inline (sans modale) */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-hairline)] pt-3">

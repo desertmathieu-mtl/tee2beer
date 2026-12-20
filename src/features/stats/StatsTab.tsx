@@ -9,6 +9,7 @@ import { formatDecimal, formatMetricDisplay, getInitials } from '../../lib/forma
 import { APP_ICONS, getSeasonTitleBadgeCodes } from '../../lib/iconRegistry';
 import { BadgeMedallion } from '../../components/BadgeMedallion';
 import { BadgePill } from '../../components/BadgePill';
+import { DuelMatchupCard } from '../../components/DuelMatchupCard';
 
 const AwardIcon = APP_ICONS.awards;
 const StrokePlayIcon = APP_ICONS.strokePlay;
@@ -582,48 +583,19 @@ export function StatsTab({
             {filteredDuels.map((d) => {
               const pA = playersById[d.player_a_id]?.display_name ?? 'Joueur A';
               const pB = playersById[d.player_b_id]?.display_name ?? 'Joueur B';
-              const total = Math.max(1, d.matches_played);
-              const pctA = Math.round((d.player_a_wins / total) * 100);
-              const pctB = Math.round((d.player_b_wins / total) * 100);
 
               return (
-                <div
+                <DuelMatchupCard
                   key={`${d.player_a_id}-${d.player_b_id}`}
-                  className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3.5"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[var(--color-ink)]">
-                    <button
-                      type="button"
-                      onClick={() => onSelectPlayer?.(d.player_a_id)}
-                      className="truncate text-left underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
-                    >
-                      {pA}
-                    </button>
-                    <span className="score-mono shrink-0 rounded-full bg-white px-3 py-1 text-xs shadow-2xs ring-1 ring-slate-200/80">
-                      {d.player_a_wins} – {d.ties} – {d.player_b_wins}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onSelectPlayer?.(d.player_b_id)}
-                      className="truncate text-right underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
-                    >
-                      {pB}
-                    </button>
-                  </div>
-
-                  <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-slate-200">
-                    <div style={{ width: `${pctA}%` }} className="bg-emerald-500 transition-all" />
-                    <div
-                      style={{ width: `${Math.max(0, 100 - pctA - pctB)}%` }}
-                      className="bg-slate-400/50"
-                    />
-                    <div style={{ width: `${pctB}%` }} className="bg-amber-400 transition-all" />
-                  </div>
-
-                  <p className="mt-1.5 text-center text-[11px] font-medium text-[var(--color-muted)]">
-                    {d.matches_played} {d.matches_played > 1 ? 'confrontations' : 'confrontation'}
-                  </p>
-                </div>
+                  leftName={pA}
+                  rightName={pB}
+                  leftWins={d.player_a_wins}
+                  ties={d.ties}
+                  rightWins={d.player_b_wins}
+                  matches={d.matches_played}
+                  onClickLeft={onSelectPlayer ? () => onSelectPlayer(d.player_a_id) : undefined}
+                  onClickRight={onSelectPlayer ? () => onSelectPlayer(d.player_b_id) : undefined}
+                />
               );
             })}
           </div>

@@ -684,6 +684,21 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return;
       }
       if (!supabase) return;
+      // Nettoie les fichiers photo éventuels avant la suppression en cascade pour ne laisser aucun orphelin
+      try {
+        const { data: photoRows } = await supabase
+          .from('round_photos')
+          .select('storage_path')
+          .eq('round_id', roundId);
+        const paths = (photoRows ?? [])
+          .map((row: { storage_path?: string }) => row.storage_path)
+          .filter((p): p is string => Boolean(p));
+        if (paths.length > 0) {
+          await supabase.storage.from('round-photos').remove(paths);
+        }
+      } catch {
+        // Ne bloque pas la suppression si la table ou le bucket n'existe pas encore
+      }
       const { error: delErr } = await supabase.from('rounds').delete().eq('id', roundId);
       if (delErr) throw delErr;
       await supabase.rpc('recompute_group_stats', { p_group_id: activeGroup.id });

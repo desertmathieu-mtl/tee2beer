@@ -30,6 +30,9 @@ interface RoundsTabProps {
   holes: Hole[];
   players: Player[];
   playersById: Record<string, Player>;
+  currentPlayerId: string | null;
+  isCurrentUserOwner: boolean;
+  isDemo: boolean;
   initialRoundId?: string | null;
   onConsumeInitialRound?: () => void;
   onSaveRound: (payload: SaveRoundPayload) => Promise<string>;
@@ -69,6 +72,9 @@ export function RoundsTab({
   holes,
   players,
   playersById,
+  currentPlayerId,
+  isCurrentUserOwner,
+  isDemo,
   initialRoundId,
   onConsumeInitialRound,
   onSaveRound,
@@ -340,6 +346,9 @@ export function RoundsTab({
                   scores={roundScoresMap.get(target.id) ?? []}
                   badges={roundBadgesMap.get(target.id) ?? []}
                   playersById={playersById}
+                  currentPlayerId={currentPlayerId}
+                  isCurrentUserOwner={isCurrentUserOwner}
+                  isDemo={isDemo}
                   onClose={() => setSelectedRoundId(null)}
                   onEdit={() => openEditRound(target)}
                   onDelete={async () => {

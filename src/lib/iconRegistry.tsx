@@ -1,38 +1,26 @@
 import {
-  Activity,
   Award,
   BarChart3,
   Beer,
   Camera,
-  CircleDot,
-  Crosshair,
   Crown,
   Download,
   Flag,
   Flame,
   Ghost,
-  Layers,
   MapPin,
   Medal,
-  Mountain,
   Navigation,
-  Rocket,
   Ruler,
   ShieldAlert,
   Smartphone,
   Sparkles,
   Star,
   Swords,
-  Target,
-  Trees,
-  TrendingDown,
   Trophy,
   User,
   UserCog,
   Users,
-  Waves,
-  Wind,
-  Zap,
 } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
 import type { BadgeCode, BadgePolarity } from './database.types';
@@ -52,49 +40,38 @@ export interface BadgeVisualConfig {
   pillClass: string;
 }
 
-/**
- * Icône drapeau de golf planté dans son trou.
- * Utilisée par défaut pour Match Play (Trou par Trou) et le drapeau cible des distances de club.
- */
-export function GolfFlagHoleIcon(props: SVGProps<SVGSVGElement>) {
+type SvgIconProps = SVGProps<SVGSVGElement>;
+
+const BASE_SVG_PROPS = {
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.95,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true as const,
+};
+
+/* ============================================================================
+ * ICÔNES SVG PERSONNALISÉES — MODES DE JEU, SCORES & 16 BADGES SUR MESURE
+ * ============================================================================ */
+
+/** 10A — Drapeau de golf planté dans son trou (Match Play & cible distances de club). */
+export function GolfFlagHoleIcon(props: SvgIconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
-      {/* Mât du drapeau */}
+    <svg {...BASE_SVG_PROPS} strokeWidth={2} {...props}>
       <path d="M11 19V3.5" />
-      {/* Fanion de golf */}
       <path d="M11 4l8 3.2L11 10.5" fill="currentColor" fillOpacity={0.22} />
-      {/* Contour du green / collerette du trou */}
       <ellipse cx="11" cy="19.2" rx="6.5" ry="2.3" />
-      {/* Trou au pied du mât */}
       <ellipse cx="11" cy="19.2" rx="2.4" ry="0.95" fill="currentColor" stroke="none" />
     </svg>
   );
 }
 
-/**
- * Icône Aigle ailes déployées pour les Eagles (-2).
- */
-export function EagleScoreIcon(props: SVGProps<SVGSVGElement>) {
+/** Aigle ailes déployées pour les Eagles (-2). */
+export function EagleScoreIcon(props: SvgIconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.9}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
+    <svg {...BASE_SVG_PROPS} strokeWidth={1.9} {...props}>
       <path
         d="M2 9c3.5-1 6.5.5 10 4 3.5-3.5 6.5-5 10-4-1.5 3.2-4.2 5.4-7.5 6.2L12 18l-2.5-2.8C6.2 14.4 3.5 12.2 2 9Z"
         fill="currentColor"
@@ -106,21 +83,10 @@ export function EagleScoreIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/**
- * Icône Oiseau en plein vol pour les Birdies (-1).
- */
-export function BirdieScoreIcon(props: SVGProps<SVGSVGElement>) {
+/** Oiseau en plein vol pour les Birdies (-1). */
+export function BirdieScoreIcon(props: SvgIconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
+    <svg {...BASE_SVG_PROPS} strokeWidth={2} {...props}>
       <path d="M16 7h.01" />
       <path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20" />
       <path d="m20 7 2 .5-2 .5" />
@@ -131,21 +97,10 @@ export function BirdieScoreIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/**
- * Icône Balle de golf posée sur son tee pour les Pars (E).
- */
-export function GolfBallTeeIcon(props: SVGProps<SVGSVGElement>) {
+/** Balle de golf posée sur son tee pour les Pars (E). */
+export function GolfBallTeeIcon(props: SvgIconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
+    <svg {...BASE_SVG_PROPS} strokeWidth={2} {...props}>
       <circle cx="12" cy="8.5" r="4.5" fill="currentColor" fillOpacity={0.18} />
       <path d="M10.5 7.5h.01" />
       <path d="M13 7h.01" />
@@ -153,6 +108,213 @@ export function GolfBallTeeIcon(props: SVGProps<SVGSVGElement>) {
       <path d="M9.5 14h5" />
       <path d="M12 14v7" />
       <path d="M9 21h6" />
+    </svg>
+  );
+}
+
+/** 1C — Big Bertha : Canon & boulet. */
+export function CannonDriveIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M4 13 15 7l2.5 4.2-10 6.3Z" fill="currentColor" fillOpacity={0.22} />
+      <circle cx="8" cy="17.5" r="3" />
+      <circle cx="19.8" cy="7.5" r="1.8" fill="currentColor" stroke="none" />
+      <path d="M18 4.5l1-1.5M21 10.5l1.5.5" />
+    </svg>
+  );
+}
+
+/** 2B — Lucky 7 : Lame de Fer 7. */
+export function IronSevenIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M7 3v10.5" />
+      <path
+        d="M7 13.5 18.5 11c1.1-.2 2 .6 2 1.8v2.7c0 1.4-1 2.6-2.4 2.9L9.5 20c-1.5.3-2.5-.9-2.5-2.4v-4.1Z"
+        fill="currentColor"
+        fillOpacity={0.22}
+      />
+      <path d="M12.5 14h3.5l-2 3.5" strokeWidth={1.8} />
+    </svg>
+  );
+}
+
+/** 3A — Chirurgien : Balle collée au mât. */
+export function ApproachPinIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M11 18V3.5" />
+      <path d="M11 4l7.5 2.8L11 9.8" fill="currentColor" fillOpacity={0.24} />
+      <ellipse cx="12" cy="18.8" rx="7.5" ry="2.6" />
+      <circle cx="11" cy="18.8" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="18.3" r="1.7" fill="currentColor" />
+      <path d="M4 11c2.5-3.5 7-3.5 10.5 4" strokeDasharray="2 2.2" />
+    </svg>
+  );
+}
+
+/** 4A — Sniper (Putter) : Putter → trou direct. */
+export function PutterHoleIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M5 4v13" />
+      <rect x="4" y="16.5" width="5.5" height="3" rx="1" fill="currentColor" fillOpacity={0.25} />
+      <path d="M11 18h4.5" strokeDasharray="1.8 2" />
+      <ellipse cx="18.5" cy="18.5" rx="3" ry="1.4" fill="currentColor" fillOpacity={0.3} />
+      <circle cx="13" cy="15.5" r="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** 5B — Bûcheron : Sapin + ricochet de balle. */
+export function TreeRicochetIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M10 3 5 11h3l-3.5 6h11L12 11h3L10 3Z" fill="currentColor" fillOpacity={0.2} />
+      <path d="M10 17v4" />
+      <path d="M20 7l-4.5 4.5 4.5 4.5" strokeDasharray="2 1.8" />
+      <circle cx="20" cy="16" r="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** 6B — Bac à sable : Râteau de bunker. */
+export function BunkerRakeIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M18 4 9.5 13.5" strokeWidth={2.1} />
+      <path d="M5.5 10.5l8 7" strokeWidth={2.1} />
+      <path d="M5.5 10.5 3.8 12.4M8.2 12.8 6.5 14.7M10.8 15.2 9.1 17.1M13.5 17.5l-1.7 1.9" />
+      <path d="M4 20.5c3-1.2 6-1.2 9 0 2.5 1 5 .8 7-.3" />
+    </svg>
+  );
+}
+
+/** 7A — Sous-marin : Périscope hors de l'eau. */
+export function PeriscopeIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M12 16V6.5a2 2 0 0 1 2-2h3.5" strokeWidth={2.2} />
+      <rect x="16.5" y="3" width="3" height="3" rx="0.8" fill="currentColor" fillOpacity={0.3} />
+      <path d="M3 16.5c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" />
+      <path d="M3 20c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" />
+    </svg>
+  );
+}
+
+/** 8A — Essuie-glace : Essuie-glace de pare-brise. */
+export function WindshieldWiperIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M3 16a9.5 9.5 0 0 1 18 0" strokeDasharray="2.5 2.5" />
+      <path d="M12 19 17.5 8" strokeWidth={2.4} />
+      <circle cx="12" cy="19" r="1.8" fill="currentColor" />
+      <path d="M5 10.5 3.5 13l2.6.8M19 10.5 20.5 13l-2.6.8" />
+    </svg>
+  );
+}
+
+/** 11B — Remontada : Phénix qui renaît. */
+export function PhoenixComebackIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path
+        d="M3 10c3-2 6 0 9 3 3-3 6-5 9-3-1.5 4-4.5 6.5-9 7.5C7.5 16.5 4.5 14 3 10Z"
+        fill="currentColor"
+        fillOpacity={0.24}
+      />
+      <path d="M12 4c1 1.8 1.5 3.2 0 5-1.5-1.8-1-3.2 0-5ZM9 17.5 7.5 21M15 17.5 16.5 21M12 17.5V21" />
+    </svg>
+  );
+}
+
+/** 12A — Pars & mieux (Sniper auto) : Flèche dans le mille. */
+export function BullseyeArrowIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <circle cx="11" cy="13" r="7.5" />
+      <circle cx="11" cy="13" r="3.8" fill="currentColor" fillOpacity={0.22} />
+      <path d="M11 13 20 4" strokeWidth={2.2} />
+      <path d="M17 4h3v3" />
+    </svg>
+  );
+}
+
+/** 13A — Métronome : Vrai métronome mécanique. */
+export function MetronomeIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M6 20 10 4h4l4 16H6Z" fill="currentColor" fillOpacity={0.22} />
+      <path d="M12 17 17.5 6.5" strokeWidth={2.2} />
+      <circle cx="15.8" cy="9.8" r="1.6" fill="currentColor" />
+      <path d="M8.5 16h7" />
+    </svg>
+  );
+}
+
+/** 15B — Lanterne rouge : Cuillère en bois. */
+export function WoodenSpoonIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <ellipse
+        cx="15.5"
+        cy="8.5"
+        rx="3.5"
+        ry="4.8"
+        transform="rotate(35 15.5 8.5)"
+        fill="currentColor"
+        fillOpacity={0.25}
+      />
+      <path d="M12.2 12.2 4.5 19.8" strokeWidth={2.4} />
+    </svg>
+  );
+}
+
+/** 16A — Victime des duels : Drapeau blanc (reddition). */
+export function WhiteFlagIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M6 21V4" strokeWidth={2.2} />
+      <path
+        d="M6 5c3-1.2 5.5 1.2 8.5 0 1.8-.7 3-.5 4.5.2v8.2c-1.5-.7-2.7-.9-4.5-.2-3 1.2-5.5-1.2-8.5 0V5Z"
+        fill="currentColor"
+        fillOpacity={0.28}
+      />
+    </svg>
+  );
+}
+
+/** 17A — Château de carte : Pyramide de cartes qui s'écroule. */
+export function HouseOfCardsIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M3 20 6.5 12 10 20M10 20l3.5-8 3.5 8" fill="currentColor" fillOpacity={0.18} />
+      <path d="M6.5 12h7" />
+      <path d="M9.5 12 13 4.5l5.5 4.5" strokeWidth={2.1} />
+      <path d="M18.5 12l2 2.5M19.5 6.5l2-.5" />
+    </svg>
+  );
+}
+
+/** 18A — Doubles+ (Gros scores) : Bombe (Trou explosion). */
+export function BlowupBombIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <circle cx="10.5" cy="14" r="6.2" fill="currentColor" fillOpacity={0.26} />
+      <path d="M14.5 9.5 17 7c1-1 2.2-.8 2.8.2" />
+      <path d="M19 3.5v2M21.5 6h-2M17 4.5l1.2 1.2" strokeWidth={1.8} />
+      <path d="M8.5 12.2a2.5 2.5 0 0 1 2.5-1.5" />
+    </svg>
+  );
+}
+
+/** 19B — Montagnes russes : Pics extrêmes haut/bas. */
+export function RollercoasterPeaksIcon(props: SvgIconProps) {
+  return (
+    <svg {...BASE_SVG_PROPS} {...props}>
+      <path d="M2.5 15 7 5l4.5 14L16 6l5.5 11" strokeWidth={2.2} />
+      <circle cx="7" cy="5" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="11.5" cy="19" r="1.4" fill="currentColor" stroke="none" />
     </svg>
   );
 }
@@ -224,25 +386,25 @@ const AUTO_MALUS_PALETTE = {
 export const BADGE_VISUALS: Record<BadgeCode, BadgeVisualConfig> = {
   // --- Coups d'éclat (manuels) ---
   longest_drive: {
-    icon: Rocket,
+    icon: CannonDriveIcon, // 1C : Canon & boulet
     discClass:
       'bg-gradient-to-br from-amber-400 via-orange-500 to-amber-600 ring-amber-200 shadow-md shadow-amber-500/30',
     pillClass: 'bg-slate-900 text-amber-300 ring-white',
   },
   best_iron_7: {
-    icon: Sparkles,
+    icon: IronSevenIcon, // 2B : Lame de Fer 7
     discClass:
       'bg-gradient-to-br from-yellow-400 via-amber-500 to-orange-500 ring-yellow-200 shadow-md shadow-amber-500/30',
     pillClass: 'bg-slate-900 text-yellow-300 ring-white',
   },
   best_approach: {
-    icon: Target,
+    icon: ApproachPinIcon, // 3A : Balle collée au mât
     discClass:
       'bg-gradient-to-br from-emerald-400 via-teal-500 to-emerald-700 ring-emerald-200 shadow-md shadow-emerald-500/30',
     pillClass: 'bg-slate-900 text-emerald-300 ring-white',
   },
   best_putter: {
-    icon: CircleDot,
+    icon: PutterHoleIcon, // 4A : Putter → trou direct
     discClass:
       'bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 ring-sky-200 shadow-md shadow-sky-500/30',
     pillClass: 'bg-slate-900 text-sky-200 ring-white',
@@ -250,25 +412,25 @@ export const BADGE_VISUALS: Record<BadgeCode, BadgeVisualConfig> = {
 
   // --- Chaos & chambrage (manuels) ---
   woodcutter: {
-    icon: Trees,
+    icon: TreeRicochetIcon, // 5B : Sapin + ricochet de balle
     discClass:
       'bg-gradient-to-br from-rose-500 via-red-600 to-amber-700 ring-rose-200 shadow-md shadow-rose-500/30',
     pillClass: 'bg-slate-900 text-rose-200 ring-white',
   },
   sandbox: {
-    icon: Mountain,
+    icon: BunkerRakeIcon, // 6B : Râteau de bunker
     discClass:
       'bg-gradient-to-br from-orange-400 via-amber-600 to-rose-600 ring-orange-200 shadow-md shadow-orange-500/30',
     pillClass: 'bg-slate-900 text-orange-200 ring-white',
   },
   submarine: {
-    icon: Waves,
+    icon: PeriscopeIcon, // 7A : Périscope hors de l'eau
     discClass:
       'bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700 ring-cyan-200 shadow-md shadow-cyan-500/30',
     pillClass: 'bg-slate-900 text-cyan-200 ring-white',
   },
   windshield_wiper: {
-    icon: Wind,
+    icon: WindshieldWiperIcon, // 8A : Essuie-glace de pare-brise
     discClass:
       'bg-gradient-to-br from-fuchsia-500 via-rose-500 to-pink-600 ring-pink-200 shadow-md shadow-rose-500/30',
     pillClass: 'bg-slate-900 text-pink-200 ring-white',
@@ -276,53 +438,53 @@ export const BADGE_VISUALS: Record<BadgeCode, BadgeVisualConfig> = {
 
   // --- Trophées automatiques (Bonus) ---
   stroke_winner: {
-    icon: APP_ICONS.strokePlay,
+    icon: APP_ICONS.strokePlay, // 9A : Couronne royale
     ...AUTO_BONUS_PALETTE,
   },
   match_play_king: {
-    icon: APP_ICONS.matchPlay,
+    icon: APP_ICONS.matchPlay, // 10A : Drapeau dans le trou
     ...AUTO_BONUS_PALETTE,
   },
   remontada: {
-    icon: Flame,
+    icon: PhoenixComebackIcon, // 11B : Phénix qui renaît
     ...AUTO_BONUS_PALETTE,
   },
   sniper: {
-    icon: Crosshair,
+    icon: BullseyeArrowIcon, // 12A : Flèche dans le mille
     ...AUTO_BONUS_PALETTE,
   },
   metronome: {
-    icon: Activity,
+    icon: MetronomeIcon, // 13A : Vrai métronome
     ...AUTO_BONUS_PALETTE,
   },
   clubhouse_pillar: {
-    icon: APP_ICONS.beer,
+    icon: APP_ICONS.beer, // 14A : Chope moussante
     ...AUTO_BONUS_PALETTE,
   },
 
   // --- Malus automatiques ---
   red_lantern: {
-    icon: TrendingDown,
+    icon: WoodenSpoonIcon, // 15B : Cuillère en bois
     ...AUTO_MALUS_PALETTE,
   },
   duel_victim: {
-    icon: APP_ICONS.malusFallback,
+    icon: WhiteFlagIcon, // 16A : Drapeau blanc
     ...AUTO_MALUS_PALETTE,
   },
   house_of_cards: {
-    icon: Layers,
+    icon: HouseOfCardsIcon, // 17A : Pyramide qui s'écroule
     ...AUTO_MALUS_PALETTE,
   },
   lumberjack: {
-    icon: Zap,
+    icon: BlowupBombIcon, // 18A : Bombe (Trou explosion)
     ...AUTO_MALUS_PALETTE,
   },
   rollercoaster: {
-    icon: Activity,
+    icon: RollercoasterPeaksIcon, // 19B : Pics extrêmes haut/bas
     ...AUTO_MALUS_PALETTE,
   },
   course_ghost: {
-    icon: Ghost,
+    icon: Ghost, // 20A : Fantôme classique
     ...AUTO_MALUS_PALETTE,
   },
 };

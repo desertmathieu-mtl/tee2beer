@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type {
   BadgeCode,
   ClubDistances,
@@ -18,6 +18,7 @@ import { APP_ICONS } from '../../lib/iconRegistry';
 import { BadgePill } from '../../components/BadgePill';
 import { BadgeTrophyWall } from '../../components/BadgeTrophyWall';
 import { ClubDistancesCard } from '../../components/ClubDistancesCard';
+import { DuelMatchupCard } from '../../components/DuelMatchupCard';
 import { HolePerformanceCard } from '../../components/HolePerformanceCard';
 
 const StrokePlayIcon = APP_ICONS.strokePlay;
@@ -392,45 +393,17 @@ export function PlayerProfileView({
           <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {playerDuels.map((d) => {
               const opp = playersById[d.opponentId];
-              const total = Math.max(1, d.matches);
-              const pctW = Math.round((d.wins / total) * 100);
-              const pctL = Math.round((d.losses / total) * 100);
-
               return (
-                <div
+                <DuelMatchupCard
                   key={d.opponentId}
-                  className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
-                    <span className="text-[var(--color-muted)]">vs</span>
-                    {onSelectPlayer && opp ? (
-                      <button
-                        type="button"
-                        onClick={() => onSelectPlayer(opp.id)}
-                        className="inline-flex min-h-[40px] items-center gap-1 truncate font-extrabold text-emerald-800 underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-600"
-                      >
-                        {opp.display_name}
-                        <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                      </button>
-                    ) : (
-                      <span className="truncate text-[var(--color-ink)]">
-                        {opp?.display_name ?? 'Adversaire'}
-                      </span>
-                    )}
-                    <span className="score-mono ml-auto rounded-full bg-white px-2.5 py-0.5 text-xs shadow-2xs ring-1 ring-slate-200/80">
-                      <span className="text-emerald-700">{d.wins}V</span> – {d.ties}N –{' '}
-                      <span className="text-rose-600">{d.losses}D</span>
-                    </span>
-                  </div>
-                  <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-slate-200">
-                    <div style={{ width: `${pctW}%` }} className="bg-emerald-500" />
-                    <div
-                      style={{ width: `${Math.max(0, 100 - pctW - pctL)}%` }}
-                      className="bg-slate-400/50"
-                    />
-                    <div style={{ width: `${pctL}%` }} className="bg-rose-400" />
-                  </div>
-                </div>
+                  leftName={player.display_name}
+                  rightName={opp?.display_name ?? 'Adversaire'}
+                  leftWins={d.wins}
+                  ties={d.ties}
+                  rightWins={d.losses}
+                  matches={d.matches}
+                  onClickRight={onSelectPlayer && opp ? () => onSelectPlayer(opp.id) : undefined}
+                />
               );
             })}
           </div>
