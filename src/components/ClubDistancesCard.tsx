@@ -366,22 +366,22 @@ export function ClubDistancesCard({
                   key={club.key}
                   className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/55 px-3 py-2.5 transition hover:border-emerald-300/80"
                 >
-                  <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                     {/* Nom du club + récap mobile */}
                     <div className="flex items-center justify-between gap-2 sm:w-28 sm:shrink-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         <span
                           className={`score-mono inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-extrabold ring-1 ${colors.chip}`}
                         >
                           {club.shortLabel}
                         </span>
-                        <span className="text-xs font-extrabold text-[var(--color-ink)]">
+                        <span className="truncate text-xs font-extrabold text-[var(--color-ink)]">
                           {club.label}
                         </span>
                       </div>
 
                       {/* Valeur cible + plage ±10 % sur mobile */}
-                      <div className="score-mono flex items-baseline gap-1.5 sm:hidden">
+                      <div className="score-mono flex shrink-0 items-baseline gap-1.5 sm:hidden">
                         <span className="text-xs font-extrabold text-[var(--color-ink)]">
                           {range.target} vg
                         </span>
@@ -392,7 +392,7 @@ export function ClubDistancesCard({
                     </div>
 
                     {/* Piste graphique : courbe en pointillé + barre remplie ±10 % + drapeau */}
-                    <div className="relative h-10 min-w-0 flex-1">
+                    <div className="relative h-11 w-full shrink-0 sm:h-10 sm:w-auto sm:min-w-0 sm:flex-1">
                       {/* Courbe en pointillé partant de la gauche jusqu'au drapeau à droite */}
                       <svg
                         viewBox="0 0 100 32"
@@ -434,7 +434,7 @@ export function ClubDistancesCard({
                       {/* Drapeau de golf au point d'arrivée de la courbe */}
                       <span
                         style={{ left: `${Math.min(97, targetPct)}%` }}
-                        className={`pointer-events-none absolute bottom-3.5 -translate-x-1/2 ${colors.flag}`}
+                        className={`pointer-events-none absolute bottom-4 -translate-x-1/2 ${colors.flag}`}
                         aria-hidden="true"
                       >
                         <GolfFlagHoleIcon className="h-4 w-4 drop-shadow-2xs" />

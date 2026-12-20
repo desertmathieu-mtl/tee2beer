@@ -10,11 +10,14 @@ import type {
   Round,
   RoundBadge,
   RoundPlayer,
+  RoundScore,
 } from '../../lib/database.types';
 import { formatDecimal, getInitials } from '../../lib/format';
+import { computePlayerHolePerformance } from '../../lib/holeStats';
 import { BadgePill, GolfFlagHoleIcon } from '../../components/BadgePill';
 import { BadgeTrophyWall } from '../../components/BadgeTrophyWall';
 import { ClubDistancesCard } from '../../components/ClubDistancesCard';
+import { HolePerformanceCard } from '../../components/HolePerformanceCard';
 
 interface PlayerProfileViewProps {
   player: Player;
@@ -23,6 +26,7 @@ interface PlayerProfileViewProps {
   memberRole?: GroupMember['role'];
   rounds: Round[];
   roundPlayers: RoundPlayer[];
+  roundScores: RoundScore[];
   roundBadges: RoundBadge[];
   playerStats: PlayerStat[];
   playersById: Record<string, Player>;
@@ -91,10 +95,10 @@ export function HandicapRingBadge({
 }
 
 /**
- * Fiche complète d'un joueur (Mix Option A + Option B) :
- * - Bannière collector avec anneau d'Index WHS (Option B)
- * - KPIs de saison clairs (Option A) avec icône drapeau de golf sur Match Play
- * - Vitrine de 20 badges ronds façon MisterProno sur fond ardoise sombre
+ * Fiche complète d'un joueur :
+ * - Bannière collector avec anneau d'Index WHS
+ * - KPIs de saison + suivi Eagles / Birdies / Pars & espérance de coups sur Par 3, 4 et 5
+ * - Vitrine de 20 badges ronds façon MisterProno sur fond blanc
  * - Sac & distances par club (plage remplie ±10 % + courbe pointillée vers drapeau)
  * - Bilan en duels
  */
@@ -105,6 +109,7 @@ export function PlayerProfileView({
   memberRole,
   rounds,
   roundPlayers,
+  roundScores,
   roundBadges,
   playerStats,
   playersById,
@@ -161,6 +166,11 @@ export function PlayerProfileView({
     }
     return count;
   }, [roundPlayers, player.id, scopedRoundIds]);
+
+  const holePerformance = useMemo(
+    () => computePlayerHolePerformance(roundScores, player.id, scopedRoundIds),
+    [roundScores, player.id, scopedRoundIds]
+  );
 
   const countsByCode = useMemo(() => {
     const map: Partial<Record<BadgeCode, number>> = {};
@@ -342,7 +352,13 @@ export function PlayerProfileView({
         </div>
       </div>
 
-      {/* Vitrine de badges ronds façon MisterProno (Mix Option A + Option B) */}
+      {/* Suivi Eagles, Birdies, Pars & espérance de coups sur Par 3, Par 4 et Par 5 */}
+      <HolePerformanceCard
+        performance={holePerformance}
+        seasonLabel={season === 0 ? 'Toutes saisons' : `Saison ${season}`}
+      />
+
+      {/* Vitrine de badges ronds façon MisterProno */}
       <BadgeTrophyWall countsByCode={countsByCode} playerName={player.display_name} />
 
       {/* Mon sac & distances par club (plage ±10 % + courbe pointillée vers drapeau) */}

@@ -20,6 +20,13 @@ import type {
   SeasonTitle,
 } from '../lib/database.types';
 import { sanitizeClubDistances } from '../lib/clubs';
+import {
+  DEFAULT_AVATAR_CONFIG,
+  readLocalAvatar,
+  sanitizeAvatarConfig,
+  writeLocalAvatar,
+  type PlayerAvatarConfig,
+} from '../lib/avatar';
 import { BADGE_META } from '../lib/format';
 
 const EMPTY_DUELS_BY_SEASON: Record<number, HeadToHeadDuel[]> = {};
@@ -120,6 +127,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const [error, setError] = useState<string | null>(null);
 
   const [currentPlayer, setCurrentPlayer] = useState<Player | null>(null);
+  const [avatarConfig, setAvatarConfig] = useState<PlayerAvatarConfig>(DEFAULT_AVATAR_CONFIG);
   const [groups, setGroups] = useState<Group[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
 
@@ -1039,6 +1047,72 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     [currentPlayer, isDemo]
   );
 
+  // Synchronise l'avatar personnalisé (user_metadata Supabase Auth + repli localStorage)
+  useEffect(() => {
+    if (!currentPlayer) {
+      setAvatarConfig(DEFAULT_AVATAR_CONFIG);
+      return;
+    }
+    const metaAvatar = (
+      session?.user?.user_metadata as { tee2beer_avatar?: unknown } | undefined
+    )?.tee2beer_avatar;
+    if (metaAvatar) {
+      const sanitized = sanitizeAvatarConfig(metaAvatar);
+      setAvatarConfig(sanitized);
+      writeLocalAvatar(currentPlayer.id, sanitized);
+    } else {
+      setAvatarConfig(readLocalAvatar(currentPlayer.id));
+    }
+  }, [currentPlayer?.id, session?.user?.user_metadata]);
+
+  const updateMyProfile = useCallback(
+    async (payload: { displayName: string; avatar: PlayerAvatarConfig }): Promise<void> => {
+      if (!currentPlayer) throw new Error('Profil joueur introuvable.');
+      const cleanName = payload.displayName.trim();
+      if (cleanName.length < 2 || cleanName.length > 50) {
+        throw new Error('Le nom doit contenir entre 2 et 50 caractères.');
+      }
+      const cleanAvatar = sanitizeAvatarConfig(payload.avatar);
+
+      writeLocalAvatar(currentPlayer.id, cleanAvatar);
+      setAvatarConfig(cleanAvatar);
+
+      const applyNameLocally = () => {
+        setCurrentPlayer((prev) => (prev ? { ...prev, display_name: cleanName } : prev));
+        setMembers((prev) =>
+          prev.map((m) =>
+            m.player_id === currentPlayer.id && m.player
+              ? { ...m, player: { ...m.player, display_name: cleanName } }
+              : m
+          )
+        );
+      };
+
+      if (isDemo) {
+        applyNameLocally();
+        return;
+      }
+
+      if (!supabase) throw new Error('Supabase non configuré.');
+
+      const { error: authErr } = await supabase.auth.updateUser({
+        data: { tee2beer_avatar: cleanAvatar },
+      });
+      if (authErr) throw authErr;
+
+      if (cleanName !== currentPlayer.display_name) {
+        const { error: nameErr } = await supabase
+          .from('players')
+          .update({ display_name: cleanName })
+          .eq('id', currentPlayer.id);
+        if (nameErr) throw nameErr;
+      }
+
+      applyNameLocally();
+    },
+    [currentPlayer, isDemo]
+  );
+
   const toggleDemoFirstLoginModal = useCallback(() => {
     if (!isDemo) return;
     setCurrentPlayer((prev) =>
@@ -1097,6 +1171,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     loading,
     error,
     currentPlayer,
+    avatarConfig,
     groups,
     activeGroup,
     setActiveGroupId: selectGroup,
@@ -1125,6 +1200,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     createGroup,
     addGuestToGroup,
     saveClubDistances,
+    updateMyProfile,
     toggleDemoFirstLoginModal,
   };
 }

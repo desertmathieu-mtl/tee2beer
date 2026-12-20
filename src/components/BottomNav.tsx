@@ -1,6 +1,21 @@
-import { Beer, Camera, Flag, MapPin, RefreshCw, Trophy, User } from 'lucide-react';
-import type { ActiveTab, Group, Player } from '../lib/database.types';
-import { getInitials } from '../lib/format';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Award,
+  Beer,
+  Camera,
+  ChevronDown,
+  Flag,
+  LogOut,
+  MapPin,
+  RefreshCw,
+  Trophy,
+  User,
+  UserCog,
+  Users,
+} from 'lucide-react';
+import type { ActiveTab, Group, Player, ProfileSection } from '../lib/database.types';
+import type { PlayerAvatarConfig } from '../lib/avatar';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface NavProps {
   activeTab: ActiveTab;
@@ -11,9 +26,13 @@ interface TopBarProps extends NavProps {
   activeGroup: Group | null;
   groups: Group[];
   currentPlayer: Player | null;
+  avatarConfig?: PlayerAvatarConfig | null;
+  activeProfileSection: ProfileSection;
   isDemo: boolean;
   loading: boolean;
   onSelectGroup: (groupId: string) => void;
+  onOpenProfileSection: (section: ProfileSection) => void;
+  onSignOut: () => void;
   onRefresh: () => void;
   onExitDemo?: () => void;
 }
@@ -28,13 +47,13 @@ export const NAV_ITEMS: Array<{
   { id: 'courses', label: 'Parcours', icon: MapPin },
   { id: 'scan', label: 'Scanner', icon: Camera, featured: true },
   { id: 'stats', label: 'Palmarès', icon: Trophy },
-  { id: 'profile', label: 'Profil', icon: User },
+  { id: 'profile', label: 'Golfeur', icon: User },
 ];
 
 /**
  * Barre supérieure adaptative :
- * - Desktop (lg+) : Logo + sélecteur de groupe + 5 onglets horizontaux + profil rapide
- * - Mobile (< lg) : En-tête compact brandé + nom du groupe + bouton rafraîchir (respecte safe-area-top)
+ * - Desktop (lg+) : Logo + sélecteur de groupe + 5 onglets horizontaux + rafraîchir + menu utilisateur
+ * - Mobile (< lg) : En-tête compact brandé + nom du groupe + rafraîchir + menu contextuel utilisateur (safe-area-top)
  */
 export function AppHeader({
   activeTab,
@@ -42,15 +61,60 @@ export function AppHeader({
   activeGroup,
   groups,
   currentPlayer,
+  avatarConfig,
+  activeProfileSection,
   isDemo,
   loading,
   onSelectGroup,
+  onOpenProfileSection,
+  onSignOut,
   onRefresh,
   onExitDemo,
 }: TopBarProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handlePointerDown(event: MouseEvent | TouchEvent) {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  function handleSelectSection(section: ProfileSection) {
+    setMenuOpen(false);
+    onOpenProfileSection(section);
+  }
+
+  function handleSignOutClick() {
+    setMenuOpen(false);
+    onSignOut();
+  }
+
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--color-hairline)] bg-white/92 backdrop-blur-md safe-top">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:h-16 lg:px-8">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-6 lg:h-16 lg:px-8">
         {/* Identité Tee2Beer + Groupe actif */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden lg:flex-none">
           <button
@@ -58,12 +122,12 @@ export function AppHeader({
             onClick={() => onChange('rounds')}
             className="flex min-h-[44px] min-w-0 items-center gap-2 rounded-2xl pr-1 text-left transition hover:opacity-90"
           >
-            <span className="hero-fairway flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm">
-              <Beer className="h-5 w-5 text-amber-300" strokeWidth={2.3} />
+            <span className="hero-fairway flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm sm:h-10 sm:w-10">
+              <Beer className="h-4 w-4 text-amber-300 sm:h-5 sm:w-5" strokeWidth={2.3} />
             </span>
             <div className="min-w-0 overflow-hidden">
               <div className="flex items-center gap-1.5">
-                <span className="truncate font-display text-lg font-extrabold tracking-tight text-[var(--color-ink)] sm:text-xl">
+                <span className="truncate font-display text-base font-extrabold tracking-tight text-[var(--color-ink)] sm:text-xl">
                   Tee<span className="text-[var(--color-fairway)]">2</span>Beer
                 </span>
                 {isDemo && (
@@ -73,7 +137,7 @@ export function AppHeader({
                 )}
               </div>
               {activeGroup && (
-                <p className="truncate text-[11px] font-semibold text-[var(--color-muted)]">
+                <p className="truncate text-[10px] font-semibold text-[var(--color-muted)] sm:text-[11px]">
                   {activeGroup.name}
                 </p>
               )}
@@ -140,13 +204,13 @@ export function AppHeader({
           })}
         </nav>
 
-        {/* Actions droite : rafraîchir + profil / sortie démo */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        {/* Actions droite : sortie démo + rafraîchir + menu contextuel utilisateur */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           {isDemo && onExitDemo && (
             <button
               type="button"
               onClick={onExitDemo}
-              className="inline-flex min-h-[40px] items-center rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+              className="hidden min-h-[40px] items-center rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 sm:inline-flex"
             >
               Connexion
             </button>
@@ -157,24 +221,152 @@ export function AppHeader({
             onClick={onRefresh}
             disabled={loading}
             aria-label="Rafraîchir les données"
-            className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)] text-[var(--color-muted)] transition hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-50"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)] text-[var(--color-muted)] transition hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-50 sm:h-11 sm:w-11"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin text-emerald-600' : ''}`} />
           </button>
 
           {currentPlayer && (
-            <button
-              type="button"
-              onClick={() => onChange('profile')}
-              className="hidden min-h-[44px] items-center gap-2 rounded-2xl border border-[var(--color-hairline)] bg-white pl-1.5 pr-3 transition hover:border-emerald-300 lg:inline-flex"
-            >
-              <span className="hero-fairway flex h-8 w-8 items-center justify-center rounded-xl font-display text-xs font-extrabold text-white">
-                {getInitials(currentPlayer.display_name)}
-              </span>
-              <span className="max-w-[110px] truncate text-xs font-bold text-[var(--color-ink)]">
-                {currentPlayer.display_name}
-              </span>
-            </button>
+            <div ref={menuContainerRef} className="relative">
+              <button
+                id="user-menu-trigger"
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-controls="user-context-menu"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border bg-white pl-1.5 pr-2 transition sm:gap-2 sm:pr-2.5 ${
+                  menuOpen
+                    ? 'border-emerald-400 ring-2 ring-emerald-200/70'
+                    : 'border-[var(--color-hairline)] hover:border-emerald-300'
+                }`}
+              >
+                <PlayerAvatar
+                  name={currentPlayer.display_name}
+                  config={avatarConfig}
+                  size="xs"
+                />
+                <span className="max-w-[64px] truncate text-xs font-extrabold text-[var(--color-ink)] sm:max-w-[115px]">
+                  {currentPlayer.display_name}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 text-[var(--color-muted)] transition-transform duration-150 ${
+                    menuOpen ? 'rotate-180 text-emerald-700' : ''
+                  }`}
+                />
+              </button>
+
+              {menuOpen && (
+                <div
+                  id="user-context-menu"
+                  role="menu"
+                  aria-label="Menu utilisateur"
+                  className="absolute right-0 top-full z-50 mt-2 w-64 origin-top-right overflow-hidden rounded-2xl border border-[var(--color-hairline)] bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5"
+                >
+                  {/* Identité en tête du menu */}
+                  <div className="flex items-center gap-2.5 border-b border-[var(--color-hairline)]/80 px-2.5 py-2">
+                    <PlayerAvatar
+                      name={currentPlayer.display_name}
+                      config={avatarConfig}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-sm font-extrabold text-[var(--color-ink)]">
+                        {currentPlayer.display_name}
+                      </p>
+                      <p className="truncate text-[11px] font-medium text-[var(--color-muted)]">
+                        {currentPlayer.email ?? 'Profil invité'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Options de navigation */}
+                  <div className="space-y-0.5 py-1">
+                    <button
+                      id="menu-opt-account"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectSection('account')}
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                        activeTab === 'profile' && activeProfileSection === 'account'
+                          ? 'bg-emerald-50 text-emerald-900'
+                          : 'text-[var(--color-ink)] hover:bg-[var(--color-linen)]'
+                      }`}
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100/80 text-emerald-700">
+                        <UserCog className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-extrabold">Mon profil</span>
+                        <span className="block truncate text-[11px] text-[var(--color-muted)]">
+                          Avatar, nom &amp; mot de passe
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      id="menu-opt-golfer"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectSection('golfer')}
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                        activeTab === 'profile' && activeProfileSection === 'golfer'
+                          ? 'bg-emerald-50 text-emerald-900'
+                          : 'text-[var(--color-ink)] hover:bg-[var(--color-linen)]'
+                      }`}
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700">
+                        <Award className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-extrabold">Golfeur</span>
+                        <span className="block truncate text-[11px] text-[var(--color-muted)]">
+                          Stats, badges, sac &amp; duels
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      id="menu-opt-groups"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectSection('groups')}
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                        activeTab === 'profile' && activeProfileSection === 'groups'
+                          ? 'bg-emerald-50 text-emerald-900'
+                          : 'text-[var(--color-ink)] hover:bg-[var(--color-linen)]'
+                      }`}
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100/80 text-sky-700">
+                        <Users className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-extrabold">Mes groupes</span>
+                        <span className="block truncate text-[11px] text-[var(--color-muted)]">
+                          Groupes, codes &amp; membres ({groups.length})
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Déconnexion */}
+                  <div className="border-t border-[var(--color-hairline)]/80 pt-1">
+                    <button
+                      id="menu-opt-signout"
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOutClick}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-extrabold text-rose-600 transition hover:bg-rose-50"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-100/80 text-rose-600">
+                        <LogOut className="h-4 w-4" />
+                      </span>
+                      Déconnecter
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>

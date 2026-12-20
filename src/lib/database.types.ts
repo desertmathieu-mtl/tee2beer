@@ -220,3 +220,4 @@ export interface ScannedScorecard {
 }
 
 export type ActiveTab = 'rounds' | 'scan' | 'courses' | 'stats' | 'profile';
+export type ProfileSection = 'golfer' | 'groups' | 'account';

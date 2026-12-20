@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { Loader2, RefreshCw, WifiOff } from 'lucide-react';
-import type { ActiveTab } from './lib/database.types';
+import type { ActiveTab, ProfileSection } from './lib/database.types';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
 import { AppHeader, BottomNav } from './components/BottomNav';
@@ -19,6 +19,7 @@ export function App() {
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [isDemo, setIsDemo] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('rounds');
+  const [profileSection, setProfileSection] = useState<ProfileSection>('golfer');
   const [viewingPlayerId, setViewingPlayerId] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
@@ -75,12 +76,23 @@ export function App() {
 
   function handleChangeTab(next: ActiveTab) {
     setViewingPlayerId(null);
+    if (next === 'profile') {
+      setProfileSection('golfer');
+    }
     setActiveTab(next);
+  }
+
+  function handleOpenProfileSection(section: ProfileSection) {
+    setViewingPlayerId(null);
+    setProfileSection(section);
+    setActiveTab('profile');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function handleSelectPlayer(playerId: string) {
     if (data.currentPlayer && playerId === data.currentPlayer.id) {
       setViewingPlayerId(null);
+      setProfileSection('golfer');
       setActiveTab('profile');
       return;
     }
@@ -136,9 +148,13 @@ export function App() {
         activeGroup={data.activeGroup}
         groups={data.groups}
         currentPlayer={data.currentPlayer}
+        avatarConfig={data.avatarConfig}
+        activeProfileSection={profileSection}
         isDemo={isDemo}
         loading={data.loading}
         onSelectGroup={handleSelectGroup}
+        onOpenProfileSection={handleOpenProfileSection}
+        onSignOut={() => void handleSignOut()}
         onRefresh={() => void data.refresh()}
         onExitDemo={() => {
           setViewingPlayerId(null);
@@ -202,6 +218,7 @@ export function App() {
             memberRole={data.members.find((m) => m.player_id === viewingPlayer.id)?.role}
             rounds={data.rounds}
             roundPlayers={data.roundPlayers}
+            roundScores={data.roundScores}
             roundBadges={data.roundBadges}
             playerStats={data.playerStats}
             playersById={data.playersById}
@@ -273,12 +290,16 @@ export function App() {
 
             {activeTab === 'profile' && data.currentPlayer && (
               <ProfileTab
+                section={profileSection}
+                onChangeSection={setProfileSection}
                 currentPlayer={data.currentPlayer}
+                avatarConfig={data.avatarConfig}
                 activeGroup={data.activeGroup}
                 groups={data.groups}
                 members={data.members}
                 rounds={data.rounds}
                 roundPlayers={data.roundPlayers}
+                roundScores={data.roundScores}
                 roundBadges={data.roundBadges}
                 playerStats={data.playerStats}
                 playersById={data.playersById}
@@ -290,8 +311,8 @@ export function App() {
                 onCreateGroup={data.createGroup}
                 onAddGuestToGroup={data.addGuestToGroup}
                 onSaveClubDistances={data.saveClubDistances}
+                onUpdateMyProfile={data.updateMyProfile}
                 onSelectPlayer={handleSelectPlayer}
-                onSignOut={handleSignOut}
                 onTestFirstLoginModal={data.toggleDemoFirstLoginModal}
               />
             )}
