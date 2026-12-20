@@ -11,7 +11,6 @@ import {
   Rocket,
   ShieldAlert,
   Sparkles,
-  Swords,
   Target,
   Trees,
   TrendingDown,
@@ -19,7 +18,35 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
+import type { SVGProps } from 'react';
 import type { BadgeCode, BadgePolarity } from '../lib/database.types';
+
+/**
+ * Icône drapeau de golf planté dans son trou (utilisée pour Match Play & graphique distances).
+ */
+export function GolfFlagHoleIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      {/* Mât du drapeau */}
+      <path d="M11 19V3.5" />
+      {/* Fanion de golf */}
+      <path d="M11 4l8 3.2L11 10.5" fill="currentColor" fillOpacity={0.22} />
+      {/* Contour du green / collerette du trou */}
+      <ellipse cx="11" cy="19.2" rx="6.5" ry="2.3" />
+      {/* Trou au pied du mât */}
+      <ellipse cx="11" cy="19.2" rx="2.4" ry="0.95" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
 
 interface BadgePillProps {
   kind: 'bonus' | 'malus' | 'whs' | 'estimated';
@@ -35,7 +62,7 @@ export function getBadgeIcon(code?: BadgeCode, polarity?: BadgePolarity) {
     case 'red_lantern':
       return TrendingDown;
     case 'match_play_king':
-      return Swords;
+      return GolfFlagHoleIcon;
     case 'duel_victim':
       return ShieldAlert;
     case 'remontada':

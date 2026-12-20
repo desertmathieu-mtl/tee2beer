@@ -12,8 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import type {
-  Course,
-  CourseReview,
+  ClubDistances,
   Group,
   GroupMember,
   HeadToHeadDuel,
@@ -25,7 +24,7 @@ import type {
 } from '../../lib/database.types';
 import { getInitials } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
-import { PlayerProfileView } from './PlayerProfileView';
+import { HandicapRingBadge, PlayerProfileView } from './PlayerProfileView';
 
 interface ProfileTabProps {
   currentPlayer: Player;
@@ -35,8 +34,6 @@ interface ProfileTabProps {
   rounds: Round[];
   roundPlayers: RoundPlayer[];
   roundBadges: RoundBadge[];
-  coursesById: Record<string, Course>;
-  reviews: CourseReview[];
   playerStats: PlayerStat[];
   playersById: Record<string, Player>;
   duelsBySeason: Record<number, HeadToHeadDuel[]>;
@@ -46,6 +43,7 @@ interface ProfileTabProps {
   onJoinGroup: (inviteCode: string) => Promise<void>;
   onCreateGroup: (name: string) => Promise<Group>;
   onAddGuestToGroup: (displayName: string) => Promise<void>;
+  onSaveClubDistances: (next: ClubDistances) => Promise<{ persistedToServer: boolean }>;
   onSelectPlayer: (playerId: string) => void;
   onSignOut: () => void;
   onTestFirstLoginModal?: () => void;
@@ -59,8 +57,6 @@ export function ProfileTab({
   rounds,
   roundPlayers,
   roundBadges,
-  coursesById,
-  reviews,
   playerStats,
   playersById,
   duelsBySeason,
@@ -70,6 +66,7 @@ export function ProfileTab({
   onJoinGroup,
   onCreateGroup,
   onAddGuestToGroup,
+  onSaveClubDistances,
   onSelectPlayer,
   onSignOut,
   onTestFirstLoginModal,
@@ -196,15 +193,23 @@ export function ProfileTab({
     }
   }
 
+  const overallStat =
+    playerStats.find((st) => st.player_id === currentPlayer.id && st.season_year === 0) ?? null;
+
   return (
     <section className="space-y-5">
-      {/* Bannière joueur */}
-      <header className="hero-fairway relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-6">
+      {/* Bannière joueur collector (Mix Option A + Option B) */}
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-900 p-5 text-white shadow-xl sm:p-6">
         <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
-            <div className="hero-beer flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-display text-xl font-extrabold text-slate-950 shadow-sm">
+            <div className="hero-beer relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full font-display text-xl font-extrabold text-slate-950 shadow-md ring-4 ring-white/20">
               {getInitials(currentPlayer.display_name)}
+              {isCurrentUserOwner && (
+                <span className="absolute -bottom-1 rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/50">
+                  Owner
+                </span>
+              )}
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
@@ -213,25 +218,31 @@ export function ProfileTab({
               <h1 className="font-display truncate text-2xl font-extrabold tracking-tight sm:text-3xl">
                 {currentPlayer.display_name}
               </h1>
-              <p className="truncate text-xs font-medium text-emerald-50">
+              <p className="truncate text-xs font-medium text-emerald-100/90">
                 {currentPlayer.email ?? 'Profil invité'}
               </p>
             </div>
           </div>
 
-          <button
-            id="sign-out-btn"
-            type="button"
-            onClick={onSignOut}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white/15 px-4 text-xs font-extrabold text-white backdrop-blur-xs transition hover:bg-rose-500"
-          >
-            <LogOut className="h-4 w-4" />
-            Se déconnecter
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <HandicapRingBadge
+              handicapIndex={overallStat?.handicap_index}
+              isEstimated={Boolean(overallStat?.handicap_is_estimated)}
+            />
+            <button
+              id="sign-out-btn"
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white/12 px-4 text-xs font-extrabold text-white backdrop-blur-xs ring-1 ring-white/15 transition hover:bg-rose-500"
+            >
+              <LogOut className="h-4 w-4" />
+              Se déconnecter
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Statistiques personnelles du joueur connecté */}
+      {/* Statistiques personnelles, vitrine de badges ronds & sac de clubs du joueur connecté */}
       {activeGroup && (
         <PlayerProfileView
           player={currentPlayer}
@@ -241,11 +252,11 @@ export function ProfileTab({
           rounds={rounds}
           roundPlayers={roundPlayers}
           roundBadges={roundBadges}
-          coursesById={coursesById}
-          reviews={reviews}
           playerStats={playerStats}
           playersById={playersById}
           duelsBySeason={duelsBySeason}
+          canEditClubDistances
+          onSaveClubDistances={onSaveClubDistances}
           onLoadSeasonDerived={onLoadSeasonDerived}
           onSelectPlayer={onSelectPlayer}
           embedded

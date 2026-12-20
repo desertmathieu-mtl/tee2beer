@@ -203,8 +203,6 @@ export function App() {
             rounds={data.rounds}
             roundPlayers={data.roundPlayers}
             roundBadges={data.roundBadges}
-            coursesById={data.coursesById}
-            reviews={data.reviews}
             playerStats={data.playerStats}
             playersById={data.playersById}
             duelsBySeason={data.duelsBySeason}
@@ -282,8 +280,6 @@ export function App() {
                 rounds={data.rounds}
                 roundPlayers={data.roundPlayers}
                 roundBadges={data.roundBadges}
-                coursesById={data.coursesById}
-                reviews={data.reviews}
                 playerStats={data.playerStats}
                 playersById={data.playersById}
                 duelsBySeason={data.duelsBySeason}
@@ -293,6 +289,7 @@ export function App() {
                 onJoinGroup={data.joinGroupByCode}
                 onCreateGroup={data.createGroup}
                 onAddGuestToGroup={data.addGuestToGroup}
+                onSaveClubDistances={data.saveClubDistances}
                 onSelectPlayer={handleSelectPlayer}
                 onSignOut={handleSignOut}
                 onTestFirstLoginModal={data.toggleDemoFirstLoginModal}

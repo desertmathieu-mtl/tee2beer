@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type {
+  ClubDistances,
   Course,
   CourseReview,
   Group,
@@ -18,7 +19,31 @@ import type {
   RoundScore,
   SeasonTitle,
 } from '../lib/database.types';
+import { sanitizeClubDistances } from '../lib/clubs';
 import { BADGE_META } from '../lib/format';
+
+const EMPTY_DUELS_BY_SEASON: Record<number, HeadToHeadDuel[]> = {};
+const EMPTY_TITLES_BY_YEAR: Record<number, SeasonTitle[]> = {};
+
+function readLocalClubDistances(playerId: string): ClubDistances {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(`tee2beer:club_distances:${playerId}`);
+    if (!raw) return {};
+    return sanitizeClubDistances(JSON.parse(raw) as Record<string, unknown>);
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalClubDistances(playerId: string, distances: ClubDistances): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`tee2beer:club_distances:${playerId}`, JSON.stringify(distances));
+  } catch {
+    // Stockage local indisponible
+  }
+}
 import {
   DEMO_COURSES,
   DEMO_DUELS,
@@ -110,6 +135,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const [duelsBySeason, setDuelsBySeason] = useState<Record<number, HeadToHeadDuel[]>>({});
   const [seasonTitlesByYear, setSeasonTitlesByYear] = useState<Record<number, SeasonTitle[]>>({});
 
+  const activeGroupIdRef = useRef<string | null>(null);
+  const loadedGroupIdRef = useRef<string | null>(null);
+  const refreshSeqRef = useRef(0);
+  const derivedRequestsRef = useRef<Set<string>>(new Set());
+
   const activeGroup = useMemo(
     () => groups.find((g) => g.id === activeGroupId) ?? groups[0] ?? null,
     [groups, activeGroupId]
@@ -131,8 +161,17 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   }, [courses]);
 
   const loadSeasonDerived = useCallback(
-    async (groupId: string, seasonYear: number) => {
+    async (groupId: string, seasonYear: number, force = false) => {
+      const requestKey = `${groupId}:${seasonYear}`;
+      if (!force && derivedRequestsRef.current.has(requestKey)) {
+        return;
+      }
+      derivedRequestsRef.current.add(requestKey);
+
       if (isDemo) {
+        if (groupId !== DEMO_GROUP.id) {
+          return;
+        }
         setDuelsBySeason((prev) => ({ ...prev, [seasonYear]: DEMO_DUELS }));
         setSeasonTitlesByYear((prev) => ({ ...prev, [seasonYear]: DEMO_SEASON_TITLES }));
         return;
@@ -150,192 +189,247 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         }),
       ]);
 
-      if (!duelsRes.error && Array.isArray(duelsRes.data)) {
-        setDuelsBySeason((prev) => ({
-          ...prev,
-          [seasonYear]: duelsRes.data as HeadToHeadDuel[],
-        }));
+      // Ignore les réponses obsolètes si l'utilisateur a changé de groupe entre-temps
+      if (activeGroupIdRef.current && activeGroupIdRef.current !== groupId) {
+        return;
       }
-      if (!titlesRes.error && Array.isArray(titlesRes.data)) {
-        setSeasonTitlesByYear((prev) => ({
-          ...prev,
-          [seasonYear]: titlesRes.data as SeasonTitle[],
-        }));
-      }
+
+      setDuelsBySeason((prev) => ({
+        ...prev,
+        [seasonYear]:
+          !duelsRes.error && Array.isArray(duelsRes.data)
+            ? (duelsRes.data as HeadToHeadDuel[])
+            : prev[seasonYear] ?? [],
+      }));
+      setSeasonTitlesByYear((prev) => ({
+        ...prev,
+        [seasonYear]:
+          !titlesRes.error && Array.isArray(titlesRes.data)
+            ? (titlesRes.data as SeasonTitle[])
+            : prev[seasonYear] ?? [],
+      }));
     },
     [isDemo]
   );
 
-  const refresh = useCallback(async () => {
-    if (isDemo) {
-      setCurrentPlayer((prev) => prev ?? DEMO_PLAYERS[0]);
-      setGroups((prev) => (prev.length > 0 ? prev : [DEMO_GROUP]));
-      setActiveGroupId((prev) => prev ?? DEMO_GROUP.id);
-      setMembers((prev) => (prev.length > 0 ? prev : DEMO_MEMBERS));
-      setCourses((prev) => (prev.length > 0 ? prev : DEMO_COURSES));
-      setHoles((prev) => (prev.length > 0 ? prev : DEMO_HOLES));
-      setReviews((prev) => (prev.length > 0 ? prev : DEMO_REVIEWS));
-      setRounds((prev) => (prev.length > 0 ? prev : DEMO_ROUNDS));
-      setRoundPlayers((prev) => (prev.length > 0 ? prev : DEMO_ROUND_PLAYERS));
-      setRoundScores((prev) => (prev.length > 0 ? prev : DEMO_ROUND_SCORES));
-      setRoundBadges((prev) => (prev.length > 0 ? prev : DEMO_ROUND_BADGES));
-      setPlayerStats((prev) => (prev.length > 0 ? prev : DEMO_PLAYER_STATS));
-      setDuelsBySeason((prev) =>
-        Object.keys(prev).length > 0
-          ? prev
-          : { 0: DEMO_DUELS, 2026: DEMO_DUELS.slice(0, 4), 2025: DEMO_DUELS.slice(1, 2) }
-      );
-      setSeasonTitlesByYear((prev) =>
-        Object.keys(prev).length > 0
-          ? prev
-          : { 0: DEMO_SEASON_TITLES, 2026: DEMO_SEASON_TITLES, 2025: DEMO_SEASON_TITLES }
-      );
-      setError(null);
-      return;
-    }
-
-    if (!supabase || !session?.user) {
-      setCurrentPlayer(null);
-      setGroups([]);
-      setMembers([]);
-      setRounds([]);
-      setRoundBadges([]);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      let { data: playerRow, error: playerErr } = await supabase
-        .from('players')
-        .select('*')
-        .eq('auth_user_id', session.user.id)
-        .maybeSingle();
-
-      if (playerErr) throw playerErr;
-
-      // Fallback si auth_user_id n'est pas encore lié mais que l'email correspond
-      if (!playerRow && session.user.email) {
-        const byEmail = await supabase
-          .from('players')
-          .select('*')
-          .ilike('email', session.user.email)
-          .maybeSingle();
-        if (!byEmail.error && byEmail.data) {
-          playerRow = byEmail.data;
-        }
-      }
-
-      if (!playerRow) {
-        throw new Error(
-          `Aucun profil joueur lié à ${session.user.email ?? 'ce compte'} (auth_user_id: ${session.user.id}). Vérifie public.players.auth_user_id et les politiques RLS dans Supabase.`
+  const refresh = useCallback(
+    async (overrideGroupId?: string) => {
+      if (isDemo) {
+        setCurrentPlayer((prev) => prev ?? DEMO_PLAYERS[0]);
+        setGroups((prev) => (prev.length > 0 ? prev : [DEMO_GROUP]));
+        setActiveGroupId((prev) => {
+          const next = overrideGroupId ?? prev ?? DEMO_GROUP.id;
+          activeGroupIdRef.current = next;
+          loadedGroupIdRef.current = next;
+          return next;
+        });
+        setMembers((prev) => (prev.length > 0 ? prev : DEMO_MEMBERS));
+        setCourses((prev) => (prev.length > 0 ? prev : DEMO_COURSES));
+        setHoles((prev) => (prev.length > 0 ? prev : DEMO_HOLES));
+        setReviews((prev) => (prev.length > 0 ? prev : DEMO_REVIEWS));
+        setRounds((prev) => (prev.length > 0 ? prev : DEMO_ROUNDS));
+        setRoundPlayers((prev) => (prev.length > 0 ? prev : DEMO_ROUND_PLAYERS));
+        setRoundScores((prev) => (prev.length > 0 ? prev : DEMO_ROUND_SCORES));
+        setRoundBadges((prev) => (prev.length > 0 ? prev : DEMO_ROUND_BADGES));
+        setPlayerStats((prev) => (prev.length > 0 ? prev : DEMO_PLAYER_STATS));
+        setDuelsBySeason((prev) =>
+          Object.keys(prev).length > 0
+            ? prev
+            : { 0: DEMO_DUELS, 2026: DEMO_DUELS.slice(0, 4), 2025: DEMO_DUELS.slice(1, 2) }
         );
-      }
-      setCurrentPlayer(playerRow as Player);
-
-      const { data: membershipRows, error: memErr } = await supabase
-        .from('group_members')
-        .select('group_id, role, groups(*)')
-        .eq('player_id', playerRow.id);
-
-      if (memErr) throw memErr;
-
-      const userGroups: Group[] = (membershipRows ?? [])
-        .map((row) => (row as unknown as { groups: Group | null }).groups)
-        .filter((g): g is Group => Boolean(g));
-
-      setGroups(userGroups);
-      const targetGroupId =
-        activeGroupId && userGroups.some((g) => g.id === activeGroupId)
-          ? activeGroupId
-          : userGroups[0]?.id ?? null;
-      setActiveGroupId(targetGroupId);
-
-      if (!targetGroupId) {
-        setMembers([]);
-        setRounds([]);
-        setRoundPlayers([]);
-        setRoundScores([]);
-        setRoundBadges([]);
-        setPlayerStats([]);
-        setReviews([]);
+        setSeasonTitlesByYear((prev) =>
+          Object.keys(prev).length > 0
+            ? prev
+            : { 0: DEMO_SEASON_TITLES, 2026: DEMO_SEASON_TITLES, 2025: DEMO_SEASON_TITLES }
+        );
+        setError(null);
         return;
       }
 
-      const [
-        membersRes,
-        coursesRes,
-        holesRes,
-        reviewsRes,
-        roundsRes,
-        statsRes,
-      ] = await Promise.all([
-        supabase
-          .from('group_members')
-          .select('group_id, player_id, role, joined_at, player:players(*)')
-          .eq('group_id', targetGroupId),
-        supabase.from('courses').select('*').order('name', { ascending: true }),
-        supabase.from('holes').select('*').order('hole_number', { ascending: true }),
-        supabase.from('course_reviews').select('*').eq('group_id', targetGroupId),
-        supabase
-          .from('rounds')
-          .select('*')
-          .eq('group_id', targetGroupId)
-          .order('played_on', { ascending: false }),
-        supabase.from('player_stats').select('*').eq('group_id', targetGroupId),
-      ]);
-
-      if (membersRes.error) throw membersRes.error;
-      if (coursesRes.error) throw coursesRes.error;
-      if (holesRes.error) throw holesRes.error;
-      if (reviewsRes.error) throw reviewsRes.error;
-      if (roundsRes.error) throw roundsRes.error;
-      if (statsRes.error) throw statsRes.error;
-
-      setMembers((membersRes.data ?? []) as unknown as GroupMember[]);
-      setCourses((coursesRes.data ?? []) as Course[]);
-      setHoles((holesRes.data ?? []) as Hole[]);
-      setReviews((reviewsRes.data ?? []) as CourseReview[]);
-
-      const loadedRounds = (roundsRes.data ?? []) as Round[];
-      setRounds(loadedRounds);
-      setPlayerStats((statsRes.data ?? []) as PlayerStat[]);
-
-      const roundIds = loadedRounds.map((r) => r.id);
-      if (roundIds.length > 0) {
-        const [rpRes, rsRes, rbRes] = await Promise.all([
-          supabase.from('round_players').select('*').in('round_id', roundIds),
-          supabase
-            .from('round_scores')
-            .select('*')
-            .in('round_id', roundIds)
-            .order('hole_number', { ascending: true }),
-          supabase.from('round_badges').select('*').in('round_id', roundIds),
-        ]);
-        if (rpRes.error) throw rpRes.error;
-        if (rsRes.error) throw rsRes.error;
-        setRoundPlayers((rpRes.data ?? []) as RoundPlayer[]);
-        setRoundScores((rsRes.data ?? []) as RoundScore[]);
-        // Tolère l'absence éventuelle de round_badges sur une ancienne base
-        setRoundBadges(!rbRes.error ? ((rbRes.data ?? []) as RoundBadge[]) : []);
-      } else {
-        setRoundPlayers([]);
-        setRoundScores([]);
+      if (!supabase || !session?.user) {
+        activeGroupIdRef.current = null;
+        loadedGroupIdRef.current = null;
+        derivedRequestsRef.current.clear();
+        setCurrentPlayer(null);
+        setGroups([]);
+        setActiveGroupId(null);
+        setMembers([]);
+        setRounds([]);
         setRoundBadges([]);
+        return;
       }
 
-      await loadSeasonDerived(targetGroupId, 0);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur de chargement Supabase.');
-    } finally {
-      setLoading(false);
-    }
-  }, [isDemo, session, activeGroupId, loadSeasonDerived]);
+      const seq = ++refreshSeqRef.current;
+      const desiredGroupId = overrideGroupId ?? activeGroupIdRef.current;
 
+      setLoading(true);
+      setError(null);
+
+      try {
+        let { data: playerRow, error: playerErr } = await supabase
+          .from('players')
+          .select('*')
+          .eq('auth_user_id', session.user.id)
+          .maybeSingle();
+
+        if (playerErr) throw playerErr;
+        if (seq !== refreshSeqRef.current) return;
+
+        // Fallback si auth_user_id n'est pas encore lié mais que l'email correspond
+        if (!playerRow && session.user.email) {
+          const byEmail = await supabase
+            .from('players')
+            .select('*')
+            .ilike('email', session.user.email)
+            .maybeSingle();
+          if (!byEmail.error && byEmail.data) {
+            playerRow = byEmail.data;
+          }
+        }
+
+        if (seq !== refreshSeqRef.current) return;
+
+        if (!playerRow) {
+          throw new Error(
+            `Aucun profil joueur lié à ${session.user.email ?? 'ce compte'} (auth_user_id: ${session.user.id}). Vérifie public.players.auth_user_id et les politiques RLS dans Supabase.`
+          );
+        }
+        const hydratedPlayer = playerRow as Player;
+        const serverDistances = sanitizeClubDistances(hydratedPlayer.club_distances);
+        const mergedDistances =
+          Object.keys(serverDistances).length > 0
+            ? serverDistances
+            : readLocalClubDistances(hydratedPlayer.id);
+        setCurrentPlayer({
+          ...hydratedPlayer,
+          club_distances: mergedDistances,
+        });
+
+        const { data: membershipRows, error: memErr } = await supabase
+          .from('group_members')
+          .select('group_id, role, groups(*)')
+          .eq('player_id', playerRow.id);
+
+        if (memErr) throw memErr;
+        if (seq !== refreshSeqRef.current) return;
+
+        const userGroups: Group[] = (membershipRows ?? [])
+          .map((row) => (row as unknown as { groups: Group | null }).groups)
+          .filter((g): g is Group => Boolean(g));
+
+        setGroups(userGroups);
+        const targetGroupId =
+          desiredGroupId && userGroups.some((g) => g.id === desiredGroupId)
+            ? desiredGroupId
+            : userGroups[0]?.id ?? null;
+
+        activeGroupIdRef.current = targetGroupId;
+        loadedGroupIdRef.current = targetGroupId;
+        setActiveGroupId((prev) => (prev === targetGroupId ? prev : targetGroupId));
+
+        if (!targetGroupId) {
+          setMembers([]);
+          setRounds([]);
+          setRoundPlayers([]);
+          setRoundScores([]);
+          setRoundBadges([]);
+          setPlayerStats([]);
+          setReviews([]);
+          return;
+        }
+
+        const [
+          membersRes,
+          coursesRes,
+          holesRes,
+          reviewsRes,
+          roundsRes,
+          statsRes,
+        ] = await Promise.all([
+          supabase
+            .from('group_members')
+            .select('group_id, player_id, role, joined_at, player:players(*)')
+            .eq('group_id', targetGroupId),
+          supabase.from('courses').select('*').order('name', { ascending: true }),
+          supabase.from('holes').select('*').order('hole_number', { ascending: true }),
+          supabase.from('course_reviews').select('*').eq('group_id', targetGroupId),
+          supabase
+            .from('rounds')
+            .select('*')
+            .eq('group_id', targetGroupId)
+            .order('played_on', { ascending: false }),
+          supabase.from('player_stats').select('*').eq('group_id', targetGroupId),
+        ]);
+
+        if (membersRes.error) throw membersRes.error;
+        if (coursesRes.error) throw coursesRes.error;
+        if (holesRes.error) throw holesRes.error;
+        if (reviewsRes.error) throw reviewsRes.error;
+        if (roundsRes.error) throw roundsRes.error;
+        if (statsRes.error) throw statsRes.error;
+        if (seq !== refreshSeqRef.current) return;
+
+        setMembers((membersRes.data ?? []) as unknown as GroupMember[]);
+        setCourses((coursesRes.data ?? []) as Course[]);
+        setHoles((holesRes.data ?? []) as Hole[]);
+        setReviews((reviewsRes.data ?? []) as CourseReview[]);
+
+        const loadedRounds = (roundsRes.data ?? []) as Round[];
+        setRounds(loadedRounds);
+        setPlayerStats((statsRes.data ?? []) as PlayerStat[]);
+
+        const roundIds = loadedRounds.map((r) => r.id);
+        if (roundIds.length > 0) {
+          const [rpRes, rsRes, rbRes] = await Promise.all([
+            supabase.from('round_players').select('*').in('round_id', roundIds),
+            supabase
+              .from('round_scores')
+              .select('*')
+              .in('round_id', roundIds)
+              .order('hole_number', { ascending: true }),
+            supabase.from('round_badges').select('*').in('round_id', roundIds),
+          ]);
+          if (rpRes.error) throw rpRes.error;
+          if (rsRes.error) throw rsRes.error;
+          if (seq !== refreshSeqRef.current) return;
+          setRoundPlayers((rpRes.data ?? []) as RoundPlayer[]);
+          setRoundScores((rsRes.data ?? []) as RoundScore[]);
+          // Tolère l'absence éventuelle de round_badges sur une ancienne base
+          setRoundBadges(!rbRes.error ? ((rbRes.data ?? []) as RoundBadge[]) : []);
+        } else {
+          setRoundPlayers([]);
+          setRoundScores([]);
+          setRoundBadges([]);
+        }
+
+        await loadSeasonDerived(targetGroupId, 0, true);
+      } catch (err) {
+        if (seq === refreshSeqRef.current) {
+          setError(err instanceof Error ? err.message : 'Erreur de chargement Supabase.');
+        }
+      } finally {
+        if (seq === refreshSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [isDemo, session, loadSeasonDerived]
+  );
+
+  // Chargement initial ou changement de session / mode démo
   useEffect(() => {
+    loadedGroupIdRef.current = null;
+    derivedRequestsRef.current.clear();
     void refresh();
   }, [refresh]);
+
+  // Bascule vers un autre groupe sélectionné par l'utilisateur
+  useEffect(() => {
+    if (isDemo) return;
+    if (activeGroupId && activeGroupId !== loadedGroupIdRef.current) {
+      void refresh(activeGroupId);
+    }
+  }, [isDemo, activeGroupId, refresh]);
 
   const saveRound = useCallback(
     async (payload: SaveRoundPayload): Promise<string> => {
@@ -526,6 +620,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         if (mbErr) throw mbErr;
       }
 
+      derivedRequestsRef.current.clear();
       await refresh();
       return savedRoundId;
     },
@@ -546,6 +641,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       const { error: delErr } = await supabase.from('rounds').delete().eq('id', roundId);
       if (delErr) throw delErr;
       await supabase.rpc('recompute_group_stats', { p_group_id: activeGroup.id });
+      derivedRequestsRef.current.clear();
       await refresh();
     },
     [activeGroup, isDemo, refresh]
@@ -742,6 +838,9 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
   const selectGroup = useCallback(
     (nextGroupId: string) => {
+      if (activeGroupIdRef.current === nextGroupId) return;
+      activeGroupIdRef.current = nextGroupId;
+      derivedRequestsRef.current.clear();
       setActiveGroupId(nextGroupId);
       if (!isDemo) {
         setDuelsBySeason({});
@@ -757,6 +856,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         const clean = inviteCode.trim().toUpperCase();
         const found = groups.find((g) => g.invite_code.toUpperCase() === clean);
         if (found) {
+          activeGroupIdRef.current = found.id;
+          loadedGroupIdRef.current = found.id;
           setActiveGroupId(found.id);
           return;
         }
@@ -767,12 +868,18 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         p_invite_code: inviteCode,
       });
       if (joinErr) throw joinErr;
-      if (typeof data === 'string') {
-        selectGroup(data);
+      const joinedGroupId = typeof data === 'string' ? data : undefined;
+      if (joinedGroupId) {
+        activeGroupIdRef.current = joinedGroupId;
+        loadedGroupIdRef.current = joinedGroupId;
+        derivedRequestsRef.current.clear();
+        setDuelsBySeason({});
+        setSeasonTitlesByYear({});
+        setActiveGroupId(joinedGroupId);
       }
-      await refresh();
+      await refresh(joinedGroupId);
     },
-    [isDemo, groups, selectGroup, refresh]
+    [isDemo, groups, refresh]
   );
 
   const createGroup = useCallback(
@@ -791,6 +898,9 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           invite_code: randomCode,
           created_by: owner.id,
         };
+        activeGroupIdRef.current = newGroup.id;
+        loadedGroupIdRef.current = newGroup.id;
+        derivedRequestsRef.current.clear();
         setGroups((prev) => [...prev, newGroup]);
         setMembers((prev) => [
           ...prev,
@@ -813,12 +923,18 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       const created = data as Group;
       if (created?.id) {
-        selectGroup(created.id);
+        activeGroupIdRef.current = created.id;
+        loadedGroupIdRef.current = created.id;
+        derivedRequestsRef.current.clear();
+        setGroups((prev) => (prev.some((g) => g.id === created.id) ? prev : [...prev, created]));
+        setDuelsBySeason({});
+        setSeasonTitlesByYear({});
+        setActiveGroupId(created.id);
       }
-      await refresh();
+      await refresh(created?.id);
       return created;
     },
-    [isDemo, currentPlayer, selectGroup, refresh]
+    [isDemo, currentPlayer, refresh]
   );
 
   const addGuestToGroup = useCallback(
@@ -861,6 +977,68 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     [activeGroup, isDemo, refresh]
   );
 
+  const saveClubDistances = useCallback(
+    async (next: ClubDistances): Promise<{ persistedToServer: boolean }> => {
+      if (!currentPlayer) throw new Error('Profil joueur introuvable.');
+      const cleaned = sanitizeClubDistances(next);
+
+      const applyLocalState = () => {
+        setCurrentPlayer((prev) => (prev ? { ...prev, club_distances: cleaned } : prev));
+        setMembers((prev) =>
+          prev.map((m) =>
+            m.player_id === currentPlayer.id && m.player
+              ? { ...m, player: { ...m.player, club_distances: cleaned } }
+              : m
+          )
+        );
+      };
+
+      if (isDemo) {
+        applyLocalState();
+        return { persistedToServer: true };
+      }
+
+      if (!supabase) throw new Error('Supabase non configuré.');
+
+      const { data, error: rpcErr } = await supabase.rpc('update_my_club_distances', {
+        p_distances: cleaned,
+      });
+
+      if (!rpcErr) {
+        const persisted = sanitizeClubDistances(
+          (data as Record<string, unknown> | null) ?? cleaned
+        );
+        writeLocalClubDistances(currentPlayer.id, persisted);
+        setCurrentPlayer((prev) => (prev ? { ...prev, club_distances: persisted } : prev));
+        setMembers((prev) =>
+          prev.map((m) =>
+            m.player_id === currentPlayer.id && m.player
+              ? { ...m, player: { ...m.player, club_distances: persisted } }
+              : m
+          )
+        );
+        return { persistedToServer: true };
+      }
+
+      // Si la migration SQL 0009 n'est pas encore exécutée, bascule proprement en local sans erreur bloquante
+      const errCode = (rpcErr as { code?: string }).code ?? '';
+      const errMsg = rpcErr.message ?? '';
+      if (
+        errCode === 'PGRST202' ||
+        errCode === '42883' ||
+        errCode === '42703' ||
+        /update_my_club_distances|club_distances/i.test(errMsg)
+      ) {
+        writeLocalClubDistances(currentPlayer.id, cleaned);
+        applyLocalState();
+        return { persistedToServer: false };
+      }
+
+      throw rpcErr;
+    },
+    [currentPlayer, isDemo]
+  );
+
   const toggleDemoFirstLoginModal = useCallback(() => {
     if (!isDemo) return;
     setCurrentPlayer((prev) =>
@@ -899,11 +1077,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     [playerStats, activeGroup]
   );
   const scopedDuelsBySeason = useMemo(() => {
-    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP.id) return {};
+    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP.id) return EMPTY_DUELS_BY_SEASON;
     return duelsBySeason;
   }, [isDemo, activeGroup, duelsBySeason]);
   const scopedSeasonTitlesByYear = useMemo(() => {
-    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP.id) return {};
+    if (isDemo && activeGroup && activeGroup.id !== DEMO_GROUP.id) return EMPTY_TITLES_BY_YEAR;
     return seasonTitlesByYear;
   }, [isDemo, activeGroup, seasonTitlesByYear]);
 
@@ -946,6 +1124,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     joinGroupByCode,
     createGroup,
     addGuestToGroup,
+    saveClubDistances,
     toggleDemoFirstLoginModal,
   };
 }

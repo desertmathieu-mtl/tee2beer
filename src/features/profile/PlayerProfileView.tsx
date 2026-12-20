@@ -1,19 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowLeft,
-  Award,
-  Beer,
-  Calendar,
-  ChevronRight,
-  Crown,
-  Flag,
-  Swords,
-  Trophy,
-} from 'lucide-react';
+import { ArrowLeft, ChevronRight, Crown, Swords, Trophy } from 'lucide-react';
 import type {
   BadgeCode,
-  Course,
-  CourseReview,
+  ClubDistances,
   GroupMember,
   HeadToHeadDuel,
   Player,
@@ -22,15 +11,10 @@ import type {
   RoundBadge,
   RoundPlayer,
 } from '../../lib/database.types';
-import {
-  BADGE_META,
-  computeReviewOverall,
-  formatDateFr,
-  formatDecimal,
-  formatRelativePar,
-  getInitials,
-} from '../../lib/format';
-import { BadgePill } from '../../components/BadgePill';
+import { formatDecimal, getInitials } from '../../lib/format';
+import { BadgePill, GolfFlagHoleIcon } from '../../components/BadgePill';
+import { BadgeTrophyWall } from '../../components/BadgeTrophyWall';
+import { ClubDistancesCard } from '../../components/ClubDistancesCard';
 
 interface PlayerProfileViewProps {
   player: Player;
@@ -40,11 +24,11 @@ interface PlayerProfileViewProps {
   rounds: Round[];
   roundPlayers: RoundPlayer[];
   roundBadges: RoundBadge[];
-  coursesById: Record<string, Course>;
-  reviews: CourseReview[];
   playerStats: PlayerStat[];
   playersById: Record<string, Player>;
   duelsBySeason: Record<number, HeadToHeadDuel[]>;
+  canEditClubDistances?: boolean;
+  onSaveClubDistances?: (next: ClubDistances) => Promise<{ persistedToServer: boolean }>;
   onLoadSeasonDerived: (groupId: string, seasonYear: number) => Promise<void>;
   onSelectPlayer?: (playerId: string) => void;
   onBack?: () => void;
@@ -54,8 +38,65 @@ interface PlayerProfileViewProps {
 const DEFAULT_SEASONS = [0, 2026, 2025, 2024];
 
 /**
- * Fiche complète d'un joueur (stats, index WHS/estimé, badges Bonus/Malus, duels, historique et avis).
- * Utilisée inline dans l'onglet Profil (pour soi-même) et comme vue dédiée sans modale lorsqu'on clique sur un autre joueur.
+ * Anneau circulaire SVG d'Index WHS / Estimé (inspiré Option B) :
+ * plus l'index est bas (0 -> 54), plus l'anneau doré est rempli.
+ */
+export function HandicapRingBadge({
+  handicapIndex,
+  isEstimated,
+}: {
+  handicapIndex: number | null | undefined;
+  isEstimated: boolean;
+}) {
+  const hasIndex = handicapIndex !== null && handicapIndex !== undefined;
+  const normalized = hasIndex ? Math.max(0.08, Math.min(1, 1 - handicapIndex / 54)) : 0;
+  const circumference = 113.1; // 2 * pi * 18
+  const dashOffset = circumference * (1 - normalized);
+
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-white/12 px-3.5 py-2 backdrop-blur-xs ring-1 ring-white/20">
+      <svg className="h-11 w-11 shrink-0 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+        <circle
+          cx="22"
+          cy="22"
+          r="18"
+          fill="none"
+          stroke="rgba(255,255,255,0.2)"
+          strokeWidth="4"
+        />
+        {hasIndex && (
+          <circle
+            cx="22"
+            cy="22"
+            r="18"
+            fill="none"
+            stroke="#fbbf24"
+            strokeWidth="4"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            strokeLinecap="round"
+          />
+        )}
+      </svg>
+      <div className="text-right">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">
+          Index {isEstimated ? 'estimé' : 'WHS'}
+        </p>
+        <p className="score-mono text-2xl font-extrabold leading-tight text-amber-300">
+          {hasIndex ? formatDecimal(handicapIndex, 1) : '< 3p'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Fiche complète d'un joueur (Mix Option A + Option B) :
+ * - Bannière collector avec anneau d'Index WHS (Option B)
+ * - KPIs de saison clairs (Option A) avec icône drapeau de golf sur Match Play
+ * - Vitrine de 20 badges ronds façon MisterProno sur fond ardoise sombre
+ * - Sac & distances par club (plage remplie ±10 % + courbe pointillée vers drapeau)
+ * - Bilan en duels
  */
 export function PlayerProfileView({
   player,
@@ -65,11 +106,11 @@ export function PlayerProfileView({
   rounds,
   roundPlayers,
   roundBadges,
-  coursesById,
-  reviews,
   playerStats,
   playersById,
   duelsBySeason,
+  canEditClubDistances = false,
+  onSaveClubDistances,
   onLoadSeasonDerived,
   onSelectPlayer,
   onBack,
@@ -111,31 +152,23 @@ export function PlayerProfileView({
     [rounds, season]
   );
 
-  const playerRounds = useMemo(() => {
-    const rpByRound = new Map<string, RoundPlayer>();
+  const roundsPlayedFallback = useMemo(() => {
+    let count = 0;
     for (const rp of roundPlayers) {
       if (rp.player_id === player.id && scopedRoundIds.has(rp.round_id)) {
-        rpByRound.set(rp.round_id, rp);
+        count += 1;
       }
     }
-    return rounds
-      .filter((r) => rpByRound.has(r.id))
-      .sort((a, b) => b.played_on.localeCompare(a.played_on))
-      .map((r) => ({ round: r, rp: rpByRound.get(r.id)! }));
-  }, [rounds, roundPlayers, player.id, scopedRoundIds]);
+    return count;
+  }, [roundPlayers, player.id, scopedRoundIds]);
 
-  const badgeCounts = useMemo(() => {
-    let bonusTotal = 0;
-    let malusTotal = 0;
-    const byCode = new Map<BadgeCode, number>();
+  const countsByCode = useMemo(() => {
+    const map: Partial<Record<BadgeCode, number>> = {};
     for (const rb of roundBadges) {
       if (rb.player_id !== player.id || !scopedRoundIds.has(rb.round_id)) continue;
-      if (rb.polarity === 'bonus') bonusTotal += 1;
-      else malusTotal += 1;
-      byCode.set(rb.badge_code, (byCode.get(rb.badge_code) ?? 0) + 1);
+      map[rb.badge_code] = (map[rb.badge_code] ?? 0) + 1;
     }
-    const entries = Array.from(byCode.entries()).sort((a, b) => b[1] - a[1]);
-    return { bonusTotal, malusTotal, entries };
+    return map;
   }, [roundBadges, player.id, scopedRoundIds]);
 
   const playerDuels = useMemo(() => {
@@ -155,14 +188,9 @@ export function PlayerProfileView({
       .sort((a, b) => b.matches - a.matches);
   }, [duelsBySeason, season, player.id]);
 
-  const playerReviews = useMemo(
-    () => reviews.filter((r) => r.player_id === player.id),
-    [reviews, player.id]
-  );
-
   return (
     <div className="space-y-5">
-      {/* Barre Retour + Hero si consultation du profil d'un autre joueur */}
+      {/* Barre Retour + Hero Collector (Mix Option B) si consultation d'un autre joueur */}
       {!embedded && (
         <>
           {onBack && (
@@ -176,11 +204,11 @@ export function PlayerProfileView({
             </button>
           )}
 
-          <header className="hero-fairway relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-6">
+          <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-900 p-5 text-white shadow-xl sm:p-6">
             <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
             <div className="relative flex flex-wrap items-center justify-between gap-4">
               <div className="flex min-w-0 items-center gap-3.5">
-                <div className="hero-beer flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-display text-xl font-extrabold text-slate-950 shadow-sm">
+                <div className="hero-beer flex h-16 w-16 shrink-0 items-center justify-center rounded-full font-display text-xl font-extrabold text-slate-950 shadow-md ring-4 ring-white/20">
                   {getInitials(player.display_name)}
                 </div>
                 <div className="min-w-0">
@@ -205,22 +233,16 @@ export function PlayerProfileView({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white/15 px-4 py-2.5 text-right backdrop-blur-xs">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">
-                  Index {stat?.handicap_is_estimated ? 'estimé' : 'WHS'}
-                </p>
-                <p className="score-mono text-2xl font-extrabold text-amber-300">
-                  {stat?.handicap_index !== null && stat?.handicap_index !== undefined
-                    ? formatDecimal(stat.handicap_index, 1)
-                    : '< 3p'}
-                </p>
-              </div>
+              <HandicapRingBadge
+                handicapIndex={stat?.handicap_index}
+                isEstimated={Boolean(stat?.handicap_is_estimated)}
+              />
             </div>
           </header>
         </>
       )}
 
-      {/* Filtre de saison + KPIs de statistiques */}
+      {/* Filtre de saison + KPIs de statistiques (Option A clair & solaire) */}
       <div className="fun-card space-y-4 rounded-3xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -238,7 +260,7 @@ export function PlayerProfileView({
                   key={yr}
                   type="button"
                   onClick={() => setSeason(yr)}
-                  className={`min-h-[40px] rounded-full px-3.5 text-xs font-extrabold transition ${
+                  className={`min-h-[44px] rounded-full px-3.5 text-xs font-extrabold transition ${
                     active
                       ? 'hero-fairway text-white shadow-xs'
                       : 'border border-[var(--color-hairline)] bg-[var(--color-linen)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
@@ -276,7 +298,7 @@ export function PlayerProfileView({
               Parties
             </p>
             <p className="score-mono mt-1 text-xl font-extrabold text-[var(--color-ink)]">
-              {stat?.rounds_played ?? playerRounds.length}
+              {stat?.rounds_played ?? roundsPlayedFallback}
             </p>
           </div>
 
@@ -313,210 +335,84 @@ export function PlayerProfileView({
               Match Play
             </p>
             <p className="score-mono mt-1 inline-flex items-center justify-center gap-1 text-xl font-extrabold text-sky-700">
-              <Swords className="h-4 w-4" />
+              <GolfFlagHoleIcon className="h-4 w-4" />
               {stat?.hole_play_wins ?? 0}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Badges & Duels côte à côte sur Desktop */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
-        {/* Badges décrochés */}
-        <div className="fun-card rounded-3xl p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Award className="h-5 w-5 text-emerald-600" />
-              <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                Badges ({badgeCounts.bonusTotal + badgeCounts.malusTotal})
-              </h3>
-            </div>
-            <div className="score-mono flex items-center gap-2 text-xs font-extrabold">
-              <span className="text-emerald-700">+{badgeCounts.bonusTotal} Bonus</span>
-              <span className="text-slate-300">•</span>
-              <span className="text-rose-600">{badgeCounts.malusTotal} Malus</span>
-            </div>
-          </div>
+      {/* Vitrine de badges ronds façon MisterProno (Mix Option A + Option B) */}
+      <BadgeTrophyWall countsByCode={countsByCode} playerName={player.display_name} />
 
-          {badgeCounts.entries.length === 0 ? (
-            <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
-              Aucun badge décroché sur cette période.
-            </p>
-          ) : (
-            <div className="mt-3.5 flex flex-wrap gap-2">
-              {badgeCounts.entries.map(([code, qty]) => {
-                const meta = BADGE_META[code];
-                return (
-                  <BadgePill
-                    key={code}
-                    kind={meta.polarity}
-                    code={code}
-                    label={`${meta.label} ×${qty}`}
-                    title={meta.description}
-                  />
-                );
-              })}
-            </div>
-          )}
+      {/* Mon sac & distances par club (plage ±10 % + courbe pointillée vers drapeau) */}
+      <ClubDistancesCard
+        distances={player.club_distances}
+        playerName={player.display_name}
+        canEdit={canEditClubDistances}
+        onSave={onSaveClubDistances}
+      />
+
+      {/* Duels face-à-face du joueur */}
+      <div className="fun-card rounded-3xl p-4 sm:p-5">
+        <div className="flex items-center gap-2">
+          <Swords className="h-5 w-5 text-sky-600" />
+          <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+            Bilan en duels
+          </h3>
         </div>
 
-        {/* Duels face-à-face du joueur */}
-        <div className="fun-card rounded-3xl p-4 sm:p-5">
-          <div className="flex items-center gap-2">
-            <Swords className="h-5 w-5 text-sky-600" />
-            <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-              Bilan en duels
-            </h3>
-          </div>
+        {playerDuels.length === 0 ? (
+          <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
+            Aucune confrontation enregistrée sur cette période.
+          </p>
+        ) : (
+          <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {playerDuels.map((d) => {
+              const opp = playersById[d.opponentId];
+              const total = Math.max(1, d.matches);
+              const pctW = Math.round((d.wins / total) * 100);
+              const pctL = Math.round((d.losses / total) * 100);
 
-          {playerDuels.length === 0 ? (
-            <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
-              Aucune confrontation enregistrée sur cette période.
-            </p>
-          ) : (
-            <div className="mt-3.5 space-y-2">
-              {playerDuels.map((d) => {
-                const opp = playersById[d.opponentId];
-                const total = Math.max(1, d.matches);
-                const pctW = Math.round((d.wins / total) * 100);
-                const pctL = Math.round((d.losses / total) * 100);
-
-                return (
-                  <div
-                    key={d.opponentId}
-                    className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
-                      <span className="text-[var(--color-muted)]">vs</span>
-                      {onSelectPlayer && opp ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectPlayer(opp.id)}
-                          className="inline-flex min-h-[32px] items-center gap-1 truncate font-extrabold text-emerald-800 underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-600"
-                        >
-                          {opp.display_name}
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                        </button>
-                      ) : (
-                        <span className="truncate text-[var(--color-ink)]">
-                          {opp?.display_name ?? 'Adversaire'}
-                        </span>
-                      )}
-                      <span className="score-mono ml-auto rounded-full bg-white px-2.5 py-0.5 text-xs shadow-2xs ring-1 ring-slate-200/80">
-                        <span className="text-emerald-700">{d.wins}V</span> – {d.ties}N –{' '}
-                        <span className="text-rose-600">{d.losses}D</span>
+              return (
+                <div
+                  key={d.opponentId}
+                  className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+                    <span className="text-[var(--color-muted)]">vs</span>
+                    {onSelectPlayer && opp ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(opp.id)}
+                        className="inline-flex min-h-[40px] items-center gap-1 truncate font-extrabold text-emerald-800 underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-600"
+                      >
+                        {opp.display_name}
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    ) : (
+                      <span className="truncate text-[var(--color-ink)]">
+                        {opp?.display_name ?? 'Adversaire'}
                       </span>
-                    </div>
-                    <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-slate-200">
-                      <div style={{ width: `${pctW}%` }} className="bg-emerald-500" />
-                      <div
-                        style={{ width: `${Math.max(0, 100 - pctW - pctL)}%` }}
-                        className="bg-slate-400/50"
-                      />
-                      <div style={{ width: `${pctL}%` }} className="bg-rose-400" />
-                    </div>
+                    )}
+                    <span className="score-mono ml-auto rounded-full bg-white px-2.5 py-0.5 text-xs shadow-2xs ring-1 ring-slate-200/80">
+                      <span className="text-emerald-700">{d.wins}V</span> – {d.ties}N –{' '}
+                      <span className="text-rose-600">{d.losses}D</span>
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Historique des parties & Avis de parcours */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-        <div className="fun-card rounded-3xl p-4 sm:p-5 lg:col-span-7">
-          <div className="flex items-center gap-2">
-            <Flag className="h-5 w-5 text-emerald-600" />
-            <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-              Dernières parties ({playerRounds.length})
-            </h3>
-          </div>
-
-          {playerRounds.length === 0 ? (
-            <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
-              Aucune partie jouée sur cette période.
-            </p>
-          ) : (
-            <div className="mt-3 divide-y divide-[var(--color-hairline)]/70">
-              {playerRounds.slice(0, 10).map(({ round, rp }) => {
-                const course = coursesById[round.course_id];
-                const isWinner = round.stroke_winner_id === player.id;
-                return (
-                  <div
-                    key={round.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs first:pt-1 last:pb-0"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        {isWinner && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-500" />}
-                        <p className="truncate font-bold text-[var(--color-ink)]">
-                          {course?.name ?? 'Parcours'}
-                        </p>
-                      </div>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--color-muted)]">
-                        <Calendar className="h-3 w-3" />
-                        {formatDateFr(round.played_on)} • {rp.holes_completed}T
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <span className="score-mono rounded-lg bg-[var(--color-linen)] px-2 py-0.5 text-[11px] font-bold text-[var(--color-muted)]">
-                        Éq.18 {formatDecimal(rp.equiv_18, 1)}
-                      </span>
-                      <span className="score-mono font-extrabold text-[var(--color-ink)]">
-                        {rp.total_strokes}{' '}
-                        <span className="font-semibold text-[var(--color-muted)]">
-                          ({formatRelativePar(rp.total_strokes, rp.par_total)})
-                        </span>
-                      </span>
-                    </div>
+                  <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-slate-200">
+                    <div style={{ width: `${pctW}%` }} className="bg-emerald-500" />
+                    <div
+                      style={{ width: `${Math.max(0, 100 - pctW - pctL)}%` }}
+                      className="bg-slate-400/50"
+                    />
+                    <div style={{ width: `${pctL}%` }} className="bg-rose-400" />
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="fun-card rounded-3xl p-4 sm:p-5 lg:col-span-5">
-          <div className="flex items-center gap-2">
-            <Beer className="h-5 w-5 text-amber-500" />
-            <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-              Avis parcours ({playerReviews.length})
-            </h3>
+                </div>
+              );
+            })}
           </div>
-
-          {playerReviews.length === 0 ? (
-            <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
-              Aucun avis de parcours rédigé dans ce groupe.
-            </p>
-          ) : (
-            <div className="mt-3 space-y-2.5">
-              {playerReviews.slice(0, 6).map((rev) => {
-                const course = coursesById[rev.course_id];
-                const overall = computeReviewOverall(rev);
-                return (
-                  <div key={rev.id} className="rounded-2xl bg-[var(--color-linen)] p-3 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate font-bold text-[var(--color-ink)]">
-                        {course?.name ?? 'Parcours'}
-                      </p>
-                      <span className="score-mono shrink-0 font-extrabold text-emerald-700">
-                        {formatDecimal(overall, 1)}/5
-                      </span>
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--color-muted)]">
-                      <span className="score-mono inline-flex items-center gap-1 font-bold text-amber-800">
-                        <Beer className="h-3 w-3 text-amber-500" />
-                        {formatDecimal(rev.beer_rating, 1)}
-                      </span>
-                      {rev.comment && <span className="truncate italic">« {rev.comment} »</span>}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );

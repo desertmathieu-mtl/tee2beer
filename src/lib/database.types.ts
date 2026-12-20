@@ -32,6 +32,19 @@ export interface ManualBadgeAssignment {
   player_id: string;
 }
 
+export type ClubKey =
+  | 'driver'
+  | 'wood_3'
+  | 'hybrid'
+  | 'iron_6'
+  | 'iron_7'
+  | 'iron_8'
+  | 'iron_9'
+  | 'pw'
+  | 'sw';
+
+export type ClubDistances = Partial<Record<ClubKey, number>>;
+
 export interface Player {
   id: string;
   auth_user_id: string | null;
@@ -39,6 +52,7 @@ export interface Player {
   email: string | null;
   must_change_password: boolean;
   is_guest: boolean;
+  club_distances?: ClubDistances | null;
   created_at?: string;
 }
 
