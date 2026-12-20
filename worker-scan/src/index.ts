@@ -334,7 +334,7 @@ async function handleScanScorecard(
     .filter(Boolean)
     .join('\n');
 
-  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const startedAt = Date.now();
@@ -360,7 +360,6 @@ async function handleScanScorecard(
         },
       ],
       generationConfig: {
-        temperature: 0.1,
         responseMimeType: 'application/json',
         responseSchema: GEMINI_RESPONSE_SCHEMA,
       },
@@ -369,16 +368,28 @@ async function handleScanScorecard(
 
   if (!geminiRes.ok) {
     const errText = await geminiRes.text();
+    let apiMessage = '';
+    try {
+      const parsedErr = JSON.parse(errText) as { error?: { message?: string } };
+      apiMessage = parsedErr.error?.message?.trim() ?? '';
+    } catch {
+      apiMessage = '';
+    }
     console.error(
       JSON.stringify({
         event: 'gemini_scan_error',
+        model,
         status: geminiRes.status,
         duration_ms: Date.now() - startedAt,
         detail: errText.slice(0, 400),
       })
     );
     return jsonResponse(
-      { error: `Gemini API indisponible (HTTP ${geminiRes.status}).` },
+      {
+        error: apiMessage
+          ? `Gemini API indisponible (HTTP ${geminiRes.status}) : ${apiMessage.slice(0, 180)}`
+          : `Gemini API indisponible (HTTP ${geminiRes.status}).`,
+      },
       502,
       corsHeaders
     );

@@ -10,9 +10,8 @@ import type {
   RoundScore,
 } from '../../lib/database.types';
 import type { SaveRoundPayload } from '../../hooks/useTee2BeerData';
-import { BADGE_META, formatDateFr, formatDecimal, formatRelativePar } from '../../lib/format';
+import { formatDateFr } from '../../lib/format';
 import { APP_ICONS } from '../../lib/iconRegistry';
-import { BadgePill } from '../../components/BadgePill';
 import { RoundDetailSheet } from './RoundDetailSheet';
 import { RoundEditorModal } from './RoundEditorModal';
 
@@ -231,10 +230,9 @@ export function RoundsTab({
           ) : (
             filteredRounds.map((round) => {
               const course = coursesById[round.course_id];
-              const participants = roundPlayersMap.get(round.id) ?? [];
-              const badges = roundBadgesMap.get(round.id) ?? [];
-              const visibleBadges = badges.slice(0, 5);
-              const hiddenCount = Math.max(0, badges.length - visibleBadges.length);
+              const winnerName = round.stroke_winner_id
+                ? playersById[round.stroke_winner_id]?.display_name ?? null
+                : null;
               const isSelectedOnDesktop = !editorOpen && desktopRound?.id === round.id;
 
               return (
@@ -245,100 +243,38 @@ export function RoundsTab({
                     setEditorOpen(false);
                     setSelectedRoundId(round.id);
                   }}
-                  className={`fun-card block w-full rounded-3xl p-4 text-left transition active:scale-[0.995] ${
+                  className={`fun-card flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition active:scale-[0.995] ${
                     isSelectedOnDesktop
                       ? 'ring-2 ring-emerald-500 lg:border-emerald-400'
                       : 'hover:border-emerald-300'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="truncate font-display text-base font-extrabold text-[var(--color-ink)]">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <h2 className="truncate font-display text-sm font-extrabold text-[var(--color-ink)] sm:text-base">
                         {course?.name ?? 'Parcours inconnu'}
                       </h2>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--color-muted)]">
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="h-3.5 w-3.5 text-emerald-600" />
-                          {formatDateFr(round.played_on)}
-                        </span>
-                        <span>•</span>
-                        <span className="score-mono rounded-md bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-800">
-                          {round.holes_played}T
-                        </span>
-                      </div>
+                      <span className="score-mono shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                        {round.holes_played}T
+                      </span>
                     </div>
-                    <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[var(--color-muted)]" />
-                  </div>
 
-                  {/* Badges Bonus & Malus */}
-                  {visibleBadges.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {visibleBadges.map((rb) => {
-                        const meta = BADGE_META[rb.badge_code];
-                        const playerName = playersById[rb.player_id]?.display_name ?? 'Joueur';
-                        return (
-                          <BadgePill
-                            key={rb.id}
-                            kind={rb.polarity}
-                            code={rb.badge_code}
-                            label={`${meta.shortLabel} : ${playerName}`}
-                            title={meta.description}
-                          />
-                        );
-                      })}
-                      {hiddenCount > 0 && (
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-                          +{hiddenCount}
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[var(--color-muted)]">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5 text-emerald-600" />
+                        {formatDateFr(round.played_on)}
+                      </span>
+
+                      {winnerName && (
+                        <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-extrabold text-amber-900 ring-1 ring-amber-200/80">
+                          <StrokePlayIcon className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                          <span className="truncate">{winnerName}</span>
                         </span>
                       )}
                     </div>
-                  )}
+                  </div>
 
-                  {/* Mini-classement */}
-                  {participants.length > 0 && (
-                    <div className="mt-3 divide-y divide-[var(--color-hairline)]/60 rounded-2xl bg-[var(--color-linen)] px-3 py-1">
-                      {participants.map((rp, index) => {
-                        const player = playersById[rp.player_id];
-                        const isWinner = round.stroke_winner_id === rp.player_id;
-                        return (
-                          <div
-                            key={rp.player_id}
-                            className="flex items-center justify-between gap-2 py-1.5 text-xs"
-                          >
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span className="score-mono flex w-4 shrink-0 justify-center text-[11px] font-extrabold text-[var(--color-muted)]">
-                                {isWinner ? (
-                                  <StrokePlayIcon className="h-3.5 w-3.5 text-amber-500" />
-                                ) : (
-                                  `${index + 1}.`
-                                )}
-                              </span>
-                              <span
-                                className={`truncate ${
-                                  isWinner
-                                    ? 'font-extrabold text-emerald-800'
-                                    : 'font-semibold text-[var(--color-ink)]'
-                                }`}
-                              >
-                                {player?.display_name ?? 'Joueur'}
-                              </span>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-2.5">
-                              <span className="score-mono hidden text-[11px] text-[var(--color-muted)] sm:inline">
-                                Éq.18 {formatDecimal(rp.equiv_18, 1)}
-                              </span>
-                              <span className="score-mono min-w-[54px] text-right font-extrabold text-[var(--color-ink)]">
-                                {rp.total_strokes}{' '}
-                                <span className="font-semibold text-[var(--color-muted)]">
-                                  ({formatRelativePar(rp.total_strokes, rp.par_total)})
-                                </span>
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-muted)]" />
                 </button>
               );
             })

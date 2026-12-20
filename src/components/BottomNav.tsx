@@ -8,6 +8,7 @@ import { PlayerAvatar } from './PlayerAvatar';
 const AccountSettingsIcon = APP_ICONS.accountSettings;
 const AwardsIcon = APP_ICONS.awards;
 const GroupsIcon = APP_ICONS.groups;
+const InstallAppIcon = APP_ICONS.installApp;
 
 interface NavProps {
   activeTab: ActiveTab;
@@ -22,8 +23,10 @@ interface TopBarProps extends NavProps {
   activeProfileSection: ProfileSection;
   isDemo: boolean;
   loading: boolean;
+  showPwaInstall?: boolean;
   onSelectGroup: (groupId: string) => void;
   onOpenProfileSection: (section: ProfileSection) => void;
+  onOpenPwaInstall?: () => void;
   onSignOut: () => void;
   onRefresh: () => void;
   onExitDemo?: () => void;
@@ -57,8 +60,10 @@ export function AppHeader({
   activeProfileSection,
   isDemo,
   loading,
+  showPwaInstall = false,
   onSelectGroup,
   onOpenProfileSection,
+  onOpenPwaInstall,
   onSignOut,
   onRefresh,
   onExitDemo,
@@ -344,6 +349,32 @@ export function AppHeader({
                       </span>
                     </button>
                   </div>
+
+                  {/* Installation PWA (si l'app ne tourne pas encore en mode standalone) */}
+                  {showPwaInstall && onOpenPwaInstall && (
+                    <div className="border-t border-[var(--color-hairline)]/80 py-1">
+                      <button
+                        id="menu-opt-install-pwa"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenPwaInstall();
+                        }}
+                        className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[var(--color-ink)] transition hover:bg-emerald-50"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                          <InstallAppIcon className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-xs font-extrabold">Installer l&apos;app</span>
+                          <span className="block truncate text-[11px] text-[var(--color-muted)]">
+                            Ajouter sur l&apos;écran d&apos;accueil
+                          </span>
+                        </span>
+                      </button>
+                    </div>
+                  )}
 
                   {/* Déconnexion */}
                   <div className="border-t border-[var(--color-hairline)]/80 pt-1">

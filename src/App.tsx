@@ -4,7 +4,9 @@ import { Loader2, RefreshCw, WifiOff } from 'lucide-react';
 import type { ActiveTab, ProfileSection } from './lib/database.types';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { AppHeader, BottomNav } from './components/BottomNav';
+import { PwaInstallModal } from './components/PwaInstallModal';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { ForcePasswordChangeModal } from './features/auth/ForcePasswordChangeModal';
 import { RoundsTab } from './features/rounds/RoundsTab';
@@ -61,6 +63,9 @@ export function App() {
   }, []);
 
   const data = useTee2BeerData(session, isDemo);
+  const pwaInstall = usePwaInstall(
+    Boolean(session || isDemo) && !data.currentPlayer?.must_change_password
+  );
 
   const memberPlayers = useMemo(
     () =>
@@ -153,8 +158,10 @@ export function App() {
         activeProfileSection={profileSection}
         isDemo={isDemo}
         loading={data.loading}
+        showPwaInstall={!pwaInstall.isStandalone}
         onSelectGroup={handleSelectGroup}
         onOpenProfileSection={handleOpenProfileSection}
+        onOpenPwaInstall={pwaInstall.openModal}
         onSignOut={() => void handleSignOut()}
         onRefresh={() => void data.refresh()}
         onExitDemo={() => {
@@ -284,8 +291,6 @@ export function App() {
             {activeTab === 'stats' && data.activeGroup && (
               <StatsTab
                 groupId={data.activeGroup.id}
-                rounds={data.rounds}
-                roundBadges={data.roundBadges}
                 playerStats={data.playerStats}
                 playersById={data.playersById}
                 duelsBySeason={data.duelsBySeason}
@@ -328,6 +333,16 @@ export function App() {
       </main>
 
       <BottomNav activeTab={activeTab} onChange={handleChangeTab} />
+
+      <PwaInstallModal
+        isOpen={pwaInstall.isOpen}
+        platform={pwaInstall.platform}
+        iosBrowser={pwaInstall.iosBrowser}
+        canPromptNatively={pwaInstall.canPromptNatively}
+        installing={pwaInstall.installing}
+        onInstall={pwaInstall.triggerNativeInstall}
+        onDismiss={pwaInstall.dismissModal}
+      />
     </div>
   );
 }

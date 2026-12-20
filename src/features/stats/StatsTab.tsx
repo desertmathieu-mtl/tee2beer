@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
 import type {
-  BadgeCode,
   HeadToHeadDuel,
   Player,
   PlayerStat,
-  Round,
-  RoundBadge,
   SeasonTitle,
 } from '../../lib/database.types';
-import { BADGE_META, formatDecimal, getInitials } from '../../lib/format';
+import { formatDecimal, getInitials } from '../../lib/format';
 import { APP_ICONS, getSeasonTitleBadgeCodes } from '../../lib/iconRegistry';
 import { BadgeMedallion } from '../../components/BadgeMedallion';
 import { BadgePill } from '../../components/BadgePill';
@@ -23,8 +19,6 @@ const TrophyIcon = APP_ICONS.navStats;
 
 interface StatsTabProps {
   groupId: string;
-  rounds: Round[];
-  roundBadges: RoundBadge[];
   playerStats: PlayerStat[];
   playersById: Record<string, Player>;
   duelsBySeason: Record<number, HeadToHeadDuel[]>;
@@ -37,8 +31,6 @@ const DEFAULT_SEASONS = [0, 2026, 2025, 2024];
 
 export function StatsTab({
   groupId,
-  rounds,
-  roundBadges,
   playerStats,
   playersById,
   duelsBySeason,
@@ -48,7 +40,6 @@ export function StatsTab({
 }: StatsTabProps) {
   const [season, setSeason] = useState<number>(0);
   const [selectedDuelPlayerId, setSelectedDuelPlayerId] = useState<string>('all');
-  const [inspectedBadgeCode, setInspectedBadgeCode] = useState<BadgeCode | null>(null);
 
   const availableSeasons = useMemo(() => {
     const yrs = new Set<number>(DEFAULT_SEASONS);
@@ -87,33 +78,6 @@ export function StatsTab({
   }, [duels, selectedDuelPlayerId]);
 
   const seasonTitles = seasonTitlesByYear[season] ?? [];
-
-  const badgeCountersByPlayer = useMemo(() => {
-    const allowedRoundIds = new Set(
-      rounds
-        .filter((r) => season === 0 || Number(r.played_on.slice(0, 4)) === season)
-        .map((r) => r.id)
-    );
-    const map = new Map<
-      string,
-      { bonusTotal: number; malusTotal: number; byCode: Partial<Record<BadgeCode, number>> }
-    >();
-
-    for (const rb of roundBadges) {
-      if (!allowedRoundIds.has(rb.round_id)) continue;
-      const entry = map.get(rb.player_id) ?? { bonusTotal: 0, malusTotal: 0, byCode: {} };
-      if (rb.polarity === 'bonus') entry.bonusTotal += 1;
-      else entry.malusTotal += 1;
-      entry.byCode[rb.badge_code] = (entry.byCode[rb.badge_code] ?? 0) + 1;
-      map.set(rb.player_id, entry);
-    }
-
-    return Array.from(map.entries()).sort(
-      (a, b) => b[1].bonusTotal + b[1].malusTotal - (a[1].bonusTotal + a[1].malusTotal)
-    );
-  }, [rounds, roundBadges, season]);
-
-  const inspectedMeta = inspectedBadgeCode ? BADGE_META[inspectedBadgeCode] : null;
 
   return (
     <section className="space-y-5">
@@ -584,237 +548,86 @@ export function StatsTab({
         )}
       </div>
 
-      {/* 3 & 4. Compteur de badges (médaillons fun) + Duels face-à-face côte à côte sur Desktop */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
-        {/* Compteurs de badges façon vitrine Profil */}
-        <div className="fun-card space-y-3.5 rounded-3xl p-4 sm:p-5">
-          <div>
-            <div className="flex items-center gap-2">
-              <AwardIcon className="h-5 w-5 text-emerald-600" />
-              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                Compteur de badges
-              </h2>
-            </div>
-            <p className="mt-0.5 text-xs text-[var(--color-muted)]">
-              Cumul des médaillons Bonus et Malus — appuie sur un badge pour voir sa règle.
-            </p>
+      {/* 3. Duels face-à-face — Pleine largeur (grille responsive 1 / 2 / 3 colonnes) */}
+      <div className="fun-card rounded-3xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <DuelsIcon className="h-5 w-5 text-sky-600" />
+            <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+              Duels face-à-face
+            </h2>
           </div>
 
-          {/* Détail inline du médaillon inspecté (tactile + clavier, zéro modale) */}
-          {inspectedBadgeCode && inspectedMeta && (
-            <div
-              className={`flex items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-xs ${
-                inspectedMeta.polarity === 'bonus'
-                  ? 'border-emerald-200 bg-emerald-50/80'
-                  : 'border-rose-200 bg-rose-50/80'
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <BadgeMedallion
-                  code={inspectedBadgeCode}
-                  polarity={inspectedMeta.polarity}
-                  unlocked
-                  size="sm"
-                />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-display text-xs font-extrabold text-[var(--color-ink)]">
-                      {inspectedMeta.label}
-                    </span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${
-                        inspectedMeta.polarity === 'bonus'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-rose-100 text-rose-700'
-                      }`}
+          <select
+            aria-label="Filtrer les duels par joueur"
+            value={selectedDuelPlayerId}
+            onChange={(e) => setSelectedDuelPlayerId(e.target.value)}
+            className="min-h-[40px] rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)] px-3 py-1.5 text-xs font-bold text-[var(--color-ink)]"
+          >
+            <option value="all">Tous les duels</option>
+            {Object.values(playersById).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.display_name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {filteredDuels.length === 0 ? (
+          <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
+            Aucun duel disponible pour cette sélection.
+          </p>
+        ) : (
+          <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredDuels.map((d) => {
+              const pA = playersById[d.player_a_id]?.display_name ?? 'Joueur A';
+              const pB = playersById[d.player_b_id]?.display_name ?? 'Joueur B';
+              const total = Math.max(1, d.matches_played);
+              const pctA = Math.round((d.player_a_wins / total) * 100);
+              const pctB = Math.round((d.player_b_wins / total) * 100);
+
+              return (
+                <div
+                  key={`${d.player_a_id}-${d.player_b_id}`}
+                  className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[var(--color-ink)]">
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer?.(d.player_a_id)}
+                      className="truncate text-left underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
                     >
-                      {inspectedMeta.polarity === 'bonus' ? 'Bonus' : 'Malus'}
+                      {pA}
+                    </button>
+                    <span className="score-mono shrink-0 rounded-full bg-white px-3 py-1 text-xs shadow-2xs ring-1 ring-slate-200/80">
+                      {d.player_a_wins} – {d.ties} – {d.player_b_wins}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer?.(d.player_b_id)}
+                      className="truncate text-right underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
+                    >
+                      {pB}
+                    </button>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
-                    {inspectedMeta.description}
+
+                  <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-slate-200">
+                    <div style={{ width: `${pctA}%` }} className="bg-emerald-500 transition-all" />
+                    <div
+                      style={{ width: `${Math.max(0, 100 - pctA - pctB)}%` }}
+                      className="bg-slate-400/50"
+                    />
+                    <div style={{ width: `${pctB}%` }} className="bg-amber-400 transition-all" />
+                  </div>
+
+                  <p className="mt-1.5 text-center text-[11px] font-medium text-[var(--color-muted)]">
+                    {d.matches_played} {d.matches_played > 1 ? 'confrontations' : 'confrontation'}
                   </p>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspectedBadgeCode(null)}
-                aria-label="Fermer le détail du badge"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[var(--color-muted)] ring-1 ring-slate-200 transition hover:text-[var(--color-ink)]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-
-          {badgeCountersByPlayer.length === 0 ? (
-            <p className="rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
-              Aucun badge attribué sur cette période.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {badgeCountersByPlayer.map(([playerId, counts]) => {
-                const player = playersById[playerId];
-                const codes = (Object.entries(counts.byCode) as Array<[BadgeCode, number]>).sort(
-                  (a, b) => {
-                    const polA = BADGE_META[a[0]].polarity === 'bonus' ? 0 : 1;
-                    const polB = BADGE_META[b[0]].polarity === 'bonus' ? 0 : 1;
-                    if (polA !== polB) return polA - polB;
-                    return b[1] - a[1];
-                  }
-                );
-
-                return (
-                  <div
-                    key={playerId}
-                    className="rounded-2xl border border-[var(--color-hairline)]/80 bg-[var(--color-linen)]/75 p-3.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectPlayer?.(playerId)}
-                        className="inline-flex min-h-[36px] items-center gap-2 text-left"
-                      >
-                        <span className="hero-fairway flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[11px] font-extrabold text-white shadow-2xs">
-                          {getInitials(player?.display_name ?? 'J')}
-                        </span>
-                        <span className="font-display text-sm font-extrabold text-[var(--color-ink)] underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700">
-                          {player?.display_name ?? 'Joueur'}
-                        </span>
-                      </button>
-
-                      <div className="score-mono flex items-center gap-1.5 text-[11px] font-extrabold">
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">
-                          +{counts.bonusTotal} Bonus
-                        </span>
-                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-rose-700">
-                          {counts.malusTotal} Malus
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-4">
-                      {codes.map(([code, qty]) => {
-                        const meta = BADGE_META[code];
-                        const isSelected = inspectedBadgeCode === code;
-                        return (
-                          <button
-                            key={code}
-                            type="button"
-                            aria-pressed={isSelected}
-                            onClick={() =>
-                              setInspectedBadgeCode((prev) => (prev === code ? null : code))
-                            }
-                            title={`${meta.label} — ${meta.description}`}
-                            className={`group flex flex-col items-center rounded-2xl p-1.5 text-center transition ${
-                              isSelected
-                                ? 'bg-white ring-2 ring-emerald-400'
-                                : 'hover:bg-white/80'
-                            }`}
-                          >
-                            <BadgeMedallion
-                              code={code}
-                              polarity={meta.polarity}
-                              unlocked
-                              count={qty}
-                              size="md"
-                              interactiveHover
-                            />
-                            <span className="mt-1.5 line-clamp-2 text-[10px] font-extrabold leading-tight text-[var(--color-ink)] sm:text-[11px]">
-                              {meta.shortLabel}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Duels face-à-face */}
-        <div className="fun-card rounded-3xl p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <DuelsIcon className="h-5 w-5 text-sky-600" />
-              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                Duels face-à-face
-              </h2>
-            </div>
-
-            <select
-              aria-label="Filtrer les duels par joueur"
-              value={selectedDuelPlayerId}
-              onChange={(e) => setSelectedDuelPlayerId(e.target.value)}
-              className="min-h-[40px] rounded-xl border border-[var(--color-hairline)] bg-[var(--color-linen)] px-3 py-1.5 text-xs font-bold text-[var(--color-ink)]"
-            >
-              <option value="all">Tous les duels</option>
-              {Object.values(playersById).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.display_name}
-                </option>
-              ))}
-            </select>
+              );
+            })}
           </div>
-
-          {filteredDuels.length === 0 ? (
-            <p className="mt-3 rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
-              Aucun duel disponible pour cette sélection.
-            </p>
-          ) : (
-            <div className="mt-3.5 space-y-2.5">
-              {filteredDuels.map((d) => {
-                const pA = playersById[d.player_a_id]?.display_name ?? 'Joueur A';
-                const pB = playersById[d.player_b_id]?.display_name ?? 'Joueur B';
-                const total = Math.max(1, d.matches_played);
-                const pctA = Math.round((d.player_a_wins / total) * 100);
-                const pctB = Math.round((d.player_b_wins / total) * 100);
-
-                return (
-                  <div
-                    key={`${d.player_a_id}-${d.player_b_id}`}
-                    className="rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 p-3.5"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[var(--color-ink)]">
-                      <button
-                        type="button"
-                        onClick={() => onSelectPlayer?.(d.player_a_id)}
-                        className="truncate text-left underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
-                      >
-                        {pA}
-                      </button>
-                      <span className="score-mono shrink-0 rounded-full bg-white px-3 py-1 text-xs shadow-2xs ring-1 ring-slate-200/80">
-                        {d.player_a_wins} – {d.ties} – {d.player_b_wins}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onSelectPlayer?.(d.player_b_id)}
-                        className="truncate text-right underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-700"
-                      >
-                        {pB}
-                      </button>
-                    </div>
-
-                    <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-slate-200">
-                      <div style={{ width: `${pctA}%` }} className="bg-emerald-500 transition-all" />
-                      <div
-                        style={{ width: `${Math.max(0, 100 - pctA - pctB)}%` }}
-                        className="bg-slate-400/50"
-                      />
-                      <div style={{ width: `${pctB}%` }} className="bg-amber-400 transition-all" />
-                    </div>
-
-                    <p className="mt-1.5 text-center text-[11px] font-medium text-[var(--color-muted)]">
-                      {d.matches_played} {d.matches_played > 1 ? 'confrontations' : 'confrontation'}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        )}
       </div>
     </section>
   );

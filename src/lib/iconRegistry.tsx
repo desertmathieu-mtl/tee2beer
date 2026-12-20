@@ -7,6 +7,7 @@ import {
   CircleDot,
   Crosshair,
   Crown,
+  Download,
   Flag,
   Flame,
   Ghost,
@@ -18,6 +19,7 @@ import {
   Rocket,
   Ruler,
   ShieldAlert,
+  Smartphone,
   Sparkles,
   Star,
   Swords,
@@ -99,6 +101,8 @@ export const APP_ICONS = {
   navProfile: User,
   accountSettings: UserCog,
   groups: Users,
+  installApp: Download,
+  smartphone: Smartphone,
 
   // Widgets & notes
   awards: Award,
