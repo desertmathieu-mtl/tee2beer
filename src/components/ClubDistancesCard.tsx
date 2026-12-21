@@ -152,7 +152,7 @@ export function ClubDistancesCard({
           <div className="flex items-center gap-2">
             <ClubsIcon className="h-5 w-5 text-emerald-600" />
             <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-              {canEdit ? 'Mon sac & distances' : `Sac & distances de ${playerName}`}
+              {canEdit ? 'Mon sac' : `Sac de ${playerName}`}
             </h3>
             {filledClubs.length > 0 && (
               <span className="score-mono rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-200">
@@ -160,10 +160,7 @@ export function ClubDistancesCard({
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-[var(--color-muted)]">
-            Plage remplie à <strong className="text-[var(--color-ink)]">±10 %</strong> de chaque
-            distance cible (en verges).
-          </p>
+          <p className="mt-0.5 text-xs text-[var(--color-muted)]">Verges (±10 %)</p>
         </div>
 
         {canEdit && onSave && !editing && (
@@ -174,10 +171,10 @@ export function ClubDistancesCard({
               setStatus(null);
               setEditing(true);
             }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100 sm:min-h-[44px]"
           >
             <Pencil className="h-3.5 w-3.5" />
-            {filledClubs.length > 0 ? 'Modifier mes distances' : 'Renseigner mon sac'}
+            {filledClubs.length > 0 ? 'Modifier' : 'Renseigner'}
           </button>
         )}
       </div>

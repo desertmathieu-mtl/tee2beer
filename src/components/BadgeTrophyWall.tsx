@@ -23,19 +23,19 @@ export const PROFILE_BADGE_GROUPS: BadgeGroupConfig[] = [
   {
     id: 'highlight',
     title: "Coups d'éclat",
-    subtitle: 'Attribués à la carte',
+    subtitle: '',
     codes: ['longest_drive', 'best_iron_7', 'best_approach', 'best_putter'],
   },
   {
     id: 'chaos',
     title: 'Chaos & chambrage',
-    subtitle: 'Attribués à la carte',
+    subtitle: '',
     codes: ['woodcutter', 'sandbox', 'submarine', 'windshield_wiper'],
   },
   {
     id: 'auto_bonus',
-    title: 'Trophées automatiques',
-    subtitle: 'Attribués automatiquement',
+    title: 'Trophées',
+    subtitle: '',
     codes: [
       'stroke_winner',
       'match_play_king',
@@ -47,8 +47,8 @@ export const PROFILE_BADGE_GROUPS: BadgeGroupConfig[] = [
   },
   {
     id: 'auto_malus',
-    title: 'Chambrage automatique',
-    subtitle: 'Attribués automatiquement',
+    title: 'Chambrage auto',
+    subtitle: '',
     codes: [
       'red_lantern',
       'duel_victim',
@@ -112,25 +112,18 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
   return (
     <div className="fun-card space-y-4 rounded-3xl p-4 sm:p-5">
       {/* En-tête + filtres */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <AwardIcon className="h-5 w-5 text-emerald-600" />
-            <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-              Collection de badges
-            </h3>
-            <span className="score-mono rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-200">
-              {summary.unlockedCount}/{ALL_PROFILE_BADGE_CODES.length}
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-[var(--color-muted)]">
-            {summary.totalEarned > 0
-              ? `${summary.totalEarned} badge${summary.totalEarned > 1 ? 's' : ''} cumulé${summary.totalEarned > 1 ? 's' : ''} — clique sur un médaillon pour voir la règle.`
-              : 'Grisés tant que non débloqués — clique sur un médaillon pour voir la règle.'}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2">
+          <AwardIcon className="h-5 w-5 text-emerald-600" />
+          <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+            Badges
+          </h3>
+          <span className="score-mono rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-200">
+            {summary.unlockedCount}/{ALL_PROFILE_BADGE_CODES.length}
+          </span>
         </div>
 
-        {/* Filtres tactiles >= 44px */}
+        {/* Filtres tactiles */}
         <div className="flex flex-wrap gap-1.5">
           {(
             [
@@ -144,7 +137,7 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`min-h-[44px] rounded-full px-3.5 text-xs font-extrabold transition ${
+                className={`min-h-[40px] rounded-full px-3 text-xs font-extrabold transition sm:min-h-[44px] sm:px-3.5 ${
                   isActive
                     ? 'hero-fairway text-white shadow-xs'
                     : 'border border-[var(--color-hairline)] bg-[var(--color-linen)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
@@ -160,7 +153,7 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
       {/* Jauge de complétion */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px] font-bold text-[var(--color-muted)]">
-          <span>Progression de la vitrine</span>
+          <span>Progression</span>
           <span className="score-mono font-extrabold text-emerald-700">{summary.pct} %</span>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-slate-100 ring-1 ring-slate-200/70">
@@ -195,7 +188,7 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
                   {activeMeta.label}
                 </p>
                 <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-[var(--color-muted)] ring-1 ring-slate-200">
-                  {activeMeta.source === 'manual' ? 'Scan / carte' : 'Auto'}
+                  {activeMeta.source === 'manual' ? 'Carte' : 'Auto'}
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-[var(--color-muted)]">{activeMeta.description}</p>
@@ -206,7 +199,7 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
             {activeQty > 0 ? (
               <span className="score-mono inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-amber-300 shadow-2xs">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                Débloqué ×{activeQty}
+                ×{activeQty}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-500 ring-1 ring-slate-200">
@@ -222,20 +215,16 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
       {visibleGroups.length === 0 ? (
         <div className="rounded-2xl bg-[var(--color-linen)] p-6 text-center text-xs text-[var(--color-muted)]">
           <EmptySparklesIcon className="mx-auto mb-1.5 h-5 w-5 text-slate-400" />
-          {playerName ? `${playerName} n'a` : 'Tu n’as'} pas encore débloqué de badge dans ce
-          filtre.
+          Aucun badge débloqué{playerName ? ` pour ${playerName}` : ''}.
         </div>
       ) : (
         <div className="space-y-5">
           {visibleGroups.map((group) => (
             <div key={group.id} className="space-y-2.5">
-              <div className="flex items-baseline justify-between gap-2 border-b border-[var(--color-hairline)]/70 pb-1.5">
+              <div className="border-b border-[var(--color-hairline)]/70 pb-1.5">
                 <h4 className="font-display text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink)]">
                   {group.title}
                 </h4>
-                <span className="text-[11px] font-semibold text-[var(--color-muted)]">
-                  {group.subtitle}
-                </span>
               </div>
 
               <div className="grid grid-cols-3 gap-x-2 gap-y-3.5 sm:grid-cols-4 md:grid-cols-6">

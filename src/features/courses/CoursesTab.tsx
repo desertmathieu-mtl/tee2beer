@@ -398,17 +398,17 @@ export function CoursesTab({
 
   return (
     <section className="space-y-4">
-      {/* Bannière Hero Fun */}
-      <header className="hero-fairway relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-6">
-        <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
+      {/* Bannière Hero compacte */}
+      <header className="hero-fairway relative overflow-hidden rounded-3xl p-4 text-white shadow-lg sm:p-5">
+        <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-amber-300/20 blur-2xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
-              Catalogue, Bières, Liste À faire &amp; Carte GPS
-            </p>
-            <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Parcours ({filtered.length})
+          <div className="flex items-baseline gap-2">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Parcours
             </h1>
+            <span className="score-mono rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-extrabold text-amber-200">
+              {filtered.length}
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -417,10 +417,10 @@ export function CoursesTab({
                 id="propose-course-btn"
                 type="button"
                 onClick={() => setCreateFormOpen(true)}
-                className="hero-beer inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105 active:scale-95"
+                className="hero-beer inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105 active:scale-95 sm:px-4"
               >
                 <Plus className="h-4 w-4" strokeWidth={2.5} />
-                Proposer un golf
+                Proposer
               </button>
             )}
 
@@ -440,7 +440,7 @@ export function CoursesTab({
               ) : (
                 <LocateFixed className="h-4 w-4" />
               )}
-              {userCoords ? 'Localisé' : 'Me localiser'}
+              {userCoords ? 'Localisé' : 'GPS'}
             </button>
           </div>
         </div>
@@ -492,7 +492,7 @@ export function CoursesTab({
               aria-label="Rechercher un parcours"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rechercher un parcours, une ville ou une note…"
+              placeholder="Rechercher un golf…"
               className="min-h-[44px] w-full rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/70 py-2.5 pl-10 pr-4 text-sm focus:border-emerald-500 focus:bg-white"
             />
           </div>

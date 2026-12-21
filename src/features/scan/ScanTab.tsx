@@ -400,23 +400,18 @@ export function ScanTab({
 
   return (
     <section className="space-y-5">
-      {/* Bannière Hero */}
-      <header className="hero-fairway relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-6">
-        <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
+      {/* Bannière Hero compacte */}
+      <header className="hero-fairway relative overflow-hidden rounded-3xl p-4 text-white shadow-lg sm:p-5">
+        <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-amber-300/20 blur-2xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
-              Scan photo intelligent • Lecture automatique
-            </p>
-            <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Scanner une carte de score
-            </h1>
-          </div>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Scanner une carte
+          </h1>
           {scanned && (
             <button
               type="button"
               onClick={resetScan}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl bg-white/15 px-3.5 text-xs font-extrabold text-white transition hover:bg-white/25"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-white/15 px-3.5 text-xs font-extrabold text-white transition hover:bg-white/25"
             >
               <RotateCcw className="h-4 w-4" />
               Nouveau scan
@@ -444,23 +439,20 @@ export function ScanTab({
 
       {!scanned ? (
         <div className="mx-auto max-w-2xl space-y-4">
-          <div className="fun-card rounded-3xl p-6 text-center sm:p-8">
-            <div className="hero-fairway mx-auto flex h-18 w-18 items-center justify-center rounded-3xl text-white shadow-md">
+          <div className="fun-card rounded-3xl p-5 text-center sm:p-7">
+            <div className="hero-fairway mx-auto flex h-16 w-16 items-center justify-center rounded-3xl text-white shadow-md">
               {scanning ? (
-                <Loader2 className="h-9 w-9 animate-spin text-amber-300" />
+                <Loader2 className="h-8 w-8 animate-spin text-amber-300" />
               ) : (
-                <Camera className="h-9 w-9 text-amber-300" />
+                <Camera className="h-8 w-8 text-amber-300" />
               )}
             </div>
 
-            <h2 className="font-display mt-5 text-xl font-extrabold text-[var(--color-ink)]">
-              {scanning
-                ? 'Lecture de ta carte de score en cours…'
-                : 'Photographie ta carte de score papier'}
+            <h2 className="font-display mt-4 text-lg font-extrabold text-[var(--color-ink)] sm:text-xl">
+              {scanning ? 'Lecture en cours…' : 'Photo de la carte'}
             </h2>
-            <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[var(--color-muted)] sm:text-sm">
-              L'assistant lit le parcours, son adresse, la date, le par par trou et tous les scores.
-              Tu vérifies et ajustes avant de valider la partie !
+            <p className="mx-auto mt-1 max-w-xs text-xs text-[var(--color-muted)]">
+              Parcours, pars et scores détectés automatiquement.
             </p>
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">

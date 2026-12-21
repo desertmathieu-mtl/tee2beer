@@ -36,7 +36,7 @@ import {
 import { formatAuthErrorFr, getInitials } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { PlayerAvatar } from '../../components/PlayerAvatar';
-import { HandicapRingBadge, PlayerProfileView } from './PlayerProfileView';
+import { PlayerProfileView } from './PlayerProfileView';
 
 interface ProfileTabProps {
   section: ProfileSection;
@@ -70,25 +70,9 @@ interface ProfileTabProps {
   onTestFirstLoginModal?: () => void;
 }
 
-const SECTION_META: Record<
-  ProfileSection,
-  { label: string; eyebrow: string; subtitle: string }
-> = {
-  golfer: {
-    label: 'Golfeur',
-    eyebrow: 'Espace Golfeur',
-    subtitle: 'Statistiques, badges ronds, distances de clubs & duels',
-  },
-  groups: {
-    label: 'Mes groupes',
-    eyebrow: 'Mes groupes',
-    subtitle: 'Bascule de groupe, création, codes d’invitation & membres',
-  },
-  account: {
-    label: 'Mon profil',
-    eyebrow: 'Mon profil',
-    subtitle: 'Avatar personnalisé, nom d’affichage & sécurité du compte',
-  },
+const SECTION_TITLE: Record<Exclude<ProfileSection, 'golfer'>, string> = {
+  groups: 'Mes groupes',
+  account: 'Mon profil',
 };
 
 export function ProfileTab({
@@ -173,9 +157,6 @@ export function ProfileTab({
   const isCurrentUserOwner = members.some(
     (m) => m.player_id === currentPlayer.id && m.role === 'owner'
   );
-
-  const overallStat =
-    playerStats.find((st) => st.player_id === currentPlayer.id && st.season_year === 0) ?? null;
 
   async function handleSaveAccount(e: FormEvent) {
     e.preventDefault();
@@ -339,52 +320,13 @@ export function ProfileTab({
     }
   }
 
-  const currentMeta = SECTION_META[section];
-
   return (
-    <section className="space-y-5">
-      {/* Bannière joueur collector — navigation des sections via le menu contextuel en haut */}
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-900 p-5 text-white shadow-xl sm:p-6">
-        <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
-        <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <div className="relative shrink-0">
-              <PlayerAvatar
-                name={currentPlayer.display_name}
-                config={avatarConfig}
-                size="lg"
-                className="shadow-md ring-4 ring-white/20"
-              />
-              {isCurrentUserOwner && (
-                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/50">
-                  Capitaine
-                </span>
-              )}
-            </div>
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
-                {currentMeta.eyebrow} • {activeGroup?.name ?? 'Club'}
-              </p>
-              <h1 className="font-display truncate text-2xl font-extrabold tracking-tight sm:text-3xl">
-                {currentPlayer.display_name}
-              </h1>
-              <p className="mt-0.5 text-xs font-medium text-emerald-100/90">
-                {currentMeta.subtitle}
-              </p>
-            </div>
-          </div>
-
-          <HandicapRingBadge
-            handicapIndex={overallStat?.handicap_index}
-            isEstimated={Boolean(overallStat?.handicap_is_estimated)}
-          />
-        </div>
-      </header>
-
-      {/* VUE 1 : GOLFEUR (stats, badges ronds, distances de clubs, duels) */}
+    <section className="space-y-4 sm:space-y-5">
+      {/* VUE 1 : GOLFEUR — En-tête 100 % identique à la fiche d'un partenaire */}
       {section === 'golfer' && activeGroup && (
         <PlayerProfileView
           player={currentPlayer}
+          avatarConfig={avatarConfig}
           groupId={activeGroup.id}
           groupName={activeGroup.name}
           memberRole={isCurrentUserOwner ? 'owner' : 'member'}
@@ -399,24 +341,42 @@ export function ProfileTab({
           onSaveClubDistances={onSaveClubDistances}
           onLoadSeasonDerived={onLoadSeasonDerived}
           onSelectPlayer={onSelectPlayer}
-          embedded
         />
+      )}
+
+      {/* En-tête compact pour Mes groupes & Mon profil */}
+      {section !== 'golfer' && (
+        <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-900 p-4 text-white shadow-lg sm:p-5">
+          <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-amber-300/20 blur-2xl" />
+          <div className="relative flex items-center gap-3">
+            <PlayerAvatar
+              name={currentPlayer.display_name}
+              config={avatarConfig}
+              size="md"
+              className="h-11 w-11 shrink-0 shadow-md ring-3 ring-white/20 sm:h-12 sm:w-12"
+            />
+            <div className="min-w-0">
+              <h1 className="font-display truncate text-xl font-extrabold tracking-tight sm:text-2xl">
+                {SECTION_TITLE[section]}
+              </h1>
+              <p className="truncate text-xs font-medium text-emerald-100/90">
+                {currentPlayer.display_name}
+                {activeGroup ? ` • ${activeGroup.name}` : ''}
+              </p>
+            </div>
+          </div>
+        </header>
       )}
 
       {/* VUE 2 : MES GROUPES (liste, création, rejoindre, quitter, membres & retrait) */}
       {section === 'groups' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
           <div className="fun-card space-y-5 rounded-3xl p-4 sm:p-5 lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-emerald-600" />
-                <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                  Mes groupes ({groups.length})
-                </h2>
-              </div>
-              <span className="text-[11px] font-semibold text-[var(--color-muted)]">
-                Clique sur un groupe pour basculer
-              </span>
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-emerald-600" />
+              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                Mes groupes ({groups.length})
+              </h2>
             </div>
 
             {leaveGroupStatus && (
@@ -620,14 +580,9 @@ export function ProfileTab({
           {/* Membres du groupe actif */}
           {activeGroup && (
             <div className="fun-card space-y-3 rounded-3xl p-4 sm:p-5 lg:col-span-5">
-              <div>
-                <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                  Membres de « {activeGroup.name} » ({members.length})
-                </h2>
-                <p className="mt-0.5 text-xs text-[var(--color-muted)]">
-                  Clique sur un partenaire pour ouvrir sa fiche Golfeur.
-                </p>
-              </div>
+              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+                Membres ({members.length})
+              </h2>
 
               {memberActionStatus && (
                 <p
@@ -1027,11 +982,9 @@ export function ProfileTab({
                   <Smartphone className="h-5 w-5" />
                 </div>
                 <div className="text-xs leading-relaxed text-[var(--color-muted)]">
-                  <p className="font-bold text-[var(--color-ink)]">Application sur l'écran d'accueil</p>
+                  <p className="font-bold text-[var(--color-ink)]">Écran d'accueil</p>
                   <p className="mt-0.5">
-                    Ajoute Tee2Beer sur l'écran d'accueil de ton téléphone ou de ton ordinateur pour
-                    un accès plein écran. Tes scores et classements restent toujours synchronisés en
-                    temps réel.
+                    Ajoute Tee2Beer sur ton écran d'accueil pour un accès plein écran.
                   </p>
                 </div>
               </div>

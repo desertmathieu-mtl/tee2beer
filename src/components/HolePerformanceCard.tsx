@@ -110,22 +110,20 @@ export function HolePerformanceCard({ performance, seasonLabel }: HolePerformanc
     <div className="fun-card space-y-5 rounded-3xl p-4 sm:p-5">
       {/* En-tête */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <HolePerfIcon className="h-5 w-5 text-emerald-600" />
-            <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-              Eagles, Birdies, Pars &amp; espérance
-            </h3>
-          </div>
-          <p className="mt-0.5 text-xs text-[var(--color-muted)]">
-            {totalHoles > 0
-              ? `Calculé sur ${totalHoles} trou${totalHoles > 1 ? 's' : ''} joué${totalHoles > 1 ? 's' : ''} (${seasonLabel})`
-              : `Aucun trou enregistré (${seasonLabel})`}
-          </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <HolePerfIcon className="h-5 w-5 shrink-0 text-emerald-600" />
+          <h3 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+            Scores &amp; espérance
+          </h3>
+          {totalHoles > 0 && (
+            <span className="score-mono text-xs font-bold text-[var(--color-muted)]">
+              • {totalHoles}T
+            </span>
+          )}
         </div>
 
         {totalHoles > 0 && (
-          <span className="score-mono inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-200">
+          <span className="score-mono inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-200">
             {totals.parsOrBetter} Par+ ({pctParOrBetter} %)
           </span>
         )}
@@ -133,8 +131,7 @@ export function HolePerformanceCard({ performance, seasonLabel }: HolePerformanc
 
       {totalHoles === 0 ? (
         <p className="rounded-2xl bg-[var(--color-linen)] p-5 text-center text-xs text-[var(--color-muted)]">
-          Enregistre une première carte trou par trou pour voir tes Eagles, Birdies, Pars et ton
-          espérance de coups sur Par 3, Par 4 et Par 5.
+          Aucun trou enregistré ({seasonLabel}).
         </p>
       ) : (
         <>
@@ -225,7 +222,7 @@ export function HolePerformanceCard({ performance, seasonLabel }: HolePerformanc
           {/* 2. Espérance de nombre de coups sur Par 3, Par 4 et Par 5 */}
           <div className="space-y-2">
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
-              Espérance de nombre de coups par Par
+              Moyenne par Par
             </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {PAR_LIST.map((par) => {

@@ -18,7 +18,6 @@ import { RoundEditorModal } from './RoundEditorModal';
 
 const StrokePlayIcon = APP_ICONS.strokePlay;
 const RoundsFlagIcon = APP_ICONS.navRounds;
-const GroupSparklesIcon = APP_ICONS.bonusFallback;
 
 interface RoundsTabProps {
   groupName: string;
@@ -63,7 +62,7 @@ const CARD_BADGE_PRIORITY: Record<string, number> = {
 };
 
 export function RoundsTab({
-  groupName,
+  groupName: _groupName,
   rounds,
   roundPlayers,
   roundScores,
@@ -187,25 +186,21 @@ export function RoundsTab({
 
   return (
     <section className="space-y-5">
-      {/* Bannière Hero Fun — masquée sur mobile quand on consulte une sous-vue */}
+      {/* Bannière Hero compacte — masquée sur mobile quand on consulte une sous-vue */}
       <header
-        className={`hero-fairway relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-6 ${
+        className={`hero-fairway relative overflow-hidden rounded-3xl p-4 text-white shadow-lg sm:p-5 ${
           isMobileSubViewOpen ? 'hidden lg:block' : 'block'
         }`}
       >
-        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-amber-300/20 blur-2xl" />
-        <div className="relative flex flex-wrap items-center justify-between gap-4">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
+        <div className="relative flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-200">
-              <GroupSparklesIcon className="h-3.5 w-3.5" />
-              {groupName}
-            </span>
-            <h1 className="font-display mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Carnet de parties
+            <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Parties
             </h1>
-            <p className="mt-1 text-xs font-medium text-emerald-50 sm:text-sm">
-              {filteredRounds.length} {filteredRounds.length > 1 ? 'parties enregistrées' : 'partie enregistrée'}
-              {latestWinnerName ? ` • Dernier vainqueur : ${latestWinnerName}` : ''}
+            <p className="mt-0.5 truncate text-xs font-medium text-emerald-50/95">
+              {filteredRounds.length} {filteredRounds.length > 1 ? 'parties' : 'partie'}
+              {latestWinnerName ? ` • Dernier : ${latestWinnerName}` : ''}
             </p>
           </div>
 
@@ -213,16 +208,16 @@ export function RoundsTab({
             id="add-round-btn"
             type="button"
             onClick={openNewRound}
-            className="hero-beer inline-flex min-h-[46px] shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-md transition hover:brightness-105 active:scale-95 sm:text-sm"
+            className="hero-beer inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-md transition hover:brightness-105 active:scale-95 sm:px-4 sm:text-sm"
           >
             <Plus className="h-4 w-4" strokeWidth={2.5} />
-            Nouvelle partie
+            Nouvelle
           </button>
         </div>
 
         {/* Filtres de saison intégrés */}
         {seasons.length > 1 && (
-          <div className="relative mt-4 flex gap-1.5 overflow-x-auto pb-0.5">
+          <div className="relative mt-3.5 flex gap-1.5 overflow-x-auto pb-0.5">
             {seasons.map((yr) => {
               const active = selectedSeason === yr;
               return (
@@ -230,7 +225,7 @@ export function RoundsTab({
                   key={yr}
                   type="button"
                   onClick={() => setSelectedSeason(yr)}
-                  className={`min-h-[44px] shrink-0 rounded-full px-4 text-xs font-extrabold transition ${
+                  className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-xs font-extrabold transition sm:min-h-[44px] sm:px-4 ${
                     active
                       ? 'bg-white text-emerald-800 shadow-xs'
                       : 'bg-white/15 text-emerald-50 hover:bg-white/25'

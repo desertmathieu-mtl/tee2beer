@@ -12,6 +12,7 @@ import type {
   RoundPlayer,
   RoundScore,
 } from '../../lib/database.types';
+import type { PlayerAvatarConfig } from '../../lib/avatar';
 import { formatDecimal, getInitials } from '../../lib/format';
 import { computePlayerHolePerformance } from '../../lib/holeStats';
 import { APP_ICONS } from '../../lib/iconRegistry';
@@ -20,6 +21,7 @@ import { BadgeTrophyWall } from '../../components/BadgeTrophyWall';
 import { ClubDistancesCard } from '../../components/ClubDistancesCard';
 import { DuelMatchupCard } from '../../components/DuelMatchupCard';
 import { HolePerformanceCard } from '../../components/HolePerformanceCard';
+import { PlayerAvatar } from '../../components/PlayerAvatar';
 
 const StrokePlayIcon = APP_ICONS.strokePlay;
 const MatchPlayIcon = APP_ICONS.matchPlay;
@@ -28,6 +30,7 @@ const TrophyIcon = APP_ICONS.navStats;
 
 interface PlayerProfileViewProps {
   player: Player;
+  avatarConfig?: PlayerAvatarConfig;
   groupId: string;
   groupName: string;
   memberRole?: GroupMember['role'];
@@ -49,7 +52,7 @@ interface PlayerProfileViewProps {
 const DEFAULT_SEASONS = [0, 2026, 2025, 2024];
 
 /**
- * Anneau circulaire SVG d'Index WHS / Estimé (inspiré Option B) :
+ * Anneau circulaire SVG d'Index WHS / Estimé :
  * plus l'index est bas (0 -> 54), plus l'anneau doré est rempli.
  */
 export function HandicapRingBadge({
@@ -65,8 +68,8 @@ export function HandicapRingBadge({
   const dashOffset = circumference * (1 - normalized);
 
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-white/12 px-3.5 py-2 backdrop-blur-xs ring-1 ring-white/20">
-      <svg className="h-11 w-11 shrink-0 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+    <div className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-white/12 px-3 py-1.5 backdrop-blur-xs ring-1 ring-white/20">
+      <svg className="h-9 w-9 shrink-0 -rotate-90 sm:h-10 sm:w-10" viewBox="0 0 44 44" aria-hidden="true">
         <circle
           cx="22"
           cy="22"
@@ -90,10 +93,10 @@ export function HandicapRingBadge({
         )}
       </svg>
       <div className="text-right">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">
-          Index {isEstimated ? 'estimé' : 'WHS'}
+        <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-100 sm:text-[10px]">
+          Index {isEstimated ? 'est.' : 'WHS'}
         </p>
-        <p className="score-mono text-2xl font-extrabold leading-tight text-amber-300">
+        <p className="score-mono text-xl font-extrabold leading-tight text-amber-300 sm:text-2xl">
           {hasIndex ? formatDecimal(handicapIndex, 1) : '< 3p'}
         </p>
       </div>
@@ -102,15 +105,80 @@ export function HandicapRingBadge({
 }
 
 /**
- * Fiche complète d'un joueur :
- * - Bannière collector avec anneau d'Index WHS
- * - KPIs de saison + suivi Eagles / Birdies / Pars & espérance de coups sur Par 3, 4 et 5
- * - Vitrine de 20 badges ronds façon MisterProno sur fond blanc
- * - Sac & distances par club (plage remplie ±10 % + courbe pointillée vers drapeau)
+ * En-tête unifié Golfeur & Fiche joueur : compact sur mobile, identique pour soi et les partenaires.
+ */
+export function PlayerHeroHeader({
+  player,
+  avatarConfig,
+  groupName,
+  memberRole,
+  handicapIndex,
+  isEstimated,
+}: {
+  player: Player;
+  avatarConfig?: PlayerAvatarConfig;
+  groupName: string;
+  memberRole?: GroupMember['role'];
+  handicapIndex: number | null | undefined;
+  isEstimated: boolean;
+}) {
+  return (
+    <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-900 p-4 text-white shadow-xl sm:p-5">
+      <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-amber-300/20 blur-2xl" />
+      <div className="relative flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {avatarConfig ? (
+            <PlayerAvatar
+              name={player.display_name}
+              config={avatarConfig}
+              size="md"
+              className="h-12 w-12 shrink-0 text-base shadow-md ring-3 ring-white/20 sm:h-14 sm:w-14 sm:text-lg"
+            />
+          ) : (
+            <div className="hero-beer flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-base font-extrabold text-slate-950 shadow-md ring-3 ring-white/20 sm:h-14 sm:w-14 sm:text-lg">
+              {getInitials(player.display_name)}
+            </div>
+          )}
+
+          <div className="min-w-0">
+            <h1 className="font-display truncate text-xl font-extrabold tracking-tight sm:text-2xl">
+              {player.display_name}
+            </h1>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+              <span className="truncate text-[11px] font-semibold text-emerald-100/90">
+                {groupName}
+              </span>
+              {memberRole === 'owner' && (
+                <span className="rounded-full bg-amber-300/25 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-200">
+                  Capitaine
+                </span>
+              )}
+              {player.is_guest && (
+                <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
+                  Invité
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <HandicapRingBadge handicapIndex={handicapIndex} isEstimated={isEstimated} />
+      </div>
+    </header>
+  );
+}
+
+/**
+ * Fiche complète d'un joueur (soi-même ou partenaire) :
+ * - En-tête unifié avec anneau d'Index
+ * - KPIs de saison + Eagles / Birdies / Pars & espérance
+ * - Vitrine de 20 badges ronds
+ * - Sac & distances par club
  * - Bilan en duels
  */
 export function PlayerProfileView({
   player,
+  avatarConfig,
   groupId,
   groupName,
   memberRole,
@@ -147,6 +215,11 @@ export function PlayerProfileView({
       void onLoadSeasonDerived(groupId, season);
     }
   }, [groupId, season, duelsBySeason, onLoadSeasonDerived]);
+
+  const overallStat = useMemo(
+    () => playerStats.find((st) => st.player_id === player.id && st.season_year === 0) ?? null,
+    [playerStats, player.id]
+  );
 
   const stat = useMemo(
     () =>
@@ -206,8 +279,8 @@ export function PlayerProfileView({
   }, [duelsBySeason, season, player.id]);
 
   return (
-    <div className="space-y-5">
-      {/* Barre Retour + Hero Collector (Mix Option B) si consultation d'un autre joueur */}
+    <div className="space-y-4 sm:space-y-5">
+      {/* Bouton Retour (consultation d'un partenaire) + En-tête unifié */}
       {!embedded && (
         <>
           {onBack && (
@@ -221,51 +294,24 @@ export function PlayerProfileView({
             </button>
           )}
 
-          <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-900 p-5 text-white shadow-xl sm:p-6">
-            <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
-            <div className="relative flex flex-wrap items-center justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-3.5">
-                <div className="hero-beer flex h-16 w-16 shrink-0 items-center justify-center rounded-full font-display text-xl font-extrabold text-slate-950 shadow-md ring-4 ring-white/20">
-                  {getInitials(player.display_name)}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
-                      {groupName}
-                    </span>
-                    {player.is_guest && (
-                      <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white">
-                        Invité
-                      </span>
-                    )}
-                    {memberRole === 'owner' && (
-                      <span className="rounded-full bg-amber-300/25 px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
-                        Capitaine
-                      </span>
-                    )}
-                  </div>
-                  <h1 className="font-display mt-0.5 truncate text-2xl font-extrabold tracking-tight sm:text-3xl">
-                    {player.display_name}
-                  </h1>
-                </div>
-              </div>
-
-              <HandicapRingBadge
-                handicapIndex={stat?.handicap_index}
-                isEstimated={Boolean(stat?.handicap_is_estimated)}
-              />
-            </div>
-          </header>
+          <PlayerHeroHeader
+            player={player}
+            avatarConfig={avatarConfig}
+            groupName={groupName}
+            memberRole={memberRole}
+            handicapIndex={overallStat?.handicap_index}
+            isEstimated={Boolean(overallStat?.handicap_is_estimated)}
+          />
         </>
       )}
 
-      {/* Filtre de saison + KPIs de statistiques (Option A clair & solaire) */}
+      {/* Filtre de saison + KPIs de statistiques */}
       <div className="fun-card space-y-4 rounded-3xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <TrophyIcon className="h-5 w-5 text-amber-500" />
             <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-              {embedded ? 'Mes statistiques' : `Statistiques de ${player.display_name}`}
+              Statistiques
             </h2>
           </div>
 
@@ -277,7 +323,7 @@ export function PlayerProfileView({
                   key={yr}
                   type="button"
                   onClick={() => setSeason(yr)}
-                  className={`min-h-[44px] rounded-full px-3.5 text-xs font-extrabold transition ${
+                  className={`min-h-[40px] rounded-full px-3 text-xs font-extrabold transition sm:min-h-[44px] sm:px-3.5 ${
                     active
                       ? 'hero-fairway text-white shadow-xs'
                       : 'border border-[var(--color-hairline)] bg-[var(--color-linen)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'

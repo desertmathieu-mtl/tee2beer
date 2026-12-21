@@ -345,10 +345,10 @@ export function CourseDetailSheet({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-[var(--color-hairline)] bg-white px-4 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs transition hover:border-emerald-300"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-[var(--color-hairline)] bg-white px-3.5 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs transition hover:border-emerald-300"
         >
           <ArrowLeft className="h-4 w-4 text-emerald-600" />
-          Retour aux parcours
+          Parcours
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -365,27 +365,27 @@ export function CourseDetailSheet({
               ) : (
                 <BookmarkPlus className="h-4 w-4" />
               )}
-              Ajouter à « À faire »
+              À faire
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setReviewFormOpen(true)}
-            className="hero-beer inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105"
+            className="hero-beer inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105 sm:px-4"
           >
             <MessageSquarePlus className="h-4 w-4" />
-            {myReview ? 'Modifier mon avis' : 'Noter ce parcours'}
+            {myReview ? 'Mon avis' : 'Noter'}
           </button>
         </div>
       </div>
 
       {/* Hero du parcours */}
-      <header className="hero-fairway relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-6">
-        <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
+      <header className="hero-fairway relative overflow-hidden rounded-3xl p-4 text-white shadow-lg sm:p-5">
+        <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-amber-300/20 blur-2xl" />
+        <div className="relative flex flex-wrap items-start justify-between gap-3.5">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${verdictMeta.pillClass}`}>
                 {verdictMeta.label}
               </span>
@@ -400,7 +400,7 @@ export function CourseDetailSheet({
                 </span>
               )}
               <span className="score-mono rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-                {course.hole_count} trous • Par {course.par_total}
+                {course.hole_count}T • Par {course.par_total}
               </span>
             </div>
 
@@ -437,7 +437,7 @@ export function CourseDetailSheet({
             </div>
             <div className="rounded-2xl bg-white/15 p-3 text-center backdrop-blur-xs">
               <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">
-                {avgPrice === null && wishlistItem?.estimated_price ? 'Tarif est.' : 'Tarif moy.'}
+                {avgPrice === null && wishlistItem?.estimated_price ? 'Tarif est.' : 'Tarif'}
               </p>
               <p className="score-mono mt-0.5 text-lg font-extrabold text-white">
                 {formatPriceCad(displayedPrice)}
@@ -467,11 +467,11 @@ export function CourseDetailSheet({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Dans la liste « À faire »
+                  À faire
                 </span>
                 {wishlistProposer && (
                   <span className="text-xs font-bold text-[var(--color-muted)]">
-                    Proposé par{' '}
+                    Par{' '}
                     <strong className="text-[var(--color-ink)]">
                       {wishlistProposer.display_name}
                     </strong>
@@ -487,8 +487,8 @@ export function CourseDetailSheet({
 
               <p className="mt-1.5 text-xs font-medium text-[var(--color-muted)]">
                 {wishlistVoterNames.length > 0
-                  ? `Chauds pour y aller : ${wishlistVoterNames.join(', ')}`
-                  : 'Sois le premier à te montrer chaud pour ce parcours !'}
+                  ? `Chauds : ${wishlistVoterNames.join(', ')}`
+                  : 'Aucun vote'}
               </p>
             </div>
 
@@ -506,7 +506,7 @@ export function CourseDetailSheet({
                   }`}
                 >
                   <Flame className="h-4 w-4" />
-                  {userVotedWishlist ? 'Chaud !' : 'Je suis chaud'} ({wishlistVotes.length})
+                  Chaud ({wishlistVotes.length})
                 </button>
               )}
 
@@ -535,14 +535,14 @@ export function CourseDetailSheet({
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
-                  Localisation GPS &amp; Caractéristiques WHS
+                  Infos &amp; GPS
                 </p>
                 <p className="score-mono mt-1 text-xs font-bold text-[var(--color-ink)]">
-                  Rating : {course.course_rating ?? '—'} • Slope : {course.slope_rating ?? '—'}
+                  Rating {course.course_rating ?? '—'} • Slope {course.slope_rating ?? '—'}
                 </p>
                 {hasCoords && (
                   <p className="score-mono mt-0.5 text-[11px] text-[var(--color-muted)]">
-                    GPS : {course.latitude?.toFixed(4)}, {course.longitude?.toFixed(4)}
+                    {course.latitude?.toFixed(4)}, {course.longitude?.toFixed(4)}
                   </p>
                 )}
               </div>

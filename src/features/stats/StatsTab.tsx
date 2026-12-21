@@ -82,18 +82,13 @@ export function StatsTab({
 
   return (
     <section className="space-y-5">
-      {/* Bannière Hero Fun */}
-      <header className="hero-fairway relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-6">
-        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-amber-300/20 blur-2xl" />
+      {/* Bannière Hero compacte */}
+      <header className="hero-fairway relative overflow-hidden rounded-3xl p-4 text-white shadow-lg sm:p-5">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
-              Classement officiel du groupe
-            </p>
-            <h1 className="font-display mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Palmarès &amp; Duels
-            </h1>
-          </div>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Palmarès
+          </h1>
 
           <div className="flex flex-wrap gap-1.5">
             {availableSeasons.map((yr) => {
@@ -103,7 +98,7 @@ export function StatsTab({
                   key={yr}
                   type="button"
                   onClick={() => setSeason(yr)}
-                  className={`min-h-[44px] shrink-0 rounded-full px-4 text-xs font-extrabold transition ${
+                  className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-xs font-extrabold transition sm:min-h-[44px] sm:px-4 ${
                     active
                       ? 'hero-beer text-slate-950 shadow-sm'
                       : 'bg-white/15 text-emerald-50 hover:bg-white/25'
@@ -197,7 +192,7 @@ export function StatsTab({
           <div className="flex items-center gap-2">
             <TrophyIcon className="h-4 w-4 text-amber-500" />
             <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-              Classement du groupe
+              Classement
             </h2>
           </div>
           <span className="rounded-full bg-[var(--color-linen)] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
@@ -391,17 +386,12 @@ export function StatsTab({
 
       {/* 2. Titres de saison — Médaillons ronds colorés façon Profil */}
       <div className="fun-card rounded-3xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <AwardIcon className="h-5 w-5 text-emerald-600" />
-              <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                Titres de saison
-              </h2>
-            </div>
-            <p className="mt-0.5 text-xs text-[var(--color-muted)]">
-              Médaillons colorés pour les titulaires de la période, grisés tant que non attribués.
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AwardIcon className="h-5 w-5 text-emerald-600" />
+            <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
+              Titres de saison
+            </h2>
           </div>
           <span className="rounded-full bg-[var(--color-linen)] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
             {season === 0 ? 'Toutes saisons' : `Saison ${season}`}
