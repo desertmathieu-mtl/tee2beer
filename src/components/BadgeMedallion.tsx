@@ -1,7 +1,7 @@
 import type { BadgeCode, BadgePolarity } from '../lib/database.types';
 import { getBadgeVisual } from '../lib/iconRegistry';
 
-export type BadgeMedallionSize = 'sm' | 'md' | 'lg';
+export type BadgeMedallionSize = 'xs' | 'sm' | 'md' | 'lg';
 
 interface BadgeMedallionProps {
   code?: BadgeCode;
@@ -18,6 +18,12 @@ const SIZE_STYLES: Record<
   BadgeMedallionSize,
   { disc: string; icon: string; ring: string; pill: string }
 > = {
+  xs: {
+    disc: 'h-6 w-6',
+    icon: 'h-3.5 w-3.5',
+    ring: 'ring-1',
+    pill: '-right-1 -top-1 min-h-[16px] min-w-[16px] px-1 text-[9px]',
+  },
   sm: {
     disc: 'h-10 w-10',
     icon: 'h-5 w-5',

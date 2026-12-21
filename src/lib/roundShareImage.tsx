@@ -8,26 +8,51 @@ import type {
   Round,
   RoundBadge,
   RoundPlayer,
+  RoundScore,
 } from './database.types';
-import { BADGE_META, formatDateFr, formatDecimal, formatRelativePar } from './format';
+import {
+  BADGE_META,
+  formatDateFr,
+  formatDecimal,
+  formatRelativePar,
+  getInitials,
+} from './format';
 import { APP_ICONS, getBadgeVisual, type IconComponent } from './iconRegistry';
+import {
+  computeMatchPlaySoloWins,
+  computeRoundHoleHighlights,
+  groupRoundBadgesByPlayer,
+} from './roundHighlights';
 
 export interface RoundShareInput {
   round: Round;
   course?: Course;
   parTotal: number;
   participants: RoundPlayer[];
+  scores?: RoundScore[];
   badges: RoundBadge[];
   playersById: Record<string, Player>;
 }
 
-export interface ShareBadgeEntry {
+export interface ShareBadgePill {
   id: string;
   code: BadgeCode;
   polarity: BadgePolarity;
   label: string;
+}
+
+export interface SharePlayerBadgesRow {
+  playerId: string;
   playerName: string;
-  detail: string | null;
+  rankIndex: number;
+  badges: ShareBadgePill[];
+}
+
+export interface ShareHoleHighlightEntry {
+  playerId: string;
+  playerName: string;
+  holes: number[];
+  holeLabel: string;
 }
 
 export interface ShareRankEntry {
@@ -49,9 +74,16 @@ export interface RoundShareModel {
     totalStrokes: number | null;
     relativePar: string | null;
   } | null;
-  matchWinnerName: string | null;
+  matchWinner: {
+    name: string;
+    holesWon: number;
+  } | null;
+  eagles: ShareHoleHighlightEntry[];
+  birdies: ShareHoleHighlightEntry[];
+  totalEagles: number;
+  totalBirdies: number;
   ranking: ShareRankEntry[];
-  badges: ShareBadgeEntry[];
+  badgesByPlayer: SharePlayerBadgesRow[];
   fileName: string;
   shareTitle: string;
   shareText: string;
@@ -91,17 +123,6 @@ const SHARE_BADGE_PRIORITY: Record<BadgeCode, number> = {
   match_play_king: 20,
 };
 
-function formatShareBadgeDetail(badge: RoundBadge): string | null {
-  const m = badge.meta_json;
-  if (!m) return null;
-  if (typeof m.deficit_overcome === 'number') return `+${m.deficit_overcome} coups remontés`;
-  if (typeof m.lost_lead === 'number') return `${m.lost_lead} coups perdus`;
-  if (typeof m.pars_or_better === 'number') return `${m.pars_or_better} pars+`;
-  if (typeof m.big_scores === 'number') return `${m.big_scores} doubles+`;
-  if (typeof m.std_dev === 'number') return `Écart ±${m.std_dev}`;
-  return null;
-}
-
 function slugifyCourseName(name: string): string {
   return name
     .normalize('NFD')
@@ -112,16 +133,23 @@ function slugifyCourseName(name: string): string {
     .slice(0, 36);
 }
 
+function formatHoleTags(holes: number[]): string {
+  return holes.map((h) => `T${h}`).join(', ');
+}
+
 /**
- * Construit le modèle de données propre pour la carte image et le texte de partage WhatsApp.
+ * Construit le modèle de données aligné sur le récap de partie :
+ * Podium Stroke Play & Match Play, exploits Eagles/Birdies, classement et badges par joueur (Option A).
  */
 export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
-  const { round, course, parTotal, participants, badges, playersById } = input;
+  const { round, course, parTotal, participants, scores = [], badges, playersById } = input;
   const courseName = course?.name ?? 'Partie de golf';
   const dateLabel = formatDateFr(round.played_on);
   const holesLabel = `${round.holes_played}T`;
 
   const sortedParticipants = [...participants].sort((a, b) => a.total_strokes - b.total_strokes);
+  const rankIndexByPlayer = new Map<string, number>();
+  sortedParticipants.forEach((p, idx) => rankIndexByPlayer.set(p.player_id, idx));
 
   const strokeWinnerPlayer = round.stroke_winner_id ? playersById[round.stroke_winner_id] : null;
   const strokeWinnerRow = round.stroke_winner_id
@@ -141,9 +169,30 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
       }
     : null;
 
-  const matchWinnerName = round.hole_play_winner_id
-    ? playersById[round.hole_play_winner_id]?.display_name ?? null
+  const matchPlaySoloWins = computeMatchPlaySoloWins(scores);
+  const matchWinnerPlayer = round.hole_play_winner_id
+    ? playersById[round.hole_play_winner_id] ?? null
     : null;
+  const matchWinner = matchWinnerPlayer
+    ? {
+        name: matchWinnerPlayer.display_name,
+        holesWon: matchPlaySoloWins[matchWinnerPlayer.id] ?? 0,
+      }
+    : null;
+
+  const holeHighlights = computeRoundHoleHighlights(scores, sortedParticipants);
+  const eagles: ShareHoleHighlightEntry[] = holeHighlights.eagles.map((item) => ({
+    playerId: item.playerId,
+    playerName: playersById[item.playerId]?.display_name ?? 'Joueur',
+    holes: item.holes,
+    holeLabel: formatHoleTags(item.holes),
+  }));
+  const birdies: ShareHoleHighlightEntry[] = holeHighlights.birdies.map((item) => ({
+    playerId: item.playerId,
+    playerName: playersById[item.playerId]?.display_name ?? 'Joueur',
+    holes: item.holes,
+    holeLabel: formatHoleTags(item.holes),
+  }));
 
   const ranking: ShareRankEntry[] = sortedParticipants.slice(0, 6).map((rp, idx) => ({
     rank: idx + 1,
@@ -157,32 +206,26 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
         : idx === 0,
   }));
 
-  // Priorise les badges fun / chambrage / retournement ; retire stroke_winner / match_play_king
-  // s'il y a déjà d'autres badges car les vainqueurs sont en vedette en haut de l'image.
-  const nonRedundant = badges.filter(
-    (b) =>
-      !(b.badge_code === 'stroke_winner' && strokeWinner) &&
-      !(b.badge_code === 'match_play_king' && matchWinnerName)
-  );
-  const chosenBadges = (nonRedundant.length > 0 ? nonRedundant : badges)
-    .slice()
-    .sort((a, b) => {
-      if (a.polarity !== b.polarity) return a.polarity === 'bonus' ? -1 : 1;
-      return (SHARE_BADGE_PRIORITY[a.badge_code] ?? 99) - (SHARE_BADGE_PRIORITY[b.badge_code] ?? 99);
-    })
-    .slice(0, 9);
+  // Option A : badges regroupés par joueur, sans stroke_winner ni match_play_king
+  const sortedBadges = [...badges].sort((a, b) => {
+    if (a.polarity !== b.polarity) return a.polarity === 'bonus' ? -1 : 1;
+    return (SHARE_BADGE_PRIORITY[a.badge_code] ?? 99) - (SHARE_BADGE_PRIORITY[b.badge_code] ?? 99);
+  });
 
-  const shareBadges: ShareBadgeEntry[] = chosenBadges.map((rb) => {
-    const meta = BADGE_META[rb.badge_code];
-    return {
+  const badgesByPlayer: SharePlayerBadgesRow[] = groupRoundBadgesByPlayer(
+    sortedBadges,
+    sortedParticipants
+  ).map((group, rowIdx) => ({
+    playerId: group.playerId,
+    playerName: playersById[group.playerId]?.display_name ?? 'Joueur',
+    rankIndex: rankIndexByPlayer.get(group.playerId) ?? rowIdx,
+    badges: group.badges.map((rb) => ({
       id: rb.id,
       code: rb.badge_code,
       polarity: rb.polarity,
-      label: meta?.shortLabel ?? rb.badge_code,
-      playerName: playersById[rb.player_id]?.display_name ?? 'Joueur',
-      detail: formatShareBadgeDetail(rb),
-    };
-  });
+      label: BADGE_META[rb.badge_code]?.shortLabel ?? rb.badge_code,
+    })),
+  }));
 
   const slug = slugifyCourseName(courseName) || 'partie';
   const fileName = `tee2beer-${slug}-${round.played_on}.png`;
@@ -193,15 +236,31 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
   ];
   if (strokeWinner) {
     textLines.push(
-      `🏆 ${strokeWinner.name}${
+      `🏆 Stroke Play : ${strokeWinner.name}${
         strokeWinner.totalStrokes !== null
           ? ` • ${strokeWinner.totalStrokes} (${strokeWinner.relativePar})`
           : ''
       }`
     );
   }
-  if (matchWinnerName) {
-    textLines.push(`🚩 Match Play : ${matchWinnerName}`);
+  if (matchWinner) {
+    textLines.push(
+      `🚩 Match Play : ${matchWinner.name}${
+        matchWinner.holesWon > 0
+          ? ` (${matchWinner.holesWon} ${matchWinner.holesWon > 1 ? 'trous' : 'trou'})`
+          : ''
+      }`
+    );
+  }
+  if (eagles.length > 0) {
+    textLines.push(
+      `🦅 Eagle : ${eagles.map((e) => `${e.playerName} (${e.holeLabel})`).join(', ')}`
+    );
+  }
+  if (birdies.length > 0) {
+    textLines.push(
+      `🐦 Birdie : ${birdies.map((b) => `${b.playerName} (${b.holeLabel})`).join(', ')}`
+    );
   }
   if (ranking.length > 1) {
     textLines.push(
@@ -210,8 +269,12 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
         .join(' | ')
     );
   }
-  if (shareBadges.length > 0) {
-    textLines.push(shareBadges.slice(0, 6).map((b) => `${b.label} : ${b.playerName}`).join(' • '));
+  if (badgesByPlayer.length > 0) {
+    textLines.push(
+      badgesByPlayer
+        .map((row) => `${row.playerName} : ${row.badges.map((b) => b.label).join(', ')}`)
+        .join(' • ')
+    );
   }
   textLines.push('🍺 tee2beer.com');
 
@@ -221,9 +284,13 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
     holesLabel,
     parTotal,
     strokeWinner,
-    matchWinnerName,
+    matchWinner,
+    eagles,
+    birdies,
+    totalEagles: holeHighlights.totalEagles,
+    totalBirdies: holeHighlights.totalBirdies,
     ranking,
-    badges: shareBadges,
+    badgesByPlayer,
     fileName,
     shareTitle,
     shareText: textLines.join('\n'),
@@ -231,7 +298,7 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
 }
 
 // ============================================================================
-// PALETTES MÉDAILLONS CANVAS (MIROIR DE iconRegistry.tsx)
+// PALETTES MÉDAILLONS CANVAS (MIROIR DE iconRegistry.tsx & RoundDetailSheet)
 // ============================================================================
 
 const MEDALLION_GRADIENTS: Record<BadgeCode, [string, string]> = {
@@ -256,6 +323,14 @@ const MEDALLION_GRADIENTS: Record<BadgeCode, [string, string]> = {
   rollercoaster: ['#f43f5e', '#b91c1c'],
   course_ghost: ['#f43f5e', '#b91c1c'],
 };
+
+const PLAYER_AVATAR_PALETTES: Array<{ bg: string; fg: string }> = [
+  { bg: '#059669', fg: '#ffffff' },
+  { bg: '#0284c7', fg: '#ffffff' },
+  { bg: '#f59e0b', fg: '#0f172a' },
+  { bg: '#e11d48', fg: '#ffffff' },
+  { bg: '#4f46e5', fg: '#ffffff' },
+];
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -284,7 +359,6 @@ function renderIconToImage(
     if (!markup.includes('xmlns=')) {
       markup = markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
     }
-    // Remplace currentColor par la couleur explicite pour le rendu canvas SVG
     markup = markup.replaceAll('currentColor', color);
     const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
     return loadImage(dataUrl);
@@ -346,16 +420,107 @@ function wrapTextLines(
   return lines.length > 0 ? lines : [truncateText(ctx, text, maxWidth)];
 }
 
+interface PillLayoutItem<T> {
+  item: T;
+  x: number;
+  y: number;
+  w: number;
+}
+
+function layoutWrappedPills<T>(
+  items: T[],
+  measureWidth: (item: T) => number,
+  maxWidth: number,
+  pillH: number,
+  gapX: number,
+  gapY: number
+): { placements: PillLayoutItem<T>[]; totalHeight: number } {
+  const placements: PillLayoutItem<T>[] = [];
+  let curX = 0;
+  let curY = 0;
+
+  for (const item of items) {
+    const w = Math.min(measureWidth(item), maxWidth);
+    if (curX > 0 && curX + w > maxWidth) {
+      curX = 0;
+      curY += pillH + gapY;
+    }
+    placements.push({ item, x: curX, y: curY, w });
+    curX += w + gapX;
+  }
+
+  const totalHeight = placements.length > 0 ? curY + pillH : 0;
+  return { placements, totalHeight };
+}
+
+function drawGlowingMedallion(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  gradColors: [string, string],
+  ringColor: string,
+  shadowColor: string,
+  iconImg: HTMLImageElement | null,
+  iconSize: number,
+  cornerTag?: { text: string; bg: string }
+) {
+  const grad = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
+  grad.addColorStop(0, gradColors[0]);
+  grad.addColorStop(1, gradColors[1]);
+
+  ctx.save();
+  ctx.shadowColor = shadowColor;
+  ctx.shadowBlur = 18;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 5, 0, Math.PI * 2);
+  ctx.strokeStyle = ringColor;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  if (iconImg) {
+    ctx.drawImage(iconImg, cx - iconSize / 2, cy - iconSize / 2, iconSize, iconSize);
+  }
+
+  if (cornerTag) {
+    ctx.font = '800 18px "JetBrains Mono", ui-monospace, monospace';
+    const tw = ctx.measureText(cornerTag.text).width;
+    const pw = Math.max(46, tw + 18);
+    const ph = 30;
+    const px = cx + radius - pw * 0.42;
+    const py = cy - radius - 4;
+
+    drawRoundedRect(ctx, px, py, pw, ph, ph / 2);
+    ctx.fillStyle = cornerTag.bg;
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cornerTag.text, px + pw / 2, py + ph / 2 + 1);
+    ctx.textAlign = 'left';
+  }
+}
+
 /**
  * Génère une carte PNG haute résolution (1080px de large) festive & prête pour WhatsApp,
- * réutilisant les icônes officielles d'iconRegistry.tsx et le logo Tee2Beer.
+ * miroir fidèle du récap de partie : Podium Stroke Play & Match Play façon médaillons,
+ * exploits Eagles & Birdies, classement et badges regroupés par joueur (Option A).
  */
 export async function generateRoundShareImage(
   input: RoundShareInput
 ): Promise<GeneratedRoundShareImage> {
   const model = buildRoundShareModel(input);
 
-  // Attendre les polices web si disponibles (Outfit / Plus Jakarta Sans / JetBrains Mono)
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await Promise.race([
       document.fonts.ready,
@@ -366,37 +531,103 @@ export async function generateRoundShareImage(
   const W = 1080;
   const PAD = 56;
   const CONTENT_W = W - PAD * 2;
+  const sectionSpacing = 26;
 
-  // Pré-calcul des dimensions dynamiques
-  const badgeCount = model.badges.length;
-  const badgeCols = badgeCount <= 2 ? Math.max(badgeCount, 1) : badgeCount === 4 ? 2 : 3;
-  const badgeRows = badgeCount > 0 ? Math.ceil(badgeCount / badgeCols) : 0;
-  const badgeTileH = 224;
-  const badgeGap = 20;
-
-  // Mesure rapide des lignes du nom de parcours
+  // Canvas de mesure pour calculer les hauteurs dynamiques sans jamais couper ni chevaucher
   const measureCanvas = document.createElement('canvas');
   const mCtx = measureCanvas.getContext('2d');
+
   let courseLines = [model.courseName];
   if (mCtx) {
     mCtx.font = '800 46px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
     courseLines = wrapTextLines(mCtx, model.courseName, CONTENT_W, 2);
   }
 
-  const headerH = 112 + courseLines.length * 54 + 54;
-  const winnerCardH = model.strokeWinner ? (model.matchWinnerName ? 268 : 206) : 0;
-  const rankingCardH =
-    model.ranking.length > 0 ? 78 + model.ranking.length * 64 + 20 : 0;
-  const badgesSectionH =
-    badgeCount > 0 ? 64 + badgeRows * badgeTileH + Math.max(0, badgeRows - 1) * badgeGap : 0;
-  const footerH = 92;
+  const headerH = 110 + courseLines.length * 54 + 48;
 
-  const sectionSpacing = 28;
+  // Podium Vainqueurs (Stroke Play & Match Play)
+  const hasStroke = Boolean(model.strokeWinner);
+  const hasMatch = Boolean(model.matchWinner);
+  const hasBothWinners = hasStroke && hasMatch;
+  const podiumCardH = hasStroke || hasMatch ? (hasBothWinners ? 276 : 196) : 0;
+
+  // Exploits Eagles / Birdies
+  const hasEagles = model.totalEagles > 0;
+  const hasBirdies = model.totalBirdies > 0;
+  const hasBothHighlights = hasEagles && hasBirdies;
+  const highlightGap = 22;
+  const highlightCardW = hasBothHighlights ? (CONTENT_W - highlightGap) / 2 : CONTENT_W;
+  const highlightTextW = highlightCardW - 158;
+  const highlightPillH = 38;
+
+  const measureHighlightPillW = (entry: ShareHoleHighlightEntry): number => {
+    if (!mCtx) return 180;
+    mCtx.font = '800 19px "Plus Jakarta Sans", system-ui, sans-serif';
+    const nameW = mCtx.measureText(entry.playerName).width;
+    mCtx.font = '800 18px "JetBrains Mono", ui-monospace, monospace';
+    const holesW = mCtx.measureText(entry.holeLabel).width;
+    return Math.ceil(nameW + holesW + 38);
+  };
+
+  const eagleLayout = hasEagles
+    ? layoutWrappedPills(model.eagles, measureHighlightPillW, highlightTextW, highlightPillH, 10, 10)
+    : { placements: [], totalHeight: 0 };
+  const birdieLayout = hasBirdies
+    ? layoutWrappedPills(
+        model.birdies,
+        measureHighlightPillW,
+        highlightTextW,
+        highlightPillH,
+        10,
+        10
+      )
+    : { placements: [], totalHeight: 0 };
+
+  const highlightCardH =
+    hasEagles || hasBirdies
+      ? Math.max(124, 62 + Math.max(eagleLayout.totalHeight, birdieLayout.totalHeight) + 22)
+      : 0;
+
+  // Classement
+  const rankingCardH =
+    model.ranking.length > 0 ? 74 + model.ranking.length * 60 + 18 : 0;
+
+  // Option A — Badges par joueur (lignes compactes + pilules wrappées sans 3e ligne)
+  const badgeRowLeftW = 224;
+  const badgePillAreaW = CONTENT_W - 64 - badgeRowLeftW - 16;
+  const badgePillH = 48;
+
+  const measureBadgePillW = (pill: ShareBadgePill): number => {
+    if (!mCtx) return 170;
+    mCtx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
+    return Math.ceil(46 + mCtx.measureText(pill.label).width + 22);
+  };
+
+  const playerBadgeLayouts = model.badgesByPlayer.map((row) => {
+    const laid = layoutWrappedPills(
+      row.badges,
+      measureBadgePillW,
+      badgePillAreaW,
+      badgePillH,
+      12,
+      10
+    );
+    const rowH = Math.max(82, laid.totalHeight + 34);
+    return { row, laid, rowH };
+  });
+
+  const badgesCardH =
+    playerBadgeLayouts.length > 0
+      ? 68 + playerBadgeLayouts.reduce((acc, r) => acc + r.rowH, 0) + 14
+      : 0;
+
+  const footerH = 88;
   let totalH = PAD + headerH;
-  if (winnerCardH > 0) totalH += sectionSpacing + winnerCardH;
+  if (podiumCardH > 0) totalH += sectionSpacing + podiumCardH;
+  if (highlightCardH > 0) totalH += sectionSpacing + highlightCardH;
   if (rankingCardH > 0) totalH += sectionSpacing + rankingCardH;
-  if (badgesSectionH > 0) totalH += sectionSpacing + badgesSectionH;
-  totalH += 34 + footerH + 28;
+  if (badgesCardH > 0) totalH += sectionSpacing + badgesCardH;
+  totalH += 32 + footerH + 26;
 
   const H = Math.max(1080, Math.round(totalH));
 
@@ -408,18 +639,24 @@ export async function generateRoundShareImage(
     throw new Error("Impossible d'initialiser le rendu d'image sur cet appareil.");
   }
 
-  // Préchargement en parallèle du logo + icônes SVG officielles
-  const uniqueBadgeCodes = Array.from(new Set(model.badges.map((b) => b.code)));
-  const [logoImg, crownImg, flagImg, beerImg, ...badgeImgs] = await Promise.all([
-    loadImage('/icon-192.png'),
-    renderIconToImage(APP_ICONS.strokePlay, '#ffffff', 64),
-    renderIconToImage(APP_ICONS.matchPlay, '#0369a1', 36),
-    renderIconToImage(APP_ICONS.beer, '#fbbf24', 36),
-    ...uniqueBadgeCodes.map((code) => {
-      const visual = getBadgeVisual(code);
-      return renderIconToImage(visual.icon, '#ffffff', 54);
-    }),
-  ]);
+  // Préchargement en parallèle du logo + icônes SVG officielles d'iconRegistry.tsx
+  const uniqueBadgeCodes = Array.from(
+    new Set(model.badgesByPlayer.flatMap((r) => r.badges.map((b) => b.code)))
+  );
+  const [logoImg, crownImg, matchFlagImg, eagleImg, birdieImg, beerImg, ...badgeImgs] =
+    await Promise.all([
+      loadImage('/icon-192.png'),
+      renderIconToImage(APP_ICONS.strokePlay, '#ffffff', 64),
+      renderIconToImage(APP_ICONS.matchPlay, '#ffffff', 64),
+      hasEagles ? renderIconToImage(APP_ICONS.eagle, '#ffffff', 52) : Promise.resolve(null),
+      hasBirdies ? renderIconToImage(APP_ICONS.birdie, '#ffffff', 52) : Promise.resolve(null),
+      renderIconToImage(APP_ICONS.beer, '#fbbf24', 36),
+      ...uniqueBadgeCodes.map((code) => {
+        const visual = getBadgeVisual(code);
+        return renderIconToImage(visual.icon, '#ffffff', 36);
+      }),
+    ]);
+
   const badgeIconMap = new Map<BadgeCode, HTMLImageElement | null>();
   uniqueBadgeCodes.forEach((code, idx) => {
     badgeIconMap.set(code, badgeImgs[idx] ?? null);
@@ -435,21 +672,18 @@ export async function generateRoundShareImage(
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Halo doré festif en haut à droite
   const glowTop = ctx.createRadialGradient(W - 110, 120, 20, W - 110, 120, 420);
-  glowTop.addColorStop(0, 'rgba(251, 191, 36, 0.30)');
+  glowTop.addColorStop(0, 'rgba(251, 191, 36, 0.28)');
   glowTop.addColorStop(1, 'rgba(251, 191, 36, 0)');
   ctx.fillStyle = glowTop;
   ctx.fillRect(0, 0, W, H);
 
-  // Halo émeraude doux en bas à gauche
   const glowBottom = ctx.createRadialGradient(140, H - 140, 20, 140, H - 140, 460);
   glowBottom.addColorStop(0, 'rgba(52, 211, 153, 0.22)');
   glowBottom.addColorStop(1, 'rgba(52, 211, 153, 0)');
   ctx.fillStyle = glowBottom;
   ctx.fillRect(0, 0, W, H);
 
-  // Courbes de fairway discrètes en arrière-plan
   ctx.save();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
   ctx.lineWidth = 3;
@@ -458,7 +692,6 @@ export async function generateRoundShareImage(
     ctx.arc(W * 0.9, 120 + i * 28, 220 + i * 95, Math.PI * 0.5, Math.PI * 1.35);
     ctx.stroke();
   }
-  // Confettis dorés / menthe discrets autour du haut
   const confetti = [
     { x: 96, y: 200, r: 5, c: 'rgba(251,191,36,0.45)' },
     { x: 965, y: 250, r: 7, c: 'rgba(251,191,36,0.5)' },
@@ -479,7 +712,6 @@ export async function generateRoundShareImage(
   // --------------------------------------------------------------------------
   // 2. EN-TÊTE MARQUE + PARCOURS
   // --------------------------------------------------------------------------
-  // Logo Tee2Beer rond avec anneau doré
   const logoSize = 72;
   ctx.save();
   ctx.beginPath();
@@ -497,7 +729,6 @@ export async function generateRoundShareImage(
   }
   ctx.restore();
 
-  // Wordmark Tee2Beer
   ctx.font = '800 38px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   const brandX = PAD + logoSize + 18;
@@ -511,7 +742,6 @@ export async function generateRoundShareImage(
   ctx.fillStyle = '#ffffff';
   ctx.fillText('Beer', brandX + teeW + twoW, brandY);
 
-  // Pill Trous • Par à droite
   const metaPillText = `${model.holesLabel} • PAR ${model.parTotal}`;
   ctx.font = '800 22px "JetBrains Mono", ui-monospace, monospace';
   const pillTextW = ctx.measureText(metaPillText).width;
@@ -530,9 +760,8 @@ export async function generateRoundShareImage(
   ctx.fillText(metaPillText, pillX + pillW / 2, pillY + pillH / 2 + 1);
   ctx.textAlign = 'left';
 
-  y += logoSize + 34;
+  y += logoSize + 32;
 
-  // Nom du parcours (jusqu'à 2 lignes)
   ctx.font = '800 46px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillStyle = '#ffffff';
   ctx.textBaseline = 'top';
@@ -541,141 +770,336 @@ export async function generateRoundShareImage(
     y += 54;
   }
 
-  // Date
   y += 6;
   ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillStyle = '#a7f3d0';
   ctx.fillText(model.dateLabel, PAD, y);
-  y += 40;
+  y += 36;
 
   // --------------------------------------------------------------------------
-  // 3. CARTE VEDETTE VAINQUEUR (STROKE PLAY + MATCH PLAY)
+  // 3. PODIUM VAINQUEURS (STROKE PLAY & MATCH PLAY — STYLE MÉDAILLONS PROFIL)
   // --------------------------------------------------------------------------
-  if (model.strokeWinner) {
+  if (podiumCardH > 0) {
     y += sectionSpacing;
+    const podiumGap = 24;
 
-    ctx.save();
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
-    ctx.shadowBlur = 32;
-    ctx.shadowOffsetY = 12;
-    drawRoundedRect(ctx, PAD, y, CONTENT_W, winnerCardH, 36);
-    const winGrad = ctx.createLinearGradient(PAD, y, PAD + CONTENT_W, y + winnerCardH);
-    winGrad.addColorStop(0, '#fffbeb');
-    winGrad.addColorStop(0.55, '#ffffff');
-    winGrad.addColorStop(1, '#ecfdf5');
-    ctx.fillStyle = winGrad;
-    ctx.fill();
-    ctx.restore();
+    if (hasBothWinners && model.strokeWinner && model.matchWinner) {
+      const cardW = (CONTENT_W - podiumGap) / 2;
 
-    drawRoundedRect(ctx, PAD, y, CONTENT_W, winnerCardH, 36);
-    ctx.strokeStyle = '#fcd34d';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+      const drawPodiumCard = (
+        x: number,
+        config: {
+          bgTop: string;
+          border: string;
+          label: string;
+          labelColor: string;
+          winnerName: string;
+          bigValue: string;
+          unit: string;
+          unitColor: string;
+          grad: [string, string];
+          ring: string;
+          shadow: string;
+          icon: HTMLImageElement | null;
+          tag?: { text: string; bg: string };
+        }
+      ) => {
+        ctx.save();
+        ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+        ctx.shadowBlur = 28;
+        ctx.shadowOffsetY = 10;
+        drawRoundedRect(ctx, x, y, cardW, podiumCardH, 32);
+        const cardGrad = ctx.createLinearGradient(x, y, x, y + podiumCardH);
+        cardGrad.addColorStop(0, config.bgTop);
+        cardGrad.addColorStop(1, '#ffffff');
+        ctx.fillStyle = cardGrad;
+        ctx.fill();
+        ctx.restore();
 
-    // Médaillon Couronne dorée
-    const medalCx = PAD + 78;
-    const medalCy = y + 96;
-    const medalR = 46;
-    const goldGrad = ctx.createLinearGradient(
-      medalCx - medalR,
-      medalCy - medalR,
-      medalCx + medalR,
-      medalCy + medalR
-    );
-    goldGrad.addColorStop(0, '#fbbf24');
-    goldGrad.addColorStop(1, '#d97706');
-    ctx.save();
-    ctx.shadowColor = 'rgba(245, 158, 11, 0.45)';
-    ctx.shadowBlur = 18;
-    ctx.beginPath();
-    ctx.arc(medalCx, medalCy, medalR, 0, Math.PI * 2);
-    ctx.fillStyle = goldGrad;
-    ctx.fill();
-    ctx.restore();
+        drawRoundedRect(ctx, x, y, cardW, podiumCardH, 32);
+        ctx.strokeStyle = config.border;
+        ctx.lineWidth = 3;
+        ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(medalCx, medalCy, medalR + 5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
-    ctx.lineWidth = 4;
-    ctx.stroke();
+        const cx = x + cardW / 2;
+        drawGlowingMedallion(
+          ctx,
+          cx,
+          y + 72,
+          42,
+          config.grad,
+          config.ring,
+          config.shadow,
+          config.icon,
+          48,
+          config.tag
+        );
 
-    if (crownImg) {
-      ctx.drawImage(crownImg, medalCx - 26, medalCy - 26, 52, 52);
-    }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = '800 18px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillStyle = config.labelColor;
+        ctx.fillText(config.label, cx, y + 132);
 
-    // Score pill à droite
-    let scorePillW = 0;
-    if (model.strokeWinner.totalStrokes !== null) {
-      const scoreText = `${model.strokeWinner.totalStrokes} (${model.strokeWinner.relativePar})`;
-      ctx.font = '800 32px "JetBrains Mono", ui-monospace, monospace';
-      scorePillW = ctx.measureText(scoreText).width + 48;
-      const spH = 66;
-      const spX = PAD + CONTENT_W - 32 - scorePillW;
-      const spY = medalCy - spH / 2;
+        ctx.font = '800 34px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(truncateText(ctx, config.winnerName, cardW - 44), cx, y + 160);
 
-      drawRoundedRect(ctx, spX, spY, scorePillW, spH, 24);
-      const spGrad = ctx.createLinearGradient(spX, spY, spX + scorePillW, spY + spH);
-      spGrad.addColorStop(0, '#fbbf24');
-      spGrad.addColorStop(1, '#f59e0b');
-      ctx.fillStyle = spGrad;
+        if (config.bigValue) {
+          ctx.font = '800 40px "JetBrains Mono", ui-monospace, monospace';
+          const numW = ctx.measureText(config.bigValue).width;
+          ctx.font = '700 21px "Plus Jakarta Sans", system-ui, sans-serif';
+          const unitW = config.unit ? ctx.measureText(config.unit).width + 10 : 0;
+          const startX = cx - (numW + unitW) / 2;
+
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.font = '800 40px "JetBrains Mono", ui-monospace, monospace';
+          ctx.fillStyle = '#0f172a';
+          ctx.fillText(config.bigValue, startX, y + 248);
+
+          if (config.unit) {
+            ctx.font = '700 21px "Plus Jakarta Sans", system-ui, sans-serif';
+            ctx.fillStyle = config.unitColor;
+            ctx.fillText(config.unit, startX + numW + 10, y + 246);
+          }
+        } else if (config.unit) {
+          ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+          ctx.fillStyle = config.unitColor;
+          ctx.fillText(config.unit, cx, y + 216);
+        }
+
+        ctx.textAlign = 'left';
+      };
+
+      drawPodiumCard(PAD, {
+        bgTop: '#fffbeb',
+        border: '#fcd34d',
+        label: 'STROKE PLAY',
+        labelColor: '#b45309',
+        winnerName: model.strokeWinner.name,
+        bigValue:
+          model.strokeWinner.totalStrokes !== null ? String(model.strokeWinner.totalStrokes) : '',
+        unit: model.strokeWinner.totalStrokes !== null ? 'coups' : '',
+        unitColor: '#92400e',
+        grad: ['#fbbf24', '#ea580c'],
+        ring: 'rgba(253, 230, 138, 0.9)',
+        shadow: 'rgba(245, 158, 11, 0.45)',
+        icon: crownImg,
+        tag: model.strokeWinner.relativePar
+          ? { text: model.strokeWinner.relativePar, bg: '#d97706' }
+          : undefined,
+      });
+
+      drawPodiumCard(PAD + cardW + podiumGap, {
+        bgTop: '#f0f9ff',
+        border: '#7dd3fc',
+        label: 'MATCH PLAY',
+        labelColor: '#0369a1',
+        winnerName: model.matchWinner.name,
+        bigValue: model.matchWinner.holesWon > 0 ? String(model.matchWinner.holesWon) : '',
+        unit:
+          model.matchWinner.holesWon > 0
+            ? model.matchWinner.holesWon > 1
+              ? 'trous'
+              : 'trou'
+            : 'Trou par trou',
+        unitColor: '#075985',
+        grad: ['#38bdf8', '#4f46e5'],
+        ring: 'rgba(186, 230, 253, 0.9)',
+        shadow: 'rgba(14, 165, 233, 0.42)',
+        icon: matchFlagImg,
+        tag:
+          model.matchWinner.holesWon > 0
+            ? { text: `${model.matchWinner.holesWon}T`, bg: '#0369a1' }
+            : undefined,
+      });
+    } else if (model.strokeWinner) {
+      // Carte large unique si seul Stroke Play existe
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 10;
+      drawRoundedRect(ctx, PAD, y, CONTENT_W, podiumCardH, 32);
+      const winGrad = ctx.createLinearGradient(PAD, y, PAD + CONTENT_W, y + podiumCardH);
+      winGrad.addColorStop(0, '#fffbeb');
+      winGrad.addColorStop(1, '#ffffff');
+      ctx.fillStyle = winGrad;
       ctx.fill();
+      ctx.restore();
 
-      ctx.fillStyle = '#0f172a';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(scoreText, spX + scorePillW / 2, spY + spH / 2 + 1);
-      ctx.textAlign = 'left';
-    }
-
-    // Texte Vainqueur Stroke Play
-    const textX = PAD + 148;
-    const textMaxW = CONTENT_W - 148 - (scorePillW > 0 ? scorePillW + 52 : 36);
-    ctx.textBaseline = 'top';
-    ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#b45309';
-    ctx.fillText('CHAMPION STROKE PLAY', textX, y + 48);
-
-    ctx.font = '800 50px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#0f172a';
-    ctx.fillText(truncateText(ctx, model.strokeWinner.name, textMaxW), textX, y + 80);
-
-    // Ruban Match Play en bas de la carte vainqueur si présent
-    if (model.matchWinnerName) {
-      const mpY = y + 178;
-      const mpH = 60;
-      const mpX = PAD + 30;
-      const mpW = CONTENT_W - 60;
-      drawRoundedRect(ctx, mpX, mpY, mpW, mpH, 20);
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fill();
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = 2;
+      drawRoundedRect(ctx, PAD, y, CONTENT_W, podiumCardH, 32);
+      ctx.strokeStyle = '#fcd34d';
+      ctx.lineWidth = 3;
       ctx.stroke();
 
-      if (flagImg) {
-        ctx.drawImage(flagImg, mpX + 20, mpY + 14, 32, 32);
-      }
-
-      ctx.textBaseline = 'middle';
-      ctx.font = '800 21px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#0369a1';
-      ctx.fillText('MATCH PLAY', mpX + 64, mpY + mpH / 2 + 1);
-
-      const mpLabelW = ctx.measureText('MATCH PLAY').width;
-      ctx.font = '800 25px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#0f172a';
-      ctx.fillText(
-        truncateText(ctx, `• ${model.matchWinnerName}`, mpW - 92 - mpLabelW),
-        mpX + 76 + mpLabelW,
-        mpY + mpH / 2 + 1
+      drawGlowingMedallion(
+        ctx,
+        PAD + 84,
+        y + podiumCardH / 2,
+        46,
+        ['#fbbf24', '#ea580c'],
+        'rgba(253, 230, 138, 0.9)',
+        'rgba(245, 158, 11, 0.45)',
+        crownImg,
+        52,
+        model.strokeWinner.relativePar
+          ? { text: model.strokeWinner.relativePar, bg: '#d97706' }
+          : undefined
       );
+
+      ctx.textBaseline = 'top';
+      ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = '#b45309';
+      ctx.fillText('STROKE PLAY', PAD + 160, y + 48);
+
+      ctx.font = '800 48px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(truncateText(ctx, model.strokeWinner.name, 520), PAD + 160, y + 80);
+
+      if (model.strokeWinner.totalStrokes !== null) {
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 54px "JetBrains Mono", ui-monospace, monospace';
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(String(model.strokeWinner.totalStrokes), PAD + CONTENT_W - 40, y + 84);
+        ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillStyle = '#92400e';
+        ctx.fillText('coups', PAD + CONTENT_W - 40, y + 132);
+        ctx.textAlign = 'left';
+      }
     }
 
-    y += winnerCardH;
+    y += podiumCardH;
   }
 
   // --------------------------------------------------------------------------
-  // 4. CLASSEMENT RAPIDE DES JOUEURS
+  // 4. EXPLOITS EAGLES (-2) & BIRDIES (-1) — UNIQUEMENT S'IL Y EN A
+  // --------------------------------------------------------------------------
+  if (highlightCardH > 0) {
+    y += sectionSpacing;
+
+    const drawHighlightCard = (
+      x: number,
+      w: number,
+      config: {
+        bgLeft: string;
+        bgRight: string;
+        border: string;
+        title: string;
+        titleColor: string;
+        grad: [string, string];
+        ring: string;
+        shadow: string;
+        icon: HTMLImageElement | null;
+        deltaTag: { text: string; bg: string };
+        pillBg: string;
+        pillBorder: string;
+        pillText: string;
+        pillHole: string;
+        placements: PillLayoutItem<ShareHoleHighlightEntry>[];
+      }
+    ) => {
+      drawRoundedRect(ctx, x, y, w, highlightCardH, 28);
+      const grad = ctx.createLinearGradient(x, y, x + w, y);
+      grad.addColorStop(0, config.bgLeft);
+      grad.addColorStop(0.6, '#ffffff');
+      grad.addColorStop(1, config.bgRight);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = config.border;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      drawGlowingMedallion(
+        ctx,
+        x + 62,
+        y + highlightCardH / 2,
+        34,
+        config.grad,
+        config.ring,
+        config.shadow,
+        config.icon,
+        38,
+        config.deltaTag
+      );
+
+      const contentX = x + 136;
+      ctx.textBaseline = 'top';
+      ctx.font = '800 18px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = config.titleColor;
+      ctx.fillText(config.title, contentX, y + 22);
+
+      const pillsTop = y + 54;
+      for (const p of config.placements) {
+        const px = contentX + p.x;
+        const py = pillsTop + p.y;
+        drawRoundedRect(ctx, px, py, p.w, highlightPillH, highlightPillH / 2);
+        ctx.fillStyle = config.pillBg;
+        ctx.fill();
+        ctx.strokeStyle = config.pillBorder;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 19px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillStyle = config.pillText;
+        ctx.fillText(p.item.playerName, px + 14, py + highlightPillH / 2 + 1);
+        const nw = ctx.measureText(p.item.playerName).width;
+
+        ctx.font = '800 18px "JetBrains Mono", ui-monospace, monospace';
+        ctx.fillStyle = config.pillHole;
+        ctx.fillText(p.item.holeLabel, px + 14 + nw + 10, py + highlightPillH / 2 + 1);
+      }
+    };
+
+    let hx = PAD;
+    if (hasEagles) {
+      drawHighlightCard(hx, highlightCardW, {
+        bgLeft: '#fffbeb',
+        bgRight: '#fef3c7',
+        border: '#fcd34d',
+        title: model.totalEagles > 1 ? `EAGLES (${model.totalEagles})` : 'EAGLE',
+        titleColor: '#b45309',
+        grad: ['#fbbf24', '#ea580c'],
+        ring: 'rgba(253, 230, 138, 0.9)',
+        shadow: 'rgba(245, 158, 11, 0.35)',
+        icon: eagleImg,
+        deltaTag: { text: '-2', bg: '#d97706' },
+        pillBg: '#fef3c7',
+        pillBorder: '#fcd34d',
+        pillText: '#451a03',
+        pillHole: '#b45309',
+        placements: eagleLayout.placements,
+      });
+      hx += highlightCardW + highlightGap;
+    }
+
+    if (hasBirdies) {
+      drawHighlightCard(hx, highlightCardW, {
+        bgLeft: '#ecfdf5',
+        bgRight: '#d1fae5',
+        border: '#6ee7b7',
+        title: model.totalBirdies > 1 ? `BIRDIES (${model.totalBirdies})` : 'BIRDIE',
+        titleColor: '#047857',
+        grad: ['#34d399', '#0d9488'],
+        ring: 'rgba(167, 243, 208, 0.9)',
+        shadow: 'rgba(16, 185, 129, 0.35)',
+        icon: birdieImg,
+        deltaTag: { text: '-1', bg: '#047857' },
+        pillBg: '#d1fae5',
+        pillBorder: '#6ee7b7',
+        pillText: '#022c22',
+        pillHole: '#047857',
+        placements: birdieLayout.placements,
+      });
+    }
+
+    y += highlightCardH;
+  }
+
+  // --------------------------------------------------------------------------
+  // 5. CLASSEMENT RAPIDE DES JOUEURS
   // --------------------------------------------------------------------------
   if (model.ranking.length > 0) {
     y += sectionSpacing;
@@ -687,15 +1111,15 @@ export async function generateRoundShareImage(
     ctx.textBaseline = 'top';
     ctx.font = '800 20px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillStyle = '#047857';
-    ctx.fillText('CLASSEMENT', PAD + 32, y + 26);
+    ctx.fillText('CLASSEMENT', PAD + 32, y + 24);
 
     ctx.font = '700 18px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillStyle = '#64748b';
     ctx.textAlign = 'right';
-    ctx.fillText('BRUT   ÉQ.18', PAD + CONTENT_W - 32, y + 27);
+    ctx.fillText('BRUT   ÉQ.18', PAD + CONTENT_W - 32, y + 25);
     ctx.textAlign = 'left';
 
-    let rowY = y + 66;
+    let rowY = y + 62;
     const rankColors = ['#fbbf24', '#cbd5e1', '#fdba74'];
 
     model.ranking.forEach((row, idx) => {
@@ -708,129 +1132,160 @@ export async function generateRoundShareImage(
         ctx.stroke();
       }
 
-      const midY = rowY + 32;
+      const midY = rowY + 30;
       if (row.isWinner) {
-        drawRoundedRect(ctx, PAD + 16, rowY + 6, CONTENT_W - 32, 52, 16);
+        drawRoundedRect(ctx, PAD + 16, rowY + 5, CONTENT_W - 32, 50, 16);
         ctx.fillStyle = 'rgba(236, 253, 245, 0.95)';
         ctx.fill();
       }
 
-      // Pastille rang
       const circleX = PAD + 52;
       ctx.beginPath();
-      ctx.arc(circleX, midY, 18, 0, Math.PI * 2);
+      ctx.arc(circleX, midY, 17, 0, Math.PI * 2);
       ctx.fillStyle = rankColors[idx] ?? '#e2e8f0';
       ctx.fill();
 
-      ctx.font = '800 19px "JetBrains Mono", ui-monospace, monospace';
+      ctx.font = '800 18px "JetBrains Mono", ui-monospace, monospace';
       ctx.fillStyle = '#0f172a';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(row.rank), circleX, midY + 1);
       ctx.textAlign = 'left';
 
-      // Nom
-      ctx.font = '800 26px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.font = '800 25px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillStyle = '#0f172a';
-      ctx.fillText(truncateText(ctx, row.playerName, 440), PAD + 88, midY + 1);
+      ctx.fillText(truncateText(ctx, row.playerName, 440), PAD + 86, midY + 1);
 
-      // Score brut + écart au par + éq. 18
       ctx.textAlign = 'right';
-      ctx.font = '700 22px "JetBrains Mono", ui-monospace, monospace';
+      ctx.font = '700 21px "JetBrains Mono", ui-monospace, monospace';
       ctx.fillStyle = '#64748b';
       ctx.fillText(row.equiv18, PAD + CONTENT_W - 32, midY + 1);
 
-      ctx.font = '800 25px "JetBrains Mono", ui-monospace, monospace';
+      ctx.font = '800 24px "JetBrains Mono", ui-monospace, monospace';
       ctx.fillStyle = row.isWinner ? '#047857' : '#0f172a';
       ctx.fillText(`${row.totalStrokes} (${row.relativePar})`, PAD + CONTENT_W - 148, midY + 1);
       ctx.textAlign = 'left';
 
-      rowY += 64;
+      rowY += 60;
     });
 
     y += rankingCardH;
   }
 
   // --------------------------------------------------------------------------
-  // 5. GRILLE DE BADGES FUN (ICÔNES OFFICIELLES + COULEURS)
+  // 6. BADGES PAR JOUEUR (OPTION A — LIGNES COMPACTES + PILULES, SANS 3e LIGNE)
   // --------------------------------------------------------------------------
-  if (model.badges.length > 0) {
+  if (playerBadgeLayouts.length > 0) {
     y += sectionSpacing;
 
+    drawRoundedRect(ctx, PAD, y, CONTENT_W, badgesCardH, 32);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.fill();
+
     ctx.textBaseline = 'top';
-    ctx.font = '800 22px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#fde68a';
-    ctx.fillText('BADGES DE LA PARTIE', PAD + 4, y);
-    y += 42;
+    ctx.font = '800 20px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = '#047857';
+    ctx.fillText('BADGES PAR JOUEUR', PAD + 32, y + 24);
 
-    const tileW = (CONTENT_W - badgeGap * (badgeCols - 1)) / badgeCols;
+    let rowY = y + 60;
+    const pillsStartX = PAD + 32 + badgeRowLeftW + 16;
 
-    model.badges.forEach((badge, index) => {
-      const col = index % badgeCols;
-      const row = Math.floor(index / badgeCols);
-      const tx = PAD + col * (tileW + badgeGap);
-      const ty = y + row * (badgeTileH + badgeGap);
-      const isPositive = badge.polarity === 'bonus';
+    playerBadgeLayouts.forEach(({ row, laid, rowH }, idx) => {
+      if (idx > 0) {
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(PAD + 32, rowY);
+        ctx.lineTo(PAD + CONTENT_W - 32, rowY);
+        ctx.stroke();
+      }
 
-      // Carte badge
-      drawRoundedRect(ctx, tx, ty, tileW, badgeTileH, 28);
-      ctx.fillStyle = isPositive ? 'rgba(236, 253, 245, 0.96)' : 'rgba(255, 241, 242, 0.96)';
-      ctx.fill();
-      ctx.strokeStyle = isPositive ? '#6ee7b7' : '#fda4af';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+      const rowMidY = rowY + rowH / 2;
+      const palette =
+        PLAYER_AVATAR_PALETTES[row.rankIndex % PLAYER_AVATAR_PALETTES.length] ??
+        PLAYER_AVATAR_PALETTES[0];
 
-      // Médaillon rond coloré
-      const cx = tx + tileW / 2;
-      const cy = ty + 62;
-      const r = 38;
-      const [c1, c2] = MEDALLION_GRADIENTS[badge.code] ?? (isPositive ? ['#10b981', '#0f766e'] : ['#f43f5e', '#b91c1c']);
-      const mGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-      mGrad.addColorStop(0, c1);
-      mGrad.addColorStop(1, c2);
-
-      ctx.save();
-      ctx.shadowColor = isPositive ? 'rgba(16, 185, 129, 0.35)' : 'rgba(244, 63, 94, 0.35)';
-      ctx.shadowBlur = 14;
+      // Avatar rond avec initiale(s)
+      const avX = PAD + 56;
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = mGrad;
+      ctx.arc(avX, rowMidY, 22, 0, Math.PI * 2);
+      ctx.fillStyle = palette.bg;
       ctx.fill();
-      ctx.restore();
 
-      const iconImg = badgeIconMap.get(badge.code);
-      if (iconImg) {
-        ctx.drawImage(iconImg, cx - 22, cy - 22, 44, 44);
-      }
-
-      // Libellé du badge
+      ctx.font = '800 18px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = palette.fg;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.font = '800 18px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = isPositive ? '#065f46' : '#be123c';
-      ctx.fillText(truncateText(ctx, badge.label.toUpperCase(), tileW - 28), cx, ty + 114);
-
-      // Nom du joueur
-      ctx.font = '800 25px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#0f172a';
-      ctx.fillText(truncateText(ctx, badge.playerName, tileW - 28), cx, ty + 142);
-
-      // Détail chiffré optionnel
-      if (badge.detail) {
-        ctx.font = '700 16px "JetBrains Mono", ui-monospace, monospace';
-        ctx.fillStyle = '#475569';
-        ctx.fillText(truncateText(ctx, badge.detail, tileW - 28), cx, ty + 180);
-      }
+      ctx.textBaseline = 'middle';
+      ctx.fillText(getInitials(row.playerName), avX, rowMidY + 1);
       ctx.textAlign = 'left';
+
+      // Prénom + nombre de badges
+      ctx.font = '800 23px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(truncateText(ctx, row.playerName, badgeRowLeftW - 64), PAD + 90, rowMidY + 1);
+
+      ctx.font = '600 16px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = '#64748b';
+      ctx.textBaseline = 'top';
+      ctx.fillText(
+        `${row.badges.length} ${row.badges.length > 1 ? 'badges' : 'badge'}`,
+        PAD + 90,
+        rowMidY + 4
+      );
+
+      // Pilules compactes centrées verticalement dans la ligne
+      const pillsTopY = rowY + (rowH - laid.totalHeight) / 2;
+      for (const p of laid.placements) {
+        const px = pillsStartX + p.x;
+        const py = pillsTopY + p.y;
+        const isPositive = p.item.polarity === 'bonus';
+
+        drawRoundedRect(ctx, px, py, p.w, badgePillH, badgePillH / 2);
+        ctx.fillStyle = isPositive ? '#ecfdf5' : '#fff1f2';
+        ctx.fill();
+        ctx.strokeStyle = isPositive ? '#6ee7b7' : '#fda4af';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Mini médaillon coloré avec icône officielle
+        const mCx = px + 24;
+        const mCy = py + badgePillH / 2;
+        const mR = 17;
+        const [c1, c2] =
+          MEDALLION_GRADIENTS[p.item.code] ??
+          (isPositive ? ['#10b981', '#0f766e'] : ['#f43f5e', '#b91c1c']);
+        const mGrad = ctx.createLinearGradient(mCx - mR, mCy - mR, mCx + mR, mCy + mR);
+        mGrad.addColorStop(0, c1);
+        mGrad.addColorStop(1, c2);
+
+        ctx.beginPath();
+        ctx.arc(mCx, mCy, mR, 0, Math.PI * 2);
+        ctx.fillStyle = mGrad;
+        ctx.fill();
+
+        const iconImg = badgeIconMap.get(p.item.code);
+        if (iconImg) {
+          ctx.drawImage(iconImg, mCx - 11, mCy - 11, 22, 22);
+        }
+
+        // Titre court uniquement (zéro 3e ligne)
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillStyle = isPositive ? '#065f46' : '#9f1239';
+        ctx.fillText(truncateText(ctx, p.item.label, p.w - 60), px + 48, py + badgePillH / 2 + 1);
+      }
+
+      rowY += rowH;
     });
 
-    y += badgeRows * badgeTileH + Math.max(0, badgeRows - 1) * badgeGap;
+    y += badgesCardH;
   }
 
   // --------------------------------------------------------------------------
-  // 6. PIED DE PAGE TEE2BEER
+  // 7. PIED DE PAGE TEE2BEER
   // --------------------------------------------------------------------------
-  const footerY = H - 82;
+  const footerY = H - 80;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
   ctx.lineWidth = 2;
   ctx.beginPath();

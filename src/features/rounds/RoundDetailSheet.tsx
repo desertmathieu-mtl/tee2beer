@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, Pencil, Share2, Trash2, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Share2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type {
   Course,
   Player,
@@ -8,8 +17,19 @@ import type {
   RoundPlayer,
   RoundScore,
 } from '../../lib/database.types';
-import { BADGE_META, formatDateFr, formatDecimal, formatRelativePar } from '../../lib/format';
+import {
+  BADGE_META,
+  formatDateFr,
+  formatDecimal,
+  formatRelativePar,
+  getInitials,
+} from '../../lib/format';
 import { APP_ICONS } from '../../lib/iconRegistry';
+import {
+  computeMatchPlaySoloWins,
+  computeRoundHoleHighlights,
+  groupRoundBadgesByPlayer,
+} from '../../lib/roundHighlights';
 import { BadgeMedallion } from '../../components/BadgeMedallion';
 import { RoundCommentsWall } from '../../components/RoundCommentsWall';
 import { RoundPhotosCard } from '../../components/RoundPhotosCard';
@@ -20,6 +40,16 @@ import { useRoundSocial } from '../../hooks/useRoundSocial';
 const AwardIcon = APP_ICONS.awards;
 const StrokePlayIcon = APP_ICONS.strokePlay;
 const MatchPlayIcon = APP_ICONS.matchPlay;
+const EagleIcon = APP_ICONS.eagle;
+const BirdieIcon = APP_ICONS.birdie;
+
+const PLAYER_AVATAR_TINTS = [
+  'bg-emerald-600 text-white',
+  'bg-sky-600 text-white',
+  'bg-amber-500 text-slate-950',
+  'bg-rose-600 text-white',
+  'bg-indigo-600 text-white',
+];
 
 interface RoundDetailSheetProps {
   round: Round;
@@ -32,6 +62,8 @@ interface RoundDetailSheetProps {
   isCurrentUserOwner: boolean;
   isDemo: boolean;
   onClose?: () => void;
+  onSelectPrevious?: () => void;
+  onSelectNext?: () => void;
   onEdit: () => void;
   onDelete: () => Promise<void>;
   onSelectPlayer?: (playerId: string) => void;
@@ -48,9 +80,14 @@ function formatBadgeMeta(badge: RoundBadge): string | null {
   return null;
 }
 
+function formatHoleTags(holes: number[]): string {
+  return holes.map((h) => `T${h}`).join(', ');
+}
+
 /**
- * Vue complète de carte de score — rendue inline (Mobile vue dédiée + Desktop panneau droit), zéro modale.
- * Aligne son esthétique sur Profil & Palmarès avec des médaillons ronds colorés pour les badges de la partie.
+ * Vue complète de carte de score — rendue en pleine largeur (Mobile & Desktop, zéro modale).
+ * Met en avant le podium Vainqueurs (Stroke Play / Match Play), les Eagles & Birdies de la partie,
+ * et les badges regroupés par joueur (Option A, compact sans 3e ligne).
  */
 export function RoundDetailSheet({
   round,
@@ -63,6 +100,8 @@ export function RoundDetailSheet({
   isCurrentUserOwner,
   isDemo,
   onClose,
+  onSelectPrevious,
+  onSelectNext,
   onEdit,
   onDelete,
   onSelectPlayer,
@@ -106,9 +145,6 @@ export function RoundDetailSheet({
   const parBack = backHoles.reduce((acc, h) => acc + (parByHole[h] ?? 4), 0);
   const parTotal = parFront + parBack;
 
-  const bonusBadges = badges.filter((b) => b.polarity === 'bonus');
-  const malusBadges = badges.filter((b) => b.polarity === 'malus');
-
   const strokeWinnerPlayer = round.stroke_winner_id ? playersById[round.stroke_winner_id] : null;
   const strokeWinnerRow = round.stroke_winner_id
     ? participants.find((p) => p.player_id === round.stroke_winner_id) ?? null
@@ -116,6 +152,27 @@ export function RoundDetailSheet({
   const matchWinnerPlayer = round.hole_play_winner_id
     ? playersById[round.hole_play_winner_id]
     : null;
+
+  const matchPlaySoloWins = useMemo(() => computeMatchPlaySoloWins(scores), [scores]);
+  const matchWinnerHolesWon = matchWinnerPlayer
+    ? matchPlaySoloWins[matchWinnerPlayer.id] ?? 0
+    : 0;
+
+  const holeHighlights = useMemo(
+    () => computeRoundHoleHighlights(scores, participants),
+    [scores, participants]
+  );
+
+  const badgesByPlayer = useMemo(
+    () => groupRoundBadgesByPlayer(badges, participants),
+    [badges, participants]
+  );
+
+  const participantRankById = useMemo(() => {
+    const map = new Map<string, number>();
+    participants.forEach((p, idx) => map.set(p.player_id, idx));
+    return map;
+  }, [participants]);
 
   const inspectedBadge = useMemo(
     () => (inspectedBadgeId ? badges.find((b) => b.id === inspectedBadgeId) ?? null : null),
@@ -128,10 +185,11 @@ export function RoundDetailSheet({
       course,
       parTotal,
       participants,
+      scores,
       badges,
       playersById,
     }),
-    [round, course, parTotal, participants, badges, playersById]
+    [round, course, parTotal, participants, scores, badges, playersById]
   );
 
   async function handleConfirmDelete() {
@@ -143,68 +201,53 @@ export function RoundDetailSheet({
     }
   }
 
-  function renderBadgeTile(rb: RoundBadge) {
-    const meta = BADGE_META[rb.badge_code];
-    const player = playersById[rb.player_id];
-    const detail = formatBadgeMeta(rb);
-    const isSelected = inspectedBadgeId === rb.id;
-    const isBonus = rb.polarity === 'bonus';
-
-    return (
-      <button
-        key={rb.id}
-        type="button"
-        aria-pressed={isSelected}
-        onClick={() => setInspectedBadgeId((prev) => (prev === rb.id ? null : rb.id))}
-        title={`${meta.label} — ${player?.display_name ?? 'Joueur'}`}
-        className={`group flex flex-col items-center rounded-2xl border p-2.5 text-center transition ${
-          isSelected
-            ? isBonus
-              ? 'border-emerald-400 bg-emerald-50/90 ring-2 ring-emerald-300'
-              : 'border-rose-400 bg-rose-50/90 ring-2 ring-rose-300'
-            : isBonus
-              ? 'border-emerald-200/80 bg-gradient-to-b from-emerald-50/60 to-white hover:border-emerald-300'
-              : 'border-rose-200/80 bg-gradient-to-b from-rose-50/60 to-white hover:border-rose-300'
-        }`}
-      >
-        <BadgeMedallion
-          code={rb.badge_code}
-          polarity={rb.polarity}
-          unlocked
-          size="md"
-          interactiveHover
-        />
-        <span
-          className={`mt-2 line-clamp-1 text-[10px] font-extrabold uppercase tracking-wide ${
-            isBonus ? 'text-emerald-800' : 'text-rose-700'
-          }`}
-        >
-          {meta.shortLabel}
-        </span>
-        <span className="mt-0.5 max-w-full truncate font-display text-xs font-extrabold text-[var(--color-ink)]">
-          {player?.display_name ?? 'Joueur'}
-        </span>
-        {detail && (
-          <span className="score-mono mt-0.5 max-w-full truncate text-[10px] font-bold text-[var(--color-muted)]">
-            {detail}
-          </span>
-        )}
-      </button>
-    );
-  }
+  const hasAnyHighlights = holeHighlights.totalEagles > 0 || holeHighlights.totalBirdies > 0;
+  const hasBothHighlights = holeHighlights.totalEagles > 0 && holeHighlights.totalBirdies > 0;
+  const hasBothWinners = Boolean(strokeWinnerPlayer && matchWinnerPlayer);
 
   return (
     <article className="space-y-4">
-      {/* Bouton Retour (Mobile / Tablette) */}
-      {onClose && (
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-[var(--color-hairline)] bg-white px-3.5 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs transition hover:border-emerald-300 lg:hidden"
-        >
-          <ArrowLeft className="h-4 w-4 text-emerald-600" />
-          Parties
-        </button>
+      {/* Barre de navigation Retour + Précédente / Suivante (Mobile & Desktop) */}
+      {(onClose || onSelectPrevious || onSelectNext) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-[var(--color-hairline)] bg-white px-3.5 text-xs font-extrabold text-[var(--color-ink)] shadow-2xs transition hover:border-emerald-300"
+            >
+              <ArrowLeft className="h-4 w-4 text-emerald-600" />
+              Parties
+            </button>
+          ) : (
+            <span />
+          )}
+
+          {(onSelectPrevious || onSelectNext) && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={!onSelectPrevious}
+                onClick={onSelectPrevious}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--color-hairline)] bg-white px-3 text-xs font-bold text-[var(--color-ink)] shadow-2xs transition hover:border-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+                title="Partie précédente (plus ancienne)"
+              >
+                <ChevronLeft className="h-4 w-4 text-emerald-600" />
+                <span className="hidden sm:inline">Précédente</span>
+              </button>
+              <button
+                type="button"
+                disabled={!onSelectNext}
+                onClick={onSelectNext}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--color-hairline)] bg-white px-3 text-xs font-bold text-[var(--color-ink)] shadow-2xs transition hover:border-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+                title="Partie suivante (plus récente)"
+              >
+                <span className="hidden sm:inline">Suivante</span>
+                <ChevronRight className="h-4 w-4 text-emerald-600" />
+              </button>
+            </div>
+          )}
+        </div>
       )}
 
       {/* En-tête festif de la carte */}
@@ -259,35 +302,51 @@ export function RoundDetailSheet({
             <RoundSharePanel shareInput={shareInput} onClose={() => setShareOpen(false)} />
           )}
 
-          {/* Podium Vainqueurs (Stroke Play & Match Play) */}
+          {/* Podium Vainqueurs (Stroke Play & Match Play) — style médaillons Profil */}
           {(strokeWinnerPlayer || matchWinnerPlayer) && (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div
+              className={`grid grid-cols-1 gap-2.5 ${hasBothWinners ? 'sm:grid-cols-2' : ''}`}
+            >
               {strokeWinnerPlayer && (
                 <button
                   type="button"
                   onClick={() => onSelectPlayer?.(strokeWinnerPlayer.id)}
-                  className="group flex items-center gap-3 rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-50/90 via-white to-emerald-50/40 p-3 text-left transition hover:border-amber-400"
+                  className="group flex items-center justify-between gap-3 rounded-2xl border border-amber-300/90 bg-gradient-to-b from-amber-50/90 to-white p-3.5 text-left shadow-xs transition hover:border-amber-400 sm:flex-col sm:justify-center sm:p-4 sm:text-center"
                 >
-                  <BadgeMedallion
-                    code="stroke_winner"
-                    polarity="bonus"
-                    unlocked
-                    size="sm"
-                    interactiveHover
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">
-                      Stroke Play
-                    </p>
-                    <p className="truncate font-display text-sm font-extrabold text-[var(--color-ink)] underline decoration-amber-400/70 underline-offset-2 group-hover:text-emerald-700">
-                      {strokeWinnerPlayer.display_name}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3 sm:flex-col sm:gap-2">
+                    <div className="relative inline-flex shrink-0">
+                      <span className="flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 via-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/30 ring-4 ring-amber-200/80 transition-transform duration-200 group-hover:scale-105 sm:h-14 sm:w-14">
+                        <StrokePlayIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+                      </span>
+                      {strokeWinnerRow && (
+                        <span className="score-mono absolute -right-1.5 -top-1 inline-flex min-w-[26px] items-center justify-center rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs ring-2 ring-white">
+                          {formatRelativePar(
+                            strokeWinnerRow.total_strokes,
+                            strokeWinnerRow.par_total
+                          )}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 sm:flex sm:flex-col sm:items-center">
+                      <p className="font-display text-xs font-extrabold uppercase tracking-wider text-amber-700">
+                        Stroke Play
+                      </p>
+                      <p className="mt-0.5 truncate font-display text-base font-extrabold text-[var(--color-ink)] underline decoration-amber-400/70 underline-offset-2 group-hover:text-emerald-700 sm:text-lg">
+                        {strokeWinnerPlayer.display_name}
+                      </p>
+                    </div>
                   </div>
+
                   {strokeWinnerRow && (
-                    <span className="score-mono shrink-0 rounded-xl bg-amber-100/90 px-2.5 py-1 text-xs font-extrabold text-amber-950">
-                      {strokeWinnerRow.total_strokes} (
-                      {formatRelativePar(strokeWinnerRow.total_strokes, strokeWinnerRow.par_total)})
-                    </span>
+                    <div className="shrink-0 text-right sm:mt-0.5 sm:text-center">
+                      <span className="score-mono text-2xl font-extrabold leading-none text-[var(--color-ink)] sm:text-3xl">
+                        {strokeWinnerRow.total_strokes}
+                      </span>
+                      <span className="block text-[11px] font-bold text-amber-800 sm:ml-1.5 sm:inline">
+                        coups
+                      </span>
+                    </div>
                   )}
                 </button>
               )}
@@ -296,43 +355,171 @@ export function RoundDetailSheet({
                 <button
                   type="button"
                   onClick={() => onSelectPlayer?.(matchWinnerPlayer.id)}
-                  className="group flex items-center gap-3 rounded-2xl border border-sky-200/90 bg-gradient-to-r from-sky-50/90 via-white to-emerald-50/40 p-3 text-left transition hover:border-sky-400"
+                  className="group flex items-center justify-between gap-3 rounded-2xl border border-sky-300/90 bg-gradient-to-b from-sky-50/90 to-white p-3.5 text-left shadow-xs transition hover:border-sky-400 sm:flex-col sm:justify-center sm:p-4 sm:text-center"
                 >
-                  <BadgeMedallion
-                    code="match_play_king"
-                    polarity="bonus"
-                    unlocked
-                    size="sm"
-                    interactiveHover
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-800">
-                      Match Play
-                    </p>
-                    <p className="truncate font-display text-sm font-extrabold text-[var(--color-ink)] underline decoration-sky-400/70 underline-offset-2 group-hover:text-sky-700">
-                      {matchWinnerPlayer.display_name}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3 sm:flex-col sm:gap-2">
+                    <div className="relative inline-flex shrink-0">
+                      <span className="flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 text-white shadow-md shadow-sky-500/30 ring-4 ring-sky-200/80 transition-transform duration-200 group-hover:scale-105 sm:h-14 sm:w-14">
+                        <MatchPlayIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+                      </span>
+                      {matchWinnerHolesWon > 0 && (
+                        <span className="score-mono absolute -right-1.5 -top-1 inline-flex min-w-[26px] items-center justify-center rounded-full bg-sky-700 px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs ring-2 ring-white">
+                          {matchWinnerHolesWon}T
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 sm:flex sm:flex-col sm:items-center">
+                      <p className="font-display text-xs font-extrabold uppercase tracking-wider text-sky-700">
+                        Match Play
+                      </p>
+                      <p className="mt-0.5 truncate font-display text-base font-extrabold text-[var(--color-ink)] underline decoration-sky-400/70 underline-offset-2 group-hover:text-sky-700 sm:text-lg">
+                        {matchWinnerPlayer.display_name}
+                      </p>
+                    </div>
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-sky-100/90 px-2.5 py-1 text-[11px] font-extrabold text-sky-900">
-                    <MatchPlayIcon className="h-3.5 w-3.5" />
-                    Trous
-                  </span>
+
+                  <div className="shrink-0 text-right sm:mt-0.5 sm:text-center">
+                    {matchWinnerHolesWon > 0 ? (
+                      <>
+                        <span className="score-mono text-2xl font-extrabold leading-none text-[var(--color-ink)] sm:text-3xl">
+                          {matchWinnerHolesWon}
+                        </span>
+                        <span className="block text-[11px] font-bold text-sky-800 sm:ml-1.5 sm:inline">
+                          {matchWinnerHolesWon > 1 ? 'trous' : 'trou'}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-extrabold text-sky-900">
+                        Trou par trou
+                      </span>
+                    )}
+                  </div>
                 </button>
               )}
             </div>
           )}
 
-          {/* Badges de la partie — Médaillons ronds */}
-          {badges.length > 0 && (
+          {/* Exploits de la partie — Eagles (-2) & Birdies (-1), affichés uniquement s'il y en a */}
+          {hasAnyHighlights && (
+            <div
+              className={`grid grid-cols-1 gap-2.5 ${hasBothHighlights ? 'sm:grid-cols-2' : ''}`}
+            >
+              {holeHighlights.totalEagles > 0 && (
+                <div className="flex items-center gap-3 rounded-2xl border border-amber-300/90 bg-gradient-to-r from-amber-50/90 via-white to-amber-50/40 px-3.5 py-3 shadow-2xs">
+                  <div className="relative inline-flex shrink-0">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 via-amber-500 to-orange-500 text-white shadow-sm shadow-amber-500/30 ring-3 ring-amber-200/80">
+                      <EagleIcon className="h-5 w-5" />
+                    </span>
+                    <span className="score-mono absolute -right-1 -top-1 inline-flex min-w-[22px] items-center justify-center rounded-full bg-amber-600 px-1 py-0.5 text-[10px] font-extrabold text-white ring-2 ring-white">
+                      -2
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display text-xs font-extrabold uppercase tracking-wider text-amber-700">
+                      {holeHighlights.totalEagles > 1
+                        ? `Eagles (${holeHighlights.totalEagles})`
+                        : 'Eagle'}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {holeHighlights.eagles.map((item) => {
+                        const p = playersById[item.playerId];
+                        const name = p?.display_name ?? 'Joueur';
+                        const holeText = formatHoleTags(item.holes);
+                        return onSelectPlayer && p ? (
+                          <button
+                            key={item.playerId}
+                            type="button"
+                            onClick={() => onSelectPlayer(p.id)}
+                            className="inline-flex min-h-[28px] items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-950 ring-1 ring-amber-200/90 transition hover:bg-amber-200"
+                          >
+                            <span>{name}</span>
+                            <span className="score-mono text-[11px] text-amber-700">
+                              {holeText}
+                            </span>
+                          </button>
+                        ) : (
+                          <span
+                            key={item.playerId}
+                            className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-950 ring-1 ring-amber-200/90"
+                          >
+                            <span>{name}</span>
+                            <span className="score-mono text-[11px] text-amber-700">
+                              {holeText}
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {holeHighlights.totalBirdies > 0 && (
+                <div className="flex items-center gap-3 rounded-2xl border border-emerald-300/90 bg-gradient-to-r from-emerald-50/90 via-white to-emerald-50/40 px-3.5 py-3 shadow-2xs">
+                  <div className="relative inline-flex shrink-0">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/30 ring-3 ring-emerald-200/80">
+                      <BirdieIcon className="h-5 w-5" />
+                    </span>
+                    <span className="score-mono absolute -right-1 -top-1 inline-flex min-w-[22px] items-center justify-center rounded-full bg-emerald-700 px-1 py-0.5 text-[10px] font-extrabold text-white ring-2 ring-white">
+                      -1
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+                      {holeHighlights.totalBirdies > 1
+                        ? `Birdies (${holeHighlights.totalBirdies})`
+                        : 'Birdie'}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {holeHighlights.birdies.map((item) => {
+                        const p = playersById[item.playerId];
+                        const name = p?.display_name ?? 'Joueur';
+                        const holeText = formatHoleTags(item.holes);
+                        return onSelectPlayer && p ? (
+                          <button
+                            key={item.playerId}
+                            type="button"
+                            onClick={() => onSelectPlayer(p.id)}
+                            className="inline-flex min-h-[28px] items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-950 ring-1 ring-emerald-200/90 transition hover:bg-emerald-200"
+                          >
+                            <span>{name}</span>
+                            <span className="score-mono text-[11px] text-emerald-700">
+                              {holeText}
+                            </span>
+                          </button>
+                        ) : (
+                          <span
+                            key={item.playerId}
+                            className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-950 ring-1 ring-emerald-200/90"
+                          >
+                            <span>{name}</span>
+                            <span className="score-mono text-[11px] text-emerald-700">
+                              {holeText}
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Option A — Badges par joueur (lignes compactes, sans 3e ligne) */}
+          {badgesByPlayer.length > 0 && (
             <div className="space-y-3 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/65 p-3.5 sm:p-4">
-              <div className="flex items-center gap-2">
-                <AwardIcon className="h-4 w-4 text-emerald-600" />
-                <p className="font-display text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink)]">
-                  Badges
-                </p>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AwardIcon className="h-4 w-4 text-emerald-600" />
+                  <p className="font-display text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink)]">
+                    Badges par joueur
+                  </p>
+                </div>
               </div>
 
-              {/* Détail inline du médaillon sélectionné (zéro modale) */}
+              {/* Détail inline du badge sélectionné (zéro modale) */}
               {inspectedBadge && (() => {
                 const meta = BADGE_META[inspectedBadge.badge_code];
                 const holder = playersById[inspectedBadge.player_id];
@@ -341,61 +528,142 @@ export function RoundDetailSheet({
 
                 return (
                   <div
-                    className={`flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-xs ${
+                    className={`space-y-2.5 rounded-2xl border p-3 text-xs ${
                       isBonus
                         ? 'border-emerald-200 bg-emerald-50/90'
                         : 'border-rose-200 bg-rose-50/90'
                     }`}
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                      <BadgeMedallion
-                        code={inspectedBadge.badge_code}
-                        polarity={inspectedBadge.polarity}
-                        unlocked
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-display text-xs font-extrabold text-[var(--color-ink)]">
-                            {meta.label}
-                          </span>
-                          {detail && (
-                            <span className="score-mono rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[var(--color-ink)] ring-1 ring-slate-200">
-                              {detail}
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
-                          {meta.description}
-                        </p>
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <BadgeMedallion
+                          code={inspectedBadge.badge_code}
+                          polarity={inspectedBadge.polarity}
+                          unlocked
+                          size="sm"
+                        />
+                        <span className="truncate font-display text-xs font-extrabold text-[var(--color-ink)]">
+                          {meta.label}
+                        </span>
                       </div>
-                    </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {holder && onSelectPlayer && (
-                        <button
-                          type="button"
-                          onClick={() => onSelectPlayer(holder.id)}
-                          className="min-h-[36px] rounded-xl bg-white px-2.5 text-[11px] font-extrabold text-emerald-800 shadow-2xs ring-1 ring-emerald-200 hover:bg-emerald-50"
-                        >
-                          Fiche {holder.display_name}
-                        </button>
-                      )}
                       <button
                         type="button"
                         onClick={() => setInspectedBadgeId(null)}
                         aria-label="Fermer le détail du badge"
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[var(--color-muted)] ring-1 ring-slate-200 hover:text-[var(--color-ink)]"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[var(--color-muted)] ring-1 ring-slate-200 hover:text-[var(--color-ink)]"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
+
+                    <div className="space-y-1.5">
+                      {detail && (
+                        <span className="score-mono inline-flex max-w-full rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-[var(--color-ink)] ring-1 ring-slate-200">
+                          {detail}
+                        </span>
+                      )}
+                      <p className="text-[11px] leading-snug text-[var(--color-muted)]">
+                        {meta.description}
+                      </p>
+                    </div>
+
+                    {holder && onSelectPlayer && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer(holder.id)}
+                          className="min-h-[36px] rounded-xl bg-white px-3 text-[11px] font-extrabold text-emerald-800 shadow-2xs ring-1 ring-emerald-200 hover:bg-emerald-50"
+                        >
+                          Fiche {holder.display_name}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {[...bonusBadges, ...malusBadges].map(renderBadgeTile)}
+              {/* Lignes par joueur : avatar + nom à gauche, pilules badges compactes à droite */}
+              <div className="divide-y divide-[var(--color-hairline)]/70 rounded-2xl border border-[var(--color-hairline)] bg-white px-3.5">
+                {badgesByPlayer.map(({ playerId, badges: playerBadges }, rowIdx) => {
+                  const player = playersById[playerId];
+                  const displayName = player?.display_name ?? 'Joueur';
+                  const rank = participantRankById.get(playerId) ?? rowIdx;
+                  const avatarTint =
+                    PLAYER_AVATAR_TINTS[rank % PLAYER_AVATAR_TINTS.length] ??
+                    PLAYER_AVATAR_TINTS[0];
+
+                  return (
+                    <div
+                      key={playerId}
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3"
+                    >
+                      <div className="flex shrink-0 items-center gap-2.5 sm:w-36">
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-xs font-extrabold shadow-2xs ${avatarTint}`}
+                        >
+                          {getInitials(displayName)}
+                        </span>
+                        <div className="min-w-0">
+                          {onSelectPlayer && player ? (
+                            <button
+                              type="button"
+                              onClick={() => onSelectPlayer(player.id)}
+                              className="block max-w-full truncate text-left font-display text-xs font-extrabold text-[var(--color-ink)] underline decoration-emerald-400/60 underline-offset-2 hover:text-emerald-700"
+                            >
+                              {displayName}
+                            </button>
+                          ) : (
+                            <p className="truncate font-display text-xs font-extrabold text-[var(--color-ink)]">
+                              {displayName}
+                            </p>
+                          )}
+                          <p className="text-[11px] font-semibold text-[var(--color-muted)]">
+                            {playerBadges.length} {playerBadges.length > 1 ? 'badges' : 'badge'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {playerBadges.map((rb) => {
+                          const meta = BADGE_META[rb.badge_code];
+                          const isBonus = rb.polarity === 'bonus';
+                          const isSelected = inspectedBadgeId === rb.id;
+
+                          return (
+                            <button
+                              key={rb.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() =>
+                                setInspectedBadgeId((prev) => (prev === rb.id ? null : rb.id))
+                              }
+                              title={`${meta.label} — ${displayName}`}
+                              className={`group inline-flex min-h-[34px] items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                                isSelected
+                                  ? isBonus
+                                    ? 'border-emerald-500 bg-emerald-100 text-emerald-950 ring-2 ring-emerald-300'
+                                    : 'border-rose-500 bg-rose-100 text-rose-950 ring-2 ring-rose-300'
+                                  : isBonus
+                                    ? 'border-emerald-200/90 bg-emerald-50/75 text-emerald-900 hover:border-emerald-400 hover:bg-emerald-50'
+                                    : 'border-rose-200/90 bg-rose-50/75 text-rose-800 hover:border-rose-400 hover:bg-rose-50'
+                              }`}
+                            >
+                              <BadgeMedallion
+                                code={rb.badge_code}
+                                polarity={rb.polarity}
+                                unlocked
+                                size="xs"
+                                interactiveHover
+                              />
+                              <span>{meta.shortLabel}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

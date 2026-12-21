@@ -157,14 +157,19 @@ export function RoundsTab({
     [rounds, selectedRoundId]
   );
 
-  // Sur Desktop, affiche la partie sélectionnée ou automatiquement la plus récente du filtre
-  const desktopRound = useMemo(
-    () =>
-      (selectedRound && filteredRounds.some((r) => r.id === selectedRound.id)
-        ? selectedRound
-        : filteredRounds[0]) ?? null,
-    [selectedRound, filteredRounds]
-  );
+  const selectedIndexInFiltered = useMemo(() => {
+    if (!selectedRound) return -1;
+    return filteredRounds.findIndex((r) => r.id === selectedRound.id);
+  }, [filteredRounds, selectedRound]);
+
+  // Liste triée du plus récent (index 0) au plus ancien :
+  // "Précédente" remonte dans le temps (index + 1), "Suivante" avance vers la plus récente (index - 1)
+  const newerRound =
+    selectedIndexInFiltered > 0 ? filteredRounds[selectedIndexInFiltered - 1] : null;
+  const olderRound =
+    selectedIndexInFiltered >= 0 && selectedIndexInFiltered < filteredRounds.length - 1
+      ? filteredRounds[selectedIndexInFiltered + 1]
+      : null;
 
   const latestWinnerName = useMemo(() => {
     const latest = filteredRounds[0];
@@ -182,16 +187,78 @@ export function RoundsTab({
     setEditorOpen(true);
   }
 
-  const isMobileSubViewOpen = editorOpen || selectedRound !== null;
+  // Vue éditeur dédiée pleine largeur (Mobile & Desktop — zéro modale, zéro double scroll)
+  if (editorOpen) {
+    return (
+      <section className="mx-auto max-w-4xl">
+        <RoundEditorModal
+          courses={courses}
+          holes={holes}
+          players={players}
+          existingRound={editingRound}
+          existingScores={editingRound ? roundScoresMap.get(editingRound.id) ?? [] : []}
+          existingBadges={editingRound ? roundBadgesMap.get(editingRound.id) ?? [] : []}
+          onClose={() => setEditorOpen(false)}
+          onSave={async (payload) => {
+            const id = await onSaveRound(payload);
+            setEditorOpen(false);
+            setSelectedRoundId(id);
+          }}
+        />
+      </section>
+    );
+  }
+
+  // Vue détail partie pleine largeur (Mobile & Desktop — zéro double ascenseur)
+  if (selectedRound) {
+    return (
+      <section className="mx-auto max-w-5xl">
+        <RoundDetailSheet
+          key={selectedRound.id}
+          round={selectedRound}
+          course={coursesById[selectedRound.course_id]}
+          participants={roundPlayersMap.get(selectedRound.id) ?? []}
+          scores={roundScoresMap.get(selectedRound.id) ?? []}
+          badges={roundBadgesMap.get(selectedRound.id) ?? []}
+          playersById={playersById}
+          currentPlayerId={currentPlayerId}
+          isCurrentUserOwner={isCurrentUserOwner}
+          isDemo={isDemo}
+          onClose={() => {
+            setSelectedRoundId(null);
+            scrollPageToTop();
+          }}
+          onSelectPrevious={
+            olderRound
+              ? () => {
+                  setSelectedRoundId(olderRound.id);
+                  scrollPageToTop();
+                }
+              : undefined
+          }
+          onSelectNext={
+            newerRound
+              ? () => {
+                  setSelectedRoundId(newerRound.id);
+                  scrollPageToTop();
+                }
+              : undefined
+          }
+          onEdit={() => openEditRound(selectedRound)}
+          onDelete={async () => {
+            await onDeleteRound(selectedRound.id);
+            setSelectedRoundId(null);
+          }}
+          onSelectPlayer={onSelectPlayer}
+        />
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-5">
-      {/* Bannière Hero compacte — masquée sur mobile quand on consulte une sous-vue */}
-      <header
-        className={`hero-fairway relative overflow-hidden rounded-3xl p-4 text-white shadow-lg sm:p-5 ${
-          isMobileSubViewOpen ? 'hidden lg:block' : 'block'
-        }`}
-      >
+      {/* Bannière Hero compacte */}
+      <header className="hero-fairway relative overflow-hidden rounded-3xl p-4 text-white shadow-lg sm:p-5">
         <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
         <div className="relative flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -239,142 +306,67 @@ export function RoundsTab({
         )}
       </header>
 
-      {/* Mise en page Master-Detail Desktop (12 cols) + Vues dédiées Mobile (zéro modale) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-        {/* Colonne gauche : Liste des parties (masquée sur mobile si détail/éditeur ouvert) */}
-        <div
-          className={`space-y-3 lg:col-span-5 ${
-            isMobileSubViewOpen ? 'hidden lg:block' : 'block'
-          }`}
-        >
-          {filteredRounds.length === 0 ? (
-            <div className="fun-card rounded-3xl border-dashed p-8 text-center">
-              <RoundsFlagIcon className="mx-auto h-9 w-9 text-emerald-500/60" />
-              <p className="mt-3 text-sm font-bold text-[var(--color-ink)]">
-                Aucune partie enregistrée
-              </p>
-              <p className="mt-1 text-xs text-[var(--color-muted)]">
-                Scanne une carte de score papier ou saisis une partie manuellement.
-              </p>
-            </div>
-          ) : (
-            filteredRounds.map((round) => {
-              const course = coursesById[round.course_id];
-              const winnerName = round.stroke_winner_id
-                ? playersById[round.stroke_winner_id]?.display_name ?? null
-                : null;
-              const isSelectedOnDesktop = !editorOpen && desktopRound?.id === round.id;
+      {/* Grille responsive pleine largeur (1 col mobile, 2 cols tablette, 3 cols desktop) */}
+      {filteredRounds.length === 0 ? (
+        <div className="fun-card rounded-3xl border-dashed p-8 text-center">
+          <RoundsFlagIcon className="mx-auto h-9 w-9 text-emerald-500/60" />
+          <p className="mt-3 text-sm font-bold text-[var(--color-ink)]">
+            Aucune partie enregistrée
+          </p>
+          <p className="mt-1 text-xs text-[var(--color-muted)]">
+            Scanne une carte de score papier ou saisis une partie manuellement.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {filteredRounds.map((round) => {
+            const course = coursesById[round.course_id];
+            const winnerName = round.stroke_winner_id
+              ? playersById[round.stroke_winner_id]?.display_name ?? null
+              : null;
 
-              return (
-                <button
-                  key={round.id}
-                  type="button"
-                  onClick={() => {
-                    setEditorOpen(false);
-                    setSelectedRoundId(round.id);
-                    scrollPageToTop();
-                  }}
-                  className={`fun-card flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition active:scale-[0.995] ${
-                    isSelectedOnDesktop
-                      ? 'ring-2 ring-emerald-500 lg:border-emerald-400'
-                      : 'hover:border-emerald-300'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <h2 className="truncate font-display text-sm font-extrabold text-[var(--color-ink)] sm:text-base">
-                        {course?.name ?? 'Parcours inconnu'}
-                      </h2>
-                      <span className="score-mono shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                        {round.holes_played}T
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[var(--color-muted)]">
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5 text-emerald-600" />
-                        {formatDateFr(round.played_on)}
-                      </span>
-
-                      {winnerName && (
-                        <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-extrabold text-amber-900 ring-1 ring-amber-200/80">
-                          <StrokePlayIcon className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                          <span className="truncate">{winnerName}</span>
-                        </span>
-                      )}
-                    </div>
+            return (
+              <button
+                key={round.id}
+                type="button"
+                onClick={() => {
+                  setEditorOpen(false);
+                  setSelectedRoundId(round.id);
+                  scrollPageToTop();
+                }}
+                className="fun-card flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition hover:border-emerald-300 active:scale-[0.995]"
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="truncate font-display text-sm font-extrabold text-[var(--color-ink)] sm:text-base">
+                      {course?.name ?? 'Parcours inconnu'}
+                    </h2>
+                    <span className="score-mono shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                      {round.holes_played}T
+                    </span>
                   </div>
 
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-muted)]" />
-                </button>
-              );
-            })
-          )}
-        </div>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[var(--color-muted)]">
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="h-3.5 w-3.5 text-emerald-600" />
+                      {formatDateFr(round.played_on)}
+                    </span>
 
-        {/* Colonne droite (Desktop) / Vue dédiée (Mobile) : Éditeur ou Carte de score complète */}
-        <div
-          className={`lg:col-span-7 lg:sticky lg:top-20 ${
-            isMobileSubViewOpen ? 'block' : 'hidden lg:block'
-          }`}
-        >
-          {editorOpen ? (
-            <RoundEditorModal
-              courses={courses}
-              holes={holes}
-              players={players}
-              existingRound={editingRound}
-              existingScores={
-                editingRound ? roundScoresMap.get(editingRound.id) ?? [] : []
-              }
-              existingBadges={
-                editingRound ? roundBadgesMap.get(editingRound.id) ?? [] : []
-              }
-              onClose={() => setEditorOpen(false)}
-              onSave={async (payload) => {
-                const id = await onSaveRound(payload);
-                setEditorOpen(false);
-                setSelectedRoundId(id);
-              }}
-            />
-          ) : selectedRound || desktopRound ? (
-            (() => {
-              const target = selectedRound ?? desktopRound!;
-              return (
-                <RoundDetailSheet
-                  key={target.id}
-                  round={target}
-                  course={coursesById[target.course_id]}
-                  participants={roundPlayersMap.get(target.id) ?? []}
-                  scores={roundScoresMap.get(target.id) ?? []}
-                  badges={roundBadgesMap.get(target.id) ?? []}
-                  playersById={playersById}
-                  currentPlayerId={currentPlayerId}
-                  isCurrentUserOwner={isCurrentUserOwner}
-                  isDemo={isDemo}
-                  onClose={() => setSelectedRoundId(null)}
-                  onEdit={() => openEditRound(target)}
-                  onDelete={async () => {
-                    await onDeleteRound(target.id);
-                    setSelectedRoundId(null);
-                  }}
-                  onSelectPlayer={onSelectPlayer}
-                />
-              );
-            })()
-          ) : (
-            <div className="fun-card rounded-3xl p-10 text-center">
-              <RoundsFlagIcon className="mx-auto h-10 w-10 text-emerald-500/50" />
-              <p className="mt-3 font-display text-base font-extrabold text-[var(--color-ink)]">
-                Sélectionne une partie
-              </p>
-              <p className="mt-1 text-xs text-[var(--color-muted)]">
-                La carte de score trou par trou et tous les badges de la partie s'afficheront ici.
-              </p>
-            </div>
-          )}
+                    {winnerName && (
+                      <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-extrabold text-amber-900 ring-1 ring-amber-200/80">
+                        <StrokePlayIcon className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                        <span className="truncate">{winnerName}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-muted)]" />
+              </button>
+            );
+          })}
         </div>
-      </div>
+      )}
     </section>
   );
 }
