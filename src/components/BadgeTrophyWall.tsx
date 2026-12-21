@@ -164,17 +164,9 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
         </div>
       </div>
 
-      {/* Panneau de détail inline du médaillon sélectionné (zéro modale) */}
+      {/* Panneau de détail inline du médaillon sélectionné (zéro modale, fond neutre) */}
       {activeSelection && activeMeta && (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-xs transition ${
-            activeQty > 0
-              ? activeMeta.polarity === 'bonus'
-                ? 'border-emerald-200 bg-emerald-50/70'
-                : 'border-rose-200 bg-rose-50/70'
-              : 'border-[var(--color-hairline)] bg-[var(--color-linen)]/80'
-          }`}
-        >
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/95 bg-[#fafaf8] px-3.5 py-3 text-xs transition">
           <div className="flex min-w-0 items-center gap-3">
             <BadgeMedallion
               code={activeSelection}
@@ -187,7 +179,7 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
                 <p className="font-display text-sm font-extrabold text-[var(--color-ink)]">
                   {activeMeta.label}
                 </p>
-                <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-[var(--color-muted)] ring-1 ring-slate-200">
+                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[var(--color-muted)] ring-1 ring-slate-200">
                   {activeMeta.source === 'manual' ? 'Carte' : 'Auto'}
                 </span>
               </div>
@@ -197,7 +189,7 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
 
           <div className="shrink-0">
             {activeQty > 0 ? (
-              <span className="score-mono inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-amber-300 shadow-2xs">
+              <span className="score-mono inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-amber-200 shadow-2xs">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                 ×{activeQty}
               </span>
@@ -243,8 +235,8 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
                       title={`${meta.label} — ${meta.description}`}
                       className={`group flex flex-col items-center rounded-2xl p-1.5 text-center transition ${
                         isSelected
-                          ? 'bg-emerald-50/80 ring-2 ring-emerald-400'
-                          : 'hover:bg-[var(--color-linen)]/80'
+                          ? 'bg-[#fafaf8] ring-2 ring-[#d0b56e]/75'
+                          : 'hover:bg-[#fafaf8]'
                       }`}
                     >
                       <BadgeMedallion

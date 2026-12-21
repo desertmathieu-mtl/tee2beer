@@ -7,7 +7,8 @@ import {
   type RoundComment,
   type RoundCommentReaction,
 } from '../lib/database.types';
-import { getInitials } from '../lib/format';
+import { resolvePlayerAvatar } from '../lib/avatar';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface RoundCommentsWallProps {
   comments: RoundComment[];
@@ -153,9 +154,11 @@ export function RoundCommentsWall({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 font-display text-[11px] font-extrabold text-emerald-800">
-                      {getInitials(authorName)}
-                    </span>
+                    <PlayerAvatar
+                      name={authorName}
+                      config={resolvePlayerAvatar(author)}
+                      size="xs"
+                    />
                     <div className="min-w-0">
                       {author && onSelectPlayer ? (
                         <button

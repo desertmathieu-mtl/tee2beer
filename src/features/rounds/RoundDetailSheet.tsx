@@ -22,8 +22,8 @@ import {
   formatDateFr,
   formatDecimal,
   formatRelativePar,
-  getInitials,
 } from '../../lib/format';
+import { resolvePlayerAvatar } from '../../lib/avatar';
 import { APP_ICONS } from '../../lib/iconRegistry';
 import {
   computeMatchWinnerMargin,
@@ -33,6 +33,7 @@ import {
   groupRoundBadgesByPlayer,
 } from '../../lib/roundHighlights';
 import { BadgeMedallion } from '../../components/BadgeMedallion';
+import { PlayerAvatar } from '../../components/PlayerAvatar';
 import { RoundCommentsWall } from '../../components/RoundCommentsWall';
 import { RoundPhotosCard } from '../../components/RoundPhotosCard';
 import { RoundSharePanel } from '../../components/RoundSharePanel';
@@ -44,14 +45,6 @@ const StrokePlayIcon = APP_ICONS.strokePlay;
 const MatchPlayIcon = APP_ICONS.matchPlay;
 const EagleIcon = APP_ICONS.eagle;
 const BirdieIcon = APP_ICONS.birdie;
-
-const PLAYER_AVATAR_TINTS = [
-  'bg-emerald-600 text-white',
-  'bg-sky-600 text-white',
-  'bg-amber-500 text-slate-950',
-  'bg-rose-600 text-white',
-  'bg-indigo-600 text-white',
-];
 
 interface RoundDetailSheetProps {
   round: Round;
@@ -542,21 +535,14 @@ export function RoundDetailSheet({
                 </div>
               </div>
 
-              {/* Détail inline du badge sélectionné (zéro modale) */}
+              {/* Détail inline du badge sélectionné (zéro modale, fond neutre) */}
               {inspectedBadge && (() => {
                 const meta = BADGE_META[inspectedBadge.badge_code];
                 const holder = playersById[inspectedBadge.player_id];
                 const detail = formatBadgeMeta(inspectedBadge);
-                const isBonus = inspectedBadge.polarity === 'bonus';
 
                 return (
-                  <div
-                    className={`space-y-2.5 rounded-2xl border p-3 text-xs ${
-                      isBonus
-                        ? 'border-emerald-200 bg-emerald-50/90'
-                        : 'border-rose-200 bg-rose-50/90'
-                    }`}
-                  >
+                  <div className="space-y-2.5 rounded-2xl border border-slate-200/95 bg-white p-3 text-xs shadow-2xs">
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex min-w-0 flex-1 items-center gap-2.5">
                         <BadgeMedallion
@@ -574,7 +560,7 @@ export function RoundDetailSheet({
                         type="button"
                         onClick={() => setInspectedBadgeId(null)}
                         aria-label="Fermer le détail du badge"
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[var(--color-muted)] ring-1 ring-slate-200 hover:text-[var(--color-ink)]"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#fafaf8] text-[var(--color-muted)] ring-1 ring-slate-200 hover:text-[var(--color-ink)]"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -582,7 +568,7 @@ export function RoundDetailSheet({
 
                     <div className="space-y-1.5">
                       {detail && (
-                        <span className="score-mono inline-flex max-w-full rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-[var(--color-ink)] ring-1 ring-slate-200">
+                        <span className="score-mono inline-flex max-w-full rounded-full bg-[#fafaf8] px-2.5 py-0.5 text-[10px] font-bold text-[var(--color-ink)] ring-1 ring-slate-200">
                           {detail}
                         </span>
                       )}
@@ -596,7 +582,7 @@ export function RoundDetailSheet({
                         <button
                           type="button"
                           onClick={() => onSelectPlayer(holder.id)}
-                          className="min-h-[36px] rounded-xl bg-white px-3 text-[11px] font-extrabold text-emerald-800 shadow-2xs ring-1 ring-emerald-200 hover:bg-emerald-50"
+                          className="min-h-[36px] rounded-xl bg-[#fafaf8] px-3 text-[11px] font-extrabold text-[var(--color-ink)] shadow-2xs ring-1 ring-slate-200 hover:border-emerald-300 hover:bg-white"
                         >
                           Fiche {holder.display_name}
                         </button>
@@ -606,15 +592,13 @@ export function RoundDetailSheet({
                 );
               })()}
 
-              {/* Lignes par joueur : avatar + nom à gauche, pilules badges compactes à droite */}
+              {/* Lignes par joueur : vrai avatar + nom à gauche, pilules neutres à droite */}
               <div className="divide-y divide-[var(--color-hairline)]/70 rounded-2xl border border-[var(--color-hairline)] bg-white px-3.5">
                 {badgesByPlayer.map(({ playerId, badges: playerBadges }, rowIdx) => {
                   const player = playersById[playerId];
                   const displayName = player?.display_name ?? 'Joueur';
                   const rank = participantRankById.get(playerId) ?? rowIdx;
-                  const avatarTint =
-                    PLAYER_AVATAR_TINTS[rank % PLAYER_AVATAR_TINTS.length] ??
-                    PLAYER_AVATAR_TINTS[0];
+                  const playerAvatar = resolvePlayerAvatar(player, rank);
 
                   return (
                     <div
@@ -622,11 +606,7 @@ export function RoundDetailSheet({
                       className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3"
                     >
                       <div className="flex shrink-0 items-center gap-2.5 sm:w-36">
-                        <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-xs font-extrabold shadow-2xs ${avatarTint}`}
-                        >
-                          {getInitials(displayName)}
-                        </span>
+                        <PlayerAvatar name={displayName} config={playerAvatar} size="sm" />
                         <div className="min-w-0">
                           {onSelectPlayer && player ? (
                             <button
@@ -647,10 +627,9 @@ export function RoundDetailSheet({
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         {playerBadges.map((rb) => {
                           const meta = BADGE_META[rb.badge_code];
-                          const isBonus = rb.polarity === 'bonus';
                           const isSelected = inspectedBadgeId === rb.id;
 
                           return (
@@ -662,14 +641,10 @@ export function RoundDetailSheet({
                                 setInspectedBadgeId((prev) => (prev === rb.id ? null : rb.id))
                               }
                               title={`${meta.label} — ${displayName}`}
-                              className={`group inline-flex min-h-[34px] items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                              className={`group inline-flex min-h-[34px] items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs font-bold transition active:scale-[0.98] ${
                                 isSelected
-                                  ? isBonus
-                                    ? 'border-emerald-500 bg-emerald-100 text-emerald-950 ring-2 ring-emerald-300'
-                                    : 'border-rose-500 bg-rose-100 text-rose-950 ring-2 ring-rose-300'
-                                  : isBonus
-                                    ? 'border-emerald-200/90 bg-emerald-50/75 text-emerald-900 hover:border-emerald-400 hover:bg-emerald-50'
-                                    : 'border-rose-200/90 bg-rose-50/75 text-rose-800 hover:border-rose-400 hover:bg-rose-50'
+                                  ? 'border-[#d0b56e] bg-white text-[var(--color-ink)] ring-2 ring-[#d0b56e]/45'
+                                  : 'border-slate-200/95 bg-[#fafaf8] text-[var(--color-ink)] shadow-2xs hover:border-slate-300 hover:bg-white'
                               }`}
                             >
                               <BadgeMedallion
@@ -824,7 +799,7 @@ export function RoundDetailSheet({
                     </th>
                   </tr>
                   <tr className="border-b border-[var(--color-hairline)] bg-[var(--color-linen)]/60 text-[11px] font-bold text-[var(--color-muted)]">
-                    <td className="sticky left-0 z-10 bg-[#f6faf7] py-1.5 pr-3 text-left">Par</td>
+                    <td className="sticky left-0 z-10 bg-[#f5f5ef] py-1.5 pr-3 text-left">Par</td>
                     {frontHoles.map((h) => (
                       <td key={h} className="score-mono px-1.5 py-1.5">
                         {parByHole[h] ?? 4}

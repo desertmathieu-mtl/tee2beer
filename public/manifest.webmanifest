@@ -4,8 +4,8 @@
   "description": "Suivi des scores de golf, scan IA de cartes de score, index WHS, carte GPS et bières d'après-game.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a5e46",
-  "theme_color": "#0a5e46",
+  "background_color": "#095c44",
+  "theme_color": "#095c44",
   "lang": "fr",
   "icons": [
     {

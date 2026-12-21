@@ -1439,23 +1439,25 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     [currentPlayer, isDemo]
   );
 
-  // Synchronise l'avatar personnalisé (user_metadata Supabase Auth + repli localStorage)
+  // Synchronise l'avatar personnalisé (public.players.avatar_config > user_metadata Auth > localStorage)
   useEffect(() => {
     if (!currentPlayer) {
       setAvatarConfig(DEFAULT_AVATAR_CONFIG);
       return;
     }
+    const dbAvatar = currentPlayer.avatar_config;
     const metaAvatar = (
       session?.user?.user_metadata as { tee2beer_avatar?: unknown } | undefined
     )?.tee2beer_avatar;
-    if (metaAvatar) {
-      const sanitized = sanitizeAvatarConfig(metaAvatar);
+    const rawAvatar = dbAvatar ?? metaAvatar;
+    if (rawAvatar) {
+      const sanitized = sanitizeAvatarConfig(rawAvatar);
       setAvatarConfig(sanitized);
       writeLocalAvatar(currentPlayer.id, sanitized);
     } else {
       setAvatarConfig(readLocalAvatar(currentPlayer.id));
     }
-  }, [currentPlayer?.id, session?.user?.user_metadata]);
+  }, [currentPlayer?.id, currentPlayer?.avatar_config, session?.user?.user_metadata]);
 
   const updateMyProfile = useCallback(
     async (payload: { displayName: string; avatar: PlayerAvatarConfig }): Promise<void> => {
@@ -1469,19 +1471,21 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       writeLocalAvatar(currentPlayer.id, cleanAvatar);
       setAvatarConfig(cleanAvatar);
 
-      const applyNameLocally = () => {
-        setCurrentPlayer((prev) => (prev ? { ...prev, display_name: cleanName } : prev));
+      const applyLocally = () => {
+        setCurrentPlayer((prev) =>
+          prev ? { ...prev, display_name: cleanName, avatar_config: cleanAvatar } : prev
+        );
         setMembers((prev) =>
           prev.map((m) =>
             m.player_id === currentPlayer.id && m.player
-              ? { ...m, player: { ...m.player, display_name: cleanName } }
+              ? { ...m, player: { ...m.player, display_name: cleanName, avatar_config: cleanAvatar } }
               : m
           )
         );
       };
 
       if (isDemo) {
-        applyNameLocally();
+        applyLocally();
         return;
       }
 
@@ -1492,15 +1496,13 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       });
       if (authErr) throw authErr;
 
-      if (cleanName !== currentPlayer.display_name) {
-        const { error: nameErr } = await supabase
-          .from('players')
-          .update({ display_name: cleanName })
-          .eq('id', currentPlayer.id);
-        if (nameErr) throw nameErr;
-      }
+      const { error: playerErr } = await supabase
+        .from('players')
+        .update({ display_name: cleanName, avatar_config: cleanAvatar })
+        .eq('id', currentPlayer.id);
+      if (playerErr) throw playerErr;
 
-      applyNameLocally();
+      applyLocally();
     },
     [currentPlayer, isDemo]
   );

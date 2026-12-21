@@ -9,6 +9,7 @@ import {
   formatRelativePar,
   getSafeHttpUrl,
   matchScannedCourse,
+  resolveSeasonTitleDisplay,
 } from './format';
 
 describe('format helpers', () => {
@@ -91,6 +92,29 @@ describe('format helpers', () => {
       'Courriel ou mot de passe incorrect.'
     );
     expect(formatAuthErrorFr('User already registered', 'Erreur')).toContain('existe déjà');
+  });
+
+  it('applique les intitulés renommés sur BADGE_META et les titres de saison', () => {
+    expect(BADGE_META.sniper.label).toBe('Machine à par');
+    expect(BADGE_META.house_of_cards.label).toBe('Fébrile');
+    expect(BADGE_META.lumberjack.label).toBe('Trou noir');
+    expect(BADGE_META.rollercoaster.label).toBe('Yo-Yo');
+    expect(BADGE_META.red_lantern.label).toBe('Cuillère en bois');
+    expect(BADGE_META.duel_victim.label).toBe('Jour sans');
+
+    expect(resolveSeasonTitleDisplay('stroke', 'malus', 'Lanterne rouge')).toBe('Cuillère en bois');
+    expect(resolveSeasonTitleDisplay('match_play', 'malus', 'Victime')).toBe('Jour sans');
+    expect(resolveSeasonTitleDisplay('remontada', 'malus', 'Château de carte')).toBe(
+      'Fébrile de la saison'
+    );
+    expect(resolveSeasonTitleDisplay('precision', 'bonus', 'Sniper')).toBe('Machine à par');
+    expect(resolveSeasonTitleDisplay('precision', 'malus', 'Bûcheron')).toBe('Trou noir');
+    expect(resolveSeasonTitleDisplay('regularity', 'malus', 'Montagnes russes')).toBe(
+      'Yo-Yo de la saison'
+    );
+    expect(resolveSeasonTitleDisplay('clubhouse', 'bonus', 'Pilier de club-house')).toBe(
+      'Pilier de club-house'
+    );
   });
 });
 

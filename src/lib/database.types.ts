@@ -53,6 +53,7 @@ export interface Player {
   must_change_password: boolean;
   is_guest: boolean;
   club_distances?: ClubDistances | null;
+  avatar_config?: { theme: string; symbol: string } | null;
   created_at?: string;
 }
 

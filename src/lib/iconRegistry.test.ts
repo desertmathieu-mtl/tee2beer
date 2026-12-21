@@ -42,6 +42,9 @@ describe('iconRegistry (source unique de vérité des icônes)', () => {
       expect(visual.icon).toBeTruthy();
       expect(visual.discClass.length).toBeGreaterThan(10);
       expect(visual.pillClass.length).toBeGreaterThan(5);
+      expect(visual.canvasColors).toHaveLength(2);
+      expect(visual.canvasRing).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(visual.canvasIconColor).toMatch(/^#[0-9a-f]{6}$/i);
       expect(getBadgeIcon(code)).toBe(visual.icon);
       uniqueIcons.add(visual.icon);
     }

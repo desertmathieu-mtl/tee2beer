@@ -31,6 +31,7 @@ import type {
 import {
   AVATAR_SYMBOLS,
   AVATAR_THEMES,
+  resolvePlayerAvatar,
   type PlayerAvatarConfig,
 } from '../../lib/avatar';
 import { formatAuthErrorFr, getInitials } from '../../lib/format';
@@ -621,17 +622,11 @@ export function ProfileTab({
                           }}
                           className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left"
                         >
-                          {isMe ? (
-                            <PlayerAvatar
-                              name={currentPlayer.display_name}
-                              config={avatarConfig}
-                              size="sm"
-                            />
-                          ) : (
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 font-display text-xs font-extrabold text-emerald-800">
-                              {getInitials(m.player?.display_name ?? 'M')}
-                            </span>
-                          )}
+                          <PlayerAvatar
+                            name={m.player?.display_name ?? 'Membre'}
+                            config={isMe ? avatarConfig : resolvePlayerAvatar(m.player)}
+                            size="sm"
+                          />
                           <div className="min-w-0">
                             <p className="truncate font-bold text-[var(--color-ink)]">
                               {m.player?.display_name ?? 'Membre'}

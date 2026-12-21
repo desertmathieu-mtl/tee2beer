@@ -11,6 +11,12 @@ import type {
   RoundScore,
 } from './database.types';
 import {
+  AVATAR_CANVAS_THEMES,
+  getAvatarSymbolEmoji,
+  resolvePlayerAvatar,
+  type PlayerAvatarConfig,
+} from './avatar';
+import {
   BADGE_META,
   formatDateFr,
   formatDecimal,
@@ -47,6 +53,7 @@ export interface SharePlayerBadgesRow {
   playerId: string;
   playerName: string;
   rankIndex: number;
+  avatarConfig: PlayerAvatarConfig;
   badges: ShareBadgePill[];
 }
 
@@ -234,17 +241,22 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
   const badgesByPlayer: SharePlayerBadgesRow[] = groupRoundBadgesByPlayer(
     sortedBadges,
     sortedParticipants
-  ).map((group, rowIdx) => ({
-    playerId: group.playerId,
-    playerName: playersById[group.playerId]?.display_name ?? 'Joueur',
-    rankIndex: rankIndexByPlayer.get(group.playerId) ?? rowIdx,
-    badges: group.badges.map((rb) => ({
-      id: rb.id,
-      code: rb.badge_code,
-      polarity: rb.polarity,
-      label: BADGE_META[rb.badge_code]?.shortLabel ?? rb.badge_code,
-    })),
-  }));
+  ).map((group, rowIdx) => {
+    const player = playersById[group.playerId];
+    const rankIndex = rankIndexByPlayer.get(group.playerId) ?? rowIdx;
+    return {
+      playerId: group.playerId,
+      playerName: player?.display_name ?? 'Joueur',
+      rankIndex,
+      avatarConfig: resolvePlayerAvatar(player, rankIndex),
+      badges: group.badges.map((rb) => ({
+        id: rb.id,
+        code: rb.badge_code,
+        polarity: rb.polarity,
+        label: BADGE_META[rb.badge_code]?.shortLabel ?? rb.badge_code,
+      })),
+    };
+  });
 
   const slug = slugifyCourseName(courseName) || 'partie';
   const fileName = `tee2beer-${slug}-${round.played_on}.png`;
@@ -315,41 +327,6 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
     shareText: textLines.join('\n'),
   };
 }
-
-// ============================================================================
-// PALETTES MÉDAILLONS CANVAS (MIROIR DE iconRegistry.tsx & RoundDetailSheet)
-// ============================================================================
-
-const MEDALLION_GRADIENTS: Record<BadgeCode, [string, string]> = {
-  longest_drive: ['#fbbf24', '#d97706'],
-  best_iron_7: ['#facc15', '#f97316'],
-  best_approach: ['#34d399', '#047857'],
-  best_putter: ['#38bdf8', '#4f46e5'],
-  woodcutter: ['#f43f5e', '#b45309'],
-  sandbox: ['#fb923c', '#e11d48'],
-  submarine: ['#06b6d4', '#4338ca'],
-  windshield_wiper: ['#d946ef', '#db2777'],
-  stroke_winner: ['#10b981', '#0f766e'],
-  match_play_king: ['#10b981', '#0f766e'],
-  remontada: ['#10b981', '#0f766e'],
-  sniper: ['#10b981', '#0f766e'],
-  metronome: ['#10b981', '#0f766e'],
-  clubhouse_pillar: ['#10b981', '#0f766e'],
-  red_lantern: ['#f43f5e', '#b91c1c'],
-  duel_victim: ['#f43f5e', '#b91c1c'],
-  house_of_cards: ['#f43f5e', '#b91c1c'],
-  lumberjack: ['#f43f5e', '#b91c1c'],
-  rollercoaster: ['#f43f5e', '#b91c1c'],
-  course_ghost: ['#f43f5e', '#b91c1c'],
-};
-
-const PLAYER_AVATAR_PALETTES: Array<{ bg: string; fg: string }> = [
-  { bg: '#059669', fg: '#ffffff' },
-  { bg: '#0284c7', fg: '#ffffff' },
-  { bg: '#f59e0b', fg: '#0f172a' },
-  { bg: '#e11d48', fg: '#ffffff' },
-  { bg: '#4f46e5', fg: '#ffffff' },
-];
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -669,10 +646,10 @@ export async function generateRoundShareImage(
       renderIconToImage(APP_ICONS.matchPlay, '#ffffff', 64),
       hasEagles ? renderIconToImage(APP_ICONS.eagle, '#ffffff', 52) : Promise.resolve(null),
       hasBirdies ? renderIconToImage(APP_ICONS.birdie, '#ffffff', 52) : Promise.resolve(null),
-      renderIconToImage(APP_ICONS.beer, '#fbbf24', 36),
+      renderIconToImage(APP_ICONS.beer, '#d0b56e', 36),
       ...uniqueBadgeCodes.map((code) => {
         const visual = getBadgeVisual(code);
-        return renderIconToImage(visual.icon, '#ffffff', 36);
+        return renderIconToImage(visual.icon, visual.canvasIconColor, 36);
       }),
     ]);
 
@@ -682,29 +659,29 @@ export async function generateRoundShareImage(
   });
 
   // --------------------------------------------------------------------------
-  // 1. FOND FAIRWAY + AMBIANCE 19e TROU
+  // 1. FOND FAIRWAY + AMBIANCE 19e TROU (Palette exacte du logo Tee2Beer)
   // --------------------------------------------------------------------------
   const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-  bgGrad.addColorStop(0, '#065f46');
-  bgGrad.addColorStop(0.45, '#047857');
-  bgGrad.addColorStop(1, '#0f172a');
+  bgGrad.addColorStop(0, '#063b2c');
+  bgGrad.addColorStop(0.48, '#095c44');
+  bgGrad.addColorStop(1, '#08231b');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
 
   const glowTop = ctx.createRadialGradient(W - 110, 120, 20, W - 110, 120, 420);
-  glowTop.addColorStop(0, 'rgba(251, 191, 36, 0.28)');
-  glowTop.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  glowTop.addColorStop(0, 'rgba(209, 138, 42, 0.28)');
+  glowTop.addColorStop(1, 'rgba(209, 138, 42, 0)');
   ctx.fillStyle = glowTop;
   ctx.fillRect(0, 0, W, H);
 
   const glowBottom = ctx.createRadialGradient(140, H - 140, 20, 140, H - 140, 460);
-  glowBottom.addColorStop(0, 'rgba(52, 211, 153, 0.22)');
-  glowBottom.addColorStop(1, 'rgba(52, 211, 153, 0)');
+  glowBottom.addColorStop(0, 'rgba(13, 118, 87, 0.28)');
+  glowBottom.addColorStop(1, 'rgba(13, 118, 87, 0)');
   ctx.fillStyle = glowBottom;
   ctx.fillRect(0, 0, W, H);
 
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.strokeStyle = 'rgba(208, 181, 110, 0.09)';
   ctx.lineWidth = 3;
   for (let i = 0; i < 4; i++) {
     ctx.beginPath();
@@ -712,11 +689,11 @@ export async function generateRoundShareImage(
     ctx.stroke();
   }
   const confetti = [
-    { x: 96, y: 200, r: 5, c: 'rgba(251,191,36,0.45)' },
-    { x: 965, y: 250, r: 7, c: 'rgba(251,191,36,0.5)' },
-    { x: 910, y: 155, r: 4, c: 'rgba(167,243,208,0.55)' },
-    { x: 145, y: 310, r: 4, c: 'rgba(167,243,208,0.4)' },
-    { x: 990, y: 390, r: 5, c: 'rgba(251,191,36,0.35)' },
+    { x: 96, y: 200, r: 5, c: 'rgba(208,181,110,0.48)' },
+    { x: 965, y: 250, r: 7, c: 'rgba(209,138,42,0.52)' },
+    { x: 910, y: 155, r: 4, c: 'rgba(247,242,225,0.45)' },
+    { x: 145, y: 310, r: 4, c: 'rgba(208,181,110,0.38)' },
+    { x: 990, y: 390, r: 5, c: 'rgba(209,138,42,0.38)' },
   ];
   for (const dot of confetti) {
     ctx.fillStyle = dot.c;
@@ -735,7 +712,7 @@ export async function generateRoundShareImage(
   ctx.save();
   ctx.beginPath();
   ctx.arc(PAD + logoSize / 2, y + logoSize / 2, logoSize / 2 + 4, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(251, 191, 36, 0.55)';
+  ctx.fillStyle = 'rgba(208, 181, 110, 0.72)';
   ctx.fill();
   ctx.beginPath();
   ctx.arc(PAD + logoSize / 2, y + logoSize / 2, logoSize / 2, 0, Math.PI * 2);
@@ -743,7 +720,7 @@ export async function generateRoundShareImage(
   if (logoImg) {
     ctx.drawImage(logoImg, PAD, y, logoSize, logoSize);
   } else {
-    ctx.fillStyle = '#059669';
+    ctx.fillStyle = '#095c44';
     ctx.fillRect(PAD, y, logoSize, logoSize);
   }
   ctx.restore();
@@ -755,7 +732,7 @@ export async function generateRoundShareImage(
   ctx.fillStyle = '#ffffff';
   ctx.fillText('Tee', brandX, brandY);
   const teeW = ctx.measureText('Tee').width;
-  ctx.fillStyle = '#fbbf24';
+  ctx.fillStyle = '#e2a944';
   ctx.fillText('2', brandX + teeW, brandY);
   const twoW = ctx.measureText('2').width;
   ctx.fillStyle = '#ffffff';
@@ -769,12 +746,12 @@ export async function generateRoundShareImage(
   const pillX = W - PAD - pillW;
   const pillY = y + (logoSize - pillH) / 2;
   drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 24);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+  ctx.strokeStyle = 'rgba(208, 181, 110, 0.55)';
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = '#fde68a';
+  ctx.fillStyle = '#f7f2e1';
   ctx.textAlign = 'center';
   ctx.fillText(metaPillText, pillX + pillW / 2, pillY + pillH / 2 + 1);
   ctx.textAlign = 'left';
@@ -791,7 +768,7 @@ export async function generateRoundShareImage(
 
   y += 6;
   ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillStyle = '#a7f3d0';
+  ctx.fillStyle = '#d6ebe2';
   ctx.fillText(model.dateLabel, PAD, y);
   y += 36;
 
@@ -899,29 +876,29 @@ export async function generateRoundShareImage(
           : '';
 
       drawPodiumCard(PAD, {
-        bgTop: '#fffbeb',
-        border: '#fcd34d',
+        bgTop: '#fcf7eb',
+        border: '#dfc075',
         label: 'STROKE PLAY',
-        labelColor: '#b45309',
+        labelColor: '#8f5612',
         winnerName: model.strokeWinner.name,
         bigValue:
           model.strokeWinner.totalStrokes !== null ? String(model.strokeWinner.totalStrokes) : '',
         unit: strokeUnit,
-        unitColor: '#92400e',
-        grad: ['#fbbf24', '#ea580c'],
-        ring: 'rgba(253, 230, 138, 0.9)',
-        shadow: 'rgba(245, 158, 11, 0.45)',
+        unitColor: '#6f4210',
+        grad: ['#d99f3c', '#b46418'],
+        ring: 'rgba(238, 213, 158, 0.9)',
+        shadow: 'rgba(209, 138, 42, 0.42)',
         icon: crownImg,
         tag: model.strokeWinner.relativePar
-          ? { text: model.strokeWinner.relativePar, bg: '#d97706' }
+          ? { text: model.strokeWinner.relativePar, bg: '#b26f1a' }
           : undefined,
       });
 
       drawPodiumCard(PAD + cardW + podiumGap, {
-        bgTop: '#f0f9ff',
-        border: '#7dd3fc',
+        bgTop: '#eff6f9',
+        border: '#7eb5ce',
         label: 'MATCH PLAY',
-        labelColor: '#0369a1',
+        labelColor: '#18465e',
         winnerName: model.matchWinner.name,
         bigValue:
           model.matchWinner.diff > 0 ? formatSignedDiff(model.matchWinner.diff) : '',
@@ -931,14 +908,14 @@ export async function generateRoundShareImage(
               ? 'trous'
               : 'trou'
             : 'Trou par trou',
-        unitColor: '#075985',
-        grad: ['#38bdf8', '#4f46e5'],
-        ring: 'rgba(186, 230, 253, 0.9)',
-        shadow: 'rgba(14, 165, 233, 0.42)',
+        unitColor: '#14394d',
+        grad: ['#468eb0', '#164057'],
+        ring: 'rgba(179, 213, 228, 0.9)',
+        shadow: 'rgba(31, 87, 115, 0.4)',
         icon: matchFlagImg,
         tag:
           model.matchWinner.diff > 0
-            ? { text: formatSignedDiff(model.matchWinner.diff), bg: '#0369a1' }
+            ? { text: formatSignedDiff(model.matchWinner.diff), bg: '#18465e' }
             : undefined,
       });
     } else if (model.strokeWinner) {
@@ -949,14 +926,14 @@ export async function generateRoundShareImage(
       ctx.shadowOffsetY = 10;
       drawRoundedRect(ctx, PAD, y, CONTENT_W, podiumCardH, 32);
       const winGrad = ctx.createLinearGradient(PAD, y, PAD + CONTENT_W, y + podiumCardH);
-      winGrad.addColorStop(0, '#fffbeb');
+      winGrad.addColorStop(0, '#fcf7eb');
       winGrad.addColorStop(1, '#ffffff');
       ctx.fillStyle = winGrad;
       ctx.fill();
       ctx.restore();
 
       drawRoundedRect(ctx, PAD, y, CONTENT_W, podiumCardH, 32);
-      ctx.strokeStyle = '#fcd34d';
+      ctx.strokeStyle = '#dfc075';
       ctx.lineWidth = 3;
       ctx.stroke();
 
@@ -965,19 +942,19 @@ export async function generateRoundShareImage(
         PAD + 84,
         y + podiumCardH / 2,
         46,
-        ['#fbbf24', '#ea580c'],
-        'rgba(253, 230, 138, 0.9)',
-        'rgba(245, 158, 11, 0.45)',
+        ['#d99f3c', '#b46418'],
+        'rgba(238, 213, 158, 0.9)',
+        'rgba(209, 138, 42, 0.42)',
         crownImg,
         52,
         model.strokeWinner.relativePar
-          ? { text: model.strokeWinner.relativePar, bg: '#d97706' }
+          ? { text: model.strokeWinner.relativePar, bg: '#b26f1a' }
           : undefined
       );
 
       ctx.textBaseline = 'top';
       ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#b45309';
+      ctx.fillStyle = '#8f5612';
       ctx.fillText('STROKE PLAY', PAD + 160, y + 48);
 
       ctx.font = '800 48px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
@@ -991,7 +968,7 @@ export async function generateRoundShareImage(
         ctx.fillStyle = '#0f172a';
         ctx.fillText(String(model.strokeWinner.totalStrokes), PAD + CONTENT_W - 40, y + 84);
         ctx.font = '800 24px "JetBrains Mono", ui-monospace, monospace';
-        ctx.fillStyle = '#92400e';
+        ctx.fillStyle = '#6f4210';
         const soloUnit =
           model.strokeWinner.diffVsSecond !== null && model.strokeWinner.diffVsSecond !== 0
             ? `(${formatSignedDiff(model.strokeWinner.diffVsSecond)})`
@@ -1087,20 +1064,20 @@ export async function generateRoundShareImage(
     let hx = PAD;
     if (hasEagles) {
       drawHighlightCard(hx, highlightCardW, {
-        bgLeft: '#fffbeb',
-        bgRight: '#fef3c7',
-        border: '#fcd34d',
+        bgLeft: '#fcf7eb',
+        bgRight: '#f7ebd0',
+        border: '#dfc075',
         title: model.totalEagles > 1 ? `EAGLES (${model.totalEagles})` : 'EAGLE',
-        titleColor: '#b45309',
-        grad: ['#fbbf24', '#ea580c'],
-        ring: 'rgba(253, 230, 138, 0.9)',
-        shadow: 'rgba(245, 158, 11, 0.35)',
+        titleColor: '#8f5612',
+        grad: ['#d99f3c', '#b46418'],
+        ring: 'rgba(238, 213, 158, 0.9)',
+        shadow: 'rgba(209, 138, 42, 0.35)',
         icon: eagleImg,
-        deltaTag: { text: '-2', bg: '#d97706' },
-        pillBg: '#fef3c7',
-        pillBorder: '#fcd34d',
-        pillText: '#451a03',
-        pillHole: '#b45309',
+        deltaTag: { text: '-2', bg: '#b26f1a' },
+        pillBg: '#f7ebd0',
+        pillBorder: '#dfc075',
+        pillText: '#331c06',
+        pillHole: '#8f5612',
         placements: eagleLayout.placements,
       });
       hx += highlightCardW + highlightGap;
@@ -1108,20 +1085,20 @@ export async function generateRoundShareImage(
 
     if (hasBirdies) {
       drawHighlightCard(hx, highlightCardW, {
-        bgLeft: '#ecfdf5',
-        bgRight: '#d1fae5',
-        border: '#6ee7b7',
+        bgLeft: '#eef7f3',
+        bgRight: '#d6ebe2',
+        border: '#7cbca3',
         title: model.totalBirdies > 1 ? `BIRDIES (${model.totalBirdies})` : 'BIRDIE',
-        titleColor: '#047857',
-        grad: ['#34d399', '#0d9488'],
-        ring: 'rgba(167, 243, 208, 0.9)',
-        shadow: 'rgba(16, 185, 129, 0.35)',
+        titleColor: '#095c44',
+        grad: ['#157a5b', '#074936'],
+        ring: 'rgba(175, 216, 199, 0.92)',
+        shadow: 'rgba(9, 92, 68, 0.35)',
         icon: birdieImg,
-        deltaTag: { text: '-1', bg: '#047857' },
-        pillBg: '#d1fae5',
-        pillBorder: '#6ee7b7',
-        pillText: '#022c22',
-        pillHole: '#047857',
+        deltaTag: { text: '-1', bg: '#095c44' },
+        pillBg: '#d6ebe2',
+        pillBorder: '#7cbca3',
+        pillText: '#052c21',
+        pillHole: '#095c44',
         placements: birdieLayout.placements,
       });
     }
@@ -1141,7 +1118,7 @@ export async function generateRoundShareImage(
 
     ctx.textBaseline = 'top';
     ctx.font = '800 20px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#047857';
+    ctx.fillStyle = '#095c44';
     ctx.fillText('CLASSEMENT', PAD + 32, y + 24);
 
     ctx.font = '700 18px "JetBrains Mono", ui-monospace, monospace';
@@ -1151,7 +1128,7 @@ export async function generateRoundShareImage(
     ctx.textAlign = 'left';
 
     let rowY = y + 62;
-    const rankColors = ['#fbbf24', '#cbd5e1', '#fdba74'];
+    const rankColors = ['#dfc075', '#cbd5e1', '#e5aa6e'];
 
     model.ranking.forEach((row, idx) => {
       if (idx > 0) {
@@ -1166,7 +1143,7 @@ export async function generateRoundShareImage(
       const midY = rowY + 30;
       if (row.isWinner) {
         drawRoundedRect(ctx, PAD + 16, rowY + 5, CONTENT_W - 32, 50, 16);
-        ctx.fillStyle = 'rgba(236, 253, 245, 0.95)';
+        ctx.fillStyle = 'rgba(238, 247, 243, 0.95)';
         ctx.fill();
       }
 
@@ -1193,7 +1170,7 @@ export async function generateRoundShareImage(
       ctx.fillText(row.equiv18, PAD + CONTENT_W - 32, midY + 1);
 
       ctx.font = '800 24px "JetBrains Mono", ui-monospace, monospace';
-      ctx.fillStyle = row.isWinner ? '#047857' : '#0f172a';
+      ctx.fillStyle = row.isWinner ? '#095c44' : '#0f172a';
       ctx.fillText(`${row.totalStrokes} (${row.relativePar})`, PAD + CONTENT_W - 148, midY + 1);
       ctx.textAlign = 'left';
 
@@ -1215,7 +1192,7 @@ export async function generateRoundShareImage(
 
     ctx.textBaseline = 'top';
     ctx.font = '800 20px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillStyle = '#047857';
+    ctx.fillStyle = '#095c44';
     ctx.fillText('BADGES PAR JOUEUR', PAD + 32, y + 24);
 
     let rowY = y + 60;
@@ -1232,22 +1209,31 @@ export async function generateRoundShareImage(
       }
 
       const rowMidY = rowY + rowH / 2;
-      const palette =
-        PLAYER_AVATAR_PALETTES[row.rankIndex % PLAYER_AVATAR_PALETTES.length] ??
-        PLAYER_AVATAR_PALETTES[0];
+      const avTheme =
+        AVATAR_CANVAS_THEMES[row.avatarConfig.theme] ?? AVATAR_CANVAS_THEMES.fairway;
+      const avEmoji = getAvatarSymbolEmoji(row.avatarConfig.symbol);
 
-      // Avatar rond avec initiale(s)
+      // Vrai avatar rond du joueur (dégradé + emoji ou initiales)
       const avX = PAD + 56;
+      const avR = 23;
+      const avGrad = ctx.createLinearGradient(avX - avR, rowMidY - avR, avX + avR, rowMidY + avR);
+      avGrad.addColorStop(0, avTheme.colors[0]);
+      avGrad.addColorStop(1, avTheme.colors[1]);
       ctx.beginPath();
-      ctx.arc(avX, rowMidY, 22, 0, Math.PI * 2);
-      ctx.fillStyle = palette.bg;
+      ctx.arc(avX, rowMidY, avR, 0, Math.PI * 2);
+      ctx.fillStyle = avGrad;
       ctx.fill();
 
-      ctx.font = '800 18px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = palette.fg;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(getInitials(row.playerName), avX, rowMidY + 1);
+      if (avEmoji) {
+        ctx.font = '24px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+        ctx.fillText(avEmoji, avX, rowMidY + 2);
+      } else {
+        ctx.font = '800 18px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillStyle = avTheme.fg;
+        ctx.fillText(getInitials(row.playerName), avX, rowMidY + 1);
+      }
       ctx.textAlign = 'left';
 
       // Prénom + nombre de badges
@@ -1265,27 +1251,25 @@ export async function generateRoundShareImage(
         rowMidY + 4
       );
 
-      // Pilules compactes centrées verticalement dans la ligne
+      // Pilules neutres + médaillons Style 2 (3 Métaux Club-House) centrés dans la ligne
       const pillsTopY = rowY + (rowH - laid.totalHeight) / 2;
       for (const p of laid.placements) {
         const px = pillsStartX + p.x;
         const py = pillsTopY + p.y;
-        const isPositive = p.item.polarity === 'bonus';
+        const visual = getBadgeVisual(p.item.code, p.item.polarity);
 
         drawRoundedRect(ctx, px, py, p.w, badgePillH, badgePillH / 2);
-        ctx.fillStyle = isPositive ? '#ecfdf5' : '#fff1f2';
+        ctx.fillStyle = '#fafaf8';
         ctx.fill();
-        ctx.strokeStyle = isPositive ? '#6ee7b7' : '#fda4af';
+        ctx.strokeStyle = '#e2e8f0';
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Mini médaillon coloré avec icône officielle
+        // Mini médaillon frappé Style 2 avec anneau or/cuivre
         const mCx = px + 24;
         const mCy = py + badgePillH / 2;
         const mR = 17;
-        const [c1, c2] =
-          MEDALLION_GRADIENTS[p.item.code] ??
-          (isPositive ? ['#10b981', '#0f766e'] : ['#f43f5e', '#b91c1c']);
+        const [c1, c2] = visual.canvasColors;
         const mGrad = ctx.createLinearGradient(mCx - mR, mCy - mR, mCx + mR, mCy + mR);
         mGrad.addColorStop(0, c1);
         mGrad.addColorStop(1, c2);
@@ -1295,15 +1279,21 @@ export async function generateRoundShareImage(
         ctx.fillStyle = mGrad;
         ctx.fill();
 
+        ctx.beginPath();
+        ctx.arc(mCx, mCy, mR, 0, Math.PI * 2);
+        ctx.strokeStyle = visual.canvasRing;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
         const iconImg = badgeIconMap.get(p.item.code);
         if (iconImg) {
           ctx.drawImage(iconImg, mCx - 11, mCy - 11, 22, 22);
         }
 
-        // Titre court uniquement (zéro 3e ligne)
+        // Titre court neutre uniquement (zéro 3e ligne)
         ctx.textBaseline = 'middle';
         ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
-        ctx.fillStyle = isPositive ? '#065f46' : '#9f1239';
+        ctx.fillStyle = '#0f172a';
         ctx.fillText(truncateText(ctx, p.item.label, p.w - 60), px + 48, py + badgePillH / 2 + 1);
       }
 
@@ -1317,7 +1307,7 @@ export async function generateRoundShareImage(
   // 7. PIED DE PAGE TEE2BEER
   // --------------------------------------------------------------------------
   const footerY = H - 80;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.strokeStyle = 'rgba(208, 181, 110, 0.25)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(PAD, footerY - 22);
@@ -1329,12 +1319,12 @@ export async function generateRoundShareImage(
   }
   ctx.textBaseline = 'middle';
   ctx.font = '800 24px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillStyle = '#fbbf24';
+  ctx.fillStyle = '#e2a944';
   ctx.fillText('tee2beer.com', PAD + 44, footerY + 15);
 
   ctx.textAlign = 'right';
   ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(209, 250, 229, 0.85)';
+  ctx.fillStyle = 'rgba(247, 242, 225, 0.85)';
   ctx.fillText('Du fairway au 19e trou', W - PAD, footerY + 15);
   ctx.textAlign = 'left';
 

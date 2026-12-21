@@ -12,8 +12,8 @@ import type {
   RoundPlayer,
   RoundScore,
 } from '../../lib/database.types';
-import type { PlayerAvatarConfig } from '../../lib/avatar';
-import { formatDecimal, getInitials } from '../../lib/format';
+import { resolvePlayerAvatar, type PlayerAvatarConfig } from '../../lib/avatar';
+import { formatDecimal } from '../../lib/format';
 import { computePlayerHolePerformance } from '../../lib/holeStats';
 import { APP_ICONS } from '../../lib/iconRegistry';
 import { BadgePill } from '../../components/BadgePill';
@@ -84,7 +84,7 @@ export function HandicapRingBadge({
             cy="22"
             r="18"
             fill="none"
-            stroke="#fbbf24"
+            stroke="#d0b56e"
             strokeWidth="4"
             strokeDasharray={circumference}
             strokeDashoffset={dashOffset}
@@ -127,18 +127,12 @@ export function PlayerHeroHeader({
       <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-amber-300/20 blur-2xl" />
       <div className="relative flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          {avatarConfig ? (
-            <PlayerAvatar
-              name={player.display_name}
-              config={avatarConfig}
-              size="md"
-              className="h-12 w-12 shrink-0 text-base shadow-md ring-3 ring-white/20 sm:h-14 sm:w-14 sm:text-lg"
-            />
-          ) : (
-            <div className="hero-beer flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-base font-extrabold text-slate-950 shadow-md ring-3 ring-white/20 sm:h-14 sm:w-14 sm:text-lg">
-              {getInitials(player.display_name)}
-            </div>
-          )}
+          <PlayerAvatar
+            name={player.display_name}
+            config={avatarConfig ?? resolvePlayerAvatar(player)}
+            size="md"
+            className="h-12 w-12 shrink-0 text-base shadow-md ring-3 ring-white/20 sm:h-14 sm:w-14 sm:text-lg"
+          />
 
           <div className="min-w-0">
             <h1 className="font-display truncate text-xl font-extrabold tracking-tight sm:text-2xl">

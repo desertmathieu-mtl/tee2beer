@@ -21,7 +21,7 @@ const SIZE_STYLES: Record<
   xs: {
     disc: 'h-6 w-6',
     icon: 'h-3.5 w-3.5',
-    ring: 'ring-1',
+    ring: 'ring-[1.5px]',
     pill: '-right-1 -top-1 min-h-[16px] min-w-[16px] px-1 text-[9px]',
   },
   sm: {
@@ -45,9 +45,8 @@ const SIZE_STYLES: Record<
 };
 
 /**
- * Médaillon rond coloré (ou grisé si verrouillé) partagé entre la vitrine Profil
- * et la page Palmarès (Titres de saison & Compteur de badges).
- * Toutes les icônes et palettes proviennent exclusivement de `iconRegistry.tsx`.
+ * Médaillon rond frappé (Style 2 — 3 Métaux Club-House, ou grisé si verrouillé) partagé entre
+ * Parties, Profil et Palmarès. Toutes les icônes et palettes proviennent d'`iconRegistry.tsx`.
  */
 export function BadgeMedallion({
   code,
@@ -70,7 +69,7 @@ export function BadgeMedallion({
           interactiveHover ? 'group-hover:scale-105' : ''
         } ${
           unlocked
-            ? `${visual.discClass} text-white ${styles.ring}`
+            ? `${visual.discClass} ${styles.ring}`
             : 'border-2 border-dashed border-slate-300 bg-slate-100 text-slate-400 opacity-75 grayscale'
         }`}
       >

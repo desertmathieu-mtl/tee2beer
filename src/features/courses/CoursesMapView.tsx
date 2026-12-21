@@ -172,7 +172,7 @@ export function CoursesMapView({
       </div>
 
       {/* Carte Leaflet OpenStreetMap — fluide Mobile + Split Desktop */}
-      <div className="fun-card relative h-[56dvh] min-h-[380px] w-full overflow-hidden rounded-3xl bg-[#e4eee8] lg:h-[calc(100dvh-265px)] lg:min-h-[540px]">
+      <div className="fun-card relative h-[56dvh] min-h-[380px] w-full overflow-hidden rounded-3xl bg-[#e6ece7] lg:h-[calc(100dvh-265px)] lg:min-h-[540px]">
         <MapContainer
           center={DEFAULT_CENTER}
           zoom={10}

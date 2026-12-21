@@ -69,17 +69,17 @@ export const VERDICT_META: Record<
 > = {
   yes: {
     label: 'À refaire',
-    color: '#059669',
+    color: '#095c44',
     pillClass: 'bg-emerald-100 text-emerald-800',
   },
   maybe: {
     label: 'Peut-être',
-    color: '#f59e0b',
+    color: '#d18a2a',
     pillClass: 'bg-amber-100 text-amber-800',
   },
   no: {
     label: 'À éviter',
-    color: '#e11d48',
+    color: '#c2332c',
     pillClass: 'bg-rose-100 text-rose-700',
   },
   todo: {

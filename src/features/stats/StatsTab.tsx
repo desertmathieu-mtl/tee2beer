@@ -5,11 +5,17 @@ import type {
   PlayerStat,
   SeasonTitle,
 } from '../../lib/database.types';
-import { formatDecimal, formatMetricDisplay, getInitials } from '../../lib/format';
+import {
+  formatDecimal,
+  formatMetricDisplay,
+  resolveSeasonTitleDisplay,
+} from '../../lib/format';
+import { resolvePlayerAvatar } from '../../lib/avatar';
 import { APP_ICONS, getSeasonTitleBadgeCodes } from '../../lib/iconRegistry';
 import { BadgeMedallion } from '../../components/BadgeMedallion';
 import { BadgePill } from '../../components/BadgePill';
 import { DuelMatchupCard } from '../../components/DuelMatchupCard';
+import { PlayerAvatar } from '../../components/PlayerAvatar';
 
 const AwardIcon = APP_ICONS.awards;
 const StrokePlayIcon = APP_ICONS.strokePlay;
@@ -158,9 +164,12 @@ export function StatsTab({
                 </div>
 
                 <div className="mt-3 flex items-center gap-3">
-                  <div className="hero-fairway flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl font-display text-sm font-extrabold text-white">
-                    {getInitials(player?.display_name ?? 'J')}
-                  </div>
+                  <PlayerAvatar
+                    name={player?.display_name ?? 'Joueur'}
+                    config={resolvePlayerAvatar(player, idx)}
+                    size="sm"
+                    className="h-11 w-11 text-sm"
+                  />
                   <div className="min-w-0">
                     <p className="truncate font-display text-base font-extrabold text-[var(--color-ink)]">
                       {player?.display_name ?? 'Joueur'}
@@ -417,15 +426,15 @@ export function StatsTab({
 
               return (
                 <div key={item.category_code} className="grid grid-cols-2 gap-2.5">
-                  {/* Carte Titre positif */}
+                  {/* Carte Titre positif (fond neutre + médaillon Style 2) */}
                   <button
                     type="button"
                     disabled={!bonusUnlocked}
                     onClick={() => item.bonus_player_id && onSelectPlayer?.(item.bonus_player_id)}
                     className={`group flex min-h-[136px] flex-col items-center justify-between rounded-2xl border p-3 text-center transition sm:p-3.5 ${
                       bonusUnlocked
-                        ? 'border-emerald-200/90 bg-gradient-to-b from-emerald-50/75 to-white hover:border-emerald-400 hover:shadow-xs'
-                        : 'border-dashed border-slate-200 bg-slate-50/70 disabled:cursor-default'
+                        ? 'border-slate-200/95 bg-white hover:border-[#d0b56e] hover:shadow-xs'
+                        : 'border-dashed border-slate-200 bg-[#fafaf8] disabled:cursor-default'
                     }`}
                   >
                     <div className="my-1.5">
@@ -441,10 +450,10 @@ export function StatsTab({
                     <div className="w-full min-w-0 space-y-1">
                       <p
                         className={`line-clamp-2 text-[11px] font-extrabold leading-tight sm:text-xs ${
-                          bonusUnlocked ? 'text-emerald-900' : 'text-slate-400'
+                          bonusUnlocked ? 'text-[var(--color-ink)]' : 'text-slate-400'
                         }`}
                       >
-                        {item.bonus_title}
+                        {resolveSeasonTitleDisplay(item.category_code, 'bonus', item.bonus_title)}
                       </p>
                       <p
                         className={`truncate font-display text-sm font-extrabold sm:text-base ${
@@ -457,7 +466,7 @@ export function StatsTab({
                       </p>
                       <p
                         className={`score-mono truncate text-[11px] font-bold ${
-                          bonusUnlocked ? 'text-emerald-700' : 'text-slate-400'
+                          bonusUnlocked ? 'text-[var(--color-muted)]' : 'text-slate-400'
                         }`}
                       >
                         {item.bonus_metric ? formatMetricDisplay(item.bonus_metric) : '—'}
@@ -465,15 +474,15 @@ export function StatsTab({
                     </div>
                   </button>
 
-                  {/* Carte Titre chambrage */}
+                  {/* Carte Titre chambrage (fond neutre + médaillon Style 2) */}
                   <button
                     type="button"
                     disabled={!malusUnlocked}
                     onClick={() => item.malus_player_id && onSelectPlayer?.(item.malus_player_id)}
                     className={`group flex min-h-[136px] flex-col items-center justify-between rounded-2xl border p-3 text-center transition sm:p-3.5 ${
                       malusUnlocked
-                        ? 'border-rose-200/90 bg-gradient-to-b from-rose-50/75 to-white hover:border-rose-400 hover:shadow-xs'
-                        : 'border-dashed border-slate-200 bg-slate-50/70 disabled:cursor-default'
+                        ? 'border-slate-200/95 bg-white hover:border-[#d0b56e] hover:shadow-xs'
+                        : 'border-dashed border-slate-200 bg-[#fafaf8] disabled:cursor-default'
                     }`}
                   >
                     <div className="my-1.5">
@@ -489,15 +498,15 @@ export function StatsTab({
                     <div className="w-full min-w-0 space-y-1">
                       <p
                         className={`line-clamp-2 text-[11px] font-extrabold leading-tight sm:text-xs ${
-                          malusUnlocked ? 'text-rose-800' : 'text-slate-400'
+                          malusUnlocked ? 'text-[var(--color-ink)]' : 'text-slate-400'
                         }`}
                       >
-                        {item.malus_title}
+                        {resolveSeasonTitleDisplay(item.category_code, 'malus', item.malus_title)}
                       </p>
                       <p
                         className={`truncate font-display text-sm font-extrabold sm:text-base ${
                           malusUnlocked
-                            ? 'text-[var(--color-ink)] underline decoration-rose-400/60 underline-offset-2 group-hover:text-rose-700'
+                            ? 'text-[var(--color-ink)] underline decoration-slate-400/60 underline-offset-2 group-hover:text-emerald-700'
                             : 'text-slate-400'
                         }`}
                       >
@@ -505,7 +514,7 @@ export function StatsTab({
                       </p>
                       <p
                         className={`score-mono truncate text-[11px] font-bold ${
-                          malusUnlocked ? 'text-rose-600' : 'text-slate-400'
+                          malusUnlocked ? 'text-[var(--color-muted)]' : 'text-slate-400'
                         }`}
                       >
                         {item.malus_metric ? formatMetricDisplay(item.malus_metric) : '—'}

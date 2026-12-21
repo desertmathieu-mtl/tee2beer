@@ -303,7 +303,7 @@ export function ClubDistancesCard({
                   y1="28"
                   x2="95"
                   y2="28"
-                  stroke="#a7f3d0"
+                  stroke="#afd8c7"
                   strokeWidth="1.5"
                   vectorEffect="non-scaling-stroke"
                 />
@@ -311,7 +311,7 @@ export function ClubDistancesCard({
                 <path
                   d="M 2 27 Q 50 -2 95 26"
                   fill="none"
-                  stroke="#059669"
+                  stroke="#095c44"
                   strokeWidth="2"
                   strokeDasharray="5 5"
                   strokeLinecap="round"

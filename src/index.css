@@ -5,22 +5,108 @@
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Palette Fun & Clubhouse — contrastes élevés en plein soleil */
-  --color-fairway: #059669;
-  --color-fairway-dark: #047857;
-  --color-fairway-soft: #d1fae5;
-  --color-linen: #f2f7f4;
+  /* =========================================================================
+   * Palette officielle Tee2Beer — dérivée directement du logo (icon-512.png)
+   *   • Vert Club-House  : #095c44 (clair #0d7657 · sombre #063b2c)
+   *   • Or Bière & Laiton: #d18a2a / #d0b56e (mousse crème #f7f2e1)
+   *   • Rouge Drapeau    : #c2332c (sombre #881f1a)
+   *   • Bleu Club-House  : #235d7a (Match Play / Duels / Par, harmonisé)
+   * ========================================================================= */
+
+  /* Vert Club-House du logo (remplace le vert menthe Tailwind générique) */
+  --color-emerald-50: #eef7f3;
+  --color-emerald-100: #d6ebe2;
+  --color-emerald-200: #afd8c7;
+  --color-emerald-300: #7cbca3;
+  --color-emerald-400: #3d9a7a;
+  --color-emerald-500: #157a5b;
+  --color-emerald-600: #095c44;
+  --color-emerald-700: #074936;
+  --color-emerald-800: #06392a;
+  --color-emerald-900: #052c21;
+  --color-emerald-950: #031c15;
+
+  /* Teal harmonisé dans les verts profonds du logo (évite le cyan fluo) */
+  --color-teal-50: #edf6f3;
+  --color-teal-100: #d3e9e2;
+  --color-teal-200: #a6d3c5;
+  --color-teal-300: #6fb39f;
+  --color-teal-400: #2f8b70;
+  --color-teal-500: #0d7657;
+  --color-teal-600: #095c44;
+  --color-teal-700: #074634;
+  --color-teal-800: #053527;
+  --color-teal-900: #04281d;
+
+  /* Or Bière & Laiton du logo */
+  --color-amber-50: #fcf7eb;
+  --color-amber-100: #f7ebd0;
+  --color-amber-200: #eed59e;
+  --color-amber-300: #dfc075;
+  --color-amber-400: #d99f3c;
+  --color-amber-500: #d18a2a;
+  --color-amber-600: #b26f1a;
+  --color-amber-700: #8f5612;
+  --color-amber-800: #6f4210;
+  --color-amber-900: #57340e;
+  --color-amber-950: #331c06;
+
+  /* Ambre cuivré chaud (dégradés bière / bronze) */
+  --color-orange-50: #fdf5ec;
+  --color-orange-100: #f9e6d0;
+  --color-orange-200: #f1cba2;
+  --color-orange-300: #e5aa6e;
+  --color-orange-400: #cf8233;
+  --color-orange-500: #b46418;
+  --color-orange-600: #954e10;
+  --color-orange-700: #773d0c;
+
+  /* Rouge Drapeau du logo */
+  --color-rose-50: #fdf2f1;
+  --color-rose-100: #fae2e0;
+  --color-rose-200: #f4c3bf;
+  --color-rose-300: #e99a94;
+  --color-rose-400: #da665e;
+  --color-rose-500: #c2332c;
+  --color-rose-600: #a62721;
+  --color-rose-700: #881f1a;
+  --color-rose-800: #6e1a16;
+  --color-rose-900: #591613;
+  --color-rose-950: #330a08;
+
+  /* Bleu Club-House / Ardoise (Match Play, Duels, Par) */
+  --color-sky-50: #eff6f9;
+  --color-sky-100: #d9ebf2;
+  --color-sky-200: #b3d5e4;
+  --color-sky-300: #7eb5ce;
+  --color-sky-400: #468eb0;
+  --color-sky-500: #286e8f;
+  --color-sky-600: #1f5773;
+  --color-sky-700: #18465e;
+  --color-sky-800: #14394d;
+  --color-sky-900: #102e3e;
+
+  --color-blue-500: #286e8f;
+  --color-blue-600: #1f5773;
+  --color-indigo-500: #1f5773;
+  --color-indigo-600: #164057;
+
+  /* Tokens sémantiques — contrastes élevés en plein soleil */
+  --color-fairway: #095c44;
+  --color-fairway-dark: #074936;
+  --color-fairway-soft: #d6ebe2;
+  --color-linen: #f5f5ef;
   --color-card: #ffffff;
-  --color-hairline: #dce7e1;
+  --color-hairline: #dde5de;
   --color-ink: #0f172a;
   --color-muted: #475569;
-  --color-amber: #f59e0b;
-  --color-amber-dark: #b45309;
-  --color-amber-soft: #fef3c7;
-  --color-clay: #e11d48;
-  --color-clay-soft: #ffe4e6;
-  --color-sky: #2563eb;
-  --color-sky-soft: #dbeafe;
+  --color-amber: #d18a2a;
+  --color-amber-dark: #8f5612;
+  --color-amber-soft: #f7ebd0;
+  --color-clay: #c2332c;
+  --color-clay-soft: #fae2e0;
+  --color-sky: #1f5773;
+  --color-sky-soft: #d9ebf2;
 }
 
 @layer base {
@@ -38,8 +124,8 @@
     overflow-x: clip;
     background-color: var(--color-linen);
     background-image:
-      radial-gradient(circle at 12% -10%, rgba(16, 185, 129, 0.16), transparent 42%),
-      radial-gradient(circle at 92% 4%, rgba(245, 158, 11, 0.14), transparent 36%);
+      radial-gradient(circle at 12% -10%, rgba(9, 92, 68, 0.12), transparent 44%),
+      radial-gradient(circle at 92% 4%, rgba(209, 138, 42, 0.13), transparent 38%);
   }
 
   /* Focus clavier visible et cohérent partout */
@@ -73,13 +159,13 @@
   box-shadow: 0 6px 20px -10px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
-/* Dégradé signature Tee2Beer (Fairway -> 19e trou) */
+/* Dégradé signature Tee2Beer calé sur le vert Club-House du logo */
 .hero-fairway {
-  background: linear-gradient(135deg, #047857 0%, #059669 52%, #0d9488 100%);
+  background: linear-gradient(135deg, #063b2c 0%, #095c44 52%, #0d7657 100%);
 }
 
 .hero-beer {
-  background: linear-gradient(135deg, #d97706 0%, #f59e0b 60%, #fbbf24 100%);
+  background: linear-gradient(135deg, #b26f1a 0%, #d18a2a 58%, #e2a944 100%);
 }
 
 /* Scroll horizontal discret pour les cartes de score 18 trous */
@@ -91,7 +177,7 @@
   border-radius: 9999px;
 }
 .scorecard-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(5, 150, 105, 0.35);
+  background-color: rgba(9, 92, 68, 0.35);
   border-radius: 9999px;
 }
 
@@ -112,7 +198,7 @@
   border-radius: 1.25rem !important;
   padding: 0 !important;
   box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.25) !important;
-  border: 1.5px solid #dce7e1;
+  border: 1.5px solid #dde5de;
 }
 .leaflet-popup-content {
   margin: 0 !important;

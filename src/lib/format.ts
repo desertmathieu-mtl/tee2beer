@@ -247,22 +247,22 @@ export const BADGE_META: Record<BadgeCode, BadgeMetaItem> = {
     description: 'Victoire après avoir été mené de ≥ 5 coups',
   },
   house_of_cards: {
-    label: 'Château de carte',
-    shortLabel: 'Château',
+    label: 'Fébrile',
+    shortLabel: 'Fébrile',
     polarity: 'malus',
     source: 'auto',
     description: 'Avance de ≥ 5 coups perdue en cours de partie',
   },
   sniper: {
-    label: 'Machine à Pars',
-    shortLabel: 'Pars+',
+    label: 'Machine à par',
+    shortLabel: 'Machine à par',
     polarity: 'bonus',
     source: 'auto',
     description: 'Plus grand nombre de pars, birdies ou eagles',
   },
   lumberjack: {
-    label: 'Gros scores',
-    shortLabel: 'Doubles+',
+    label: 'Trou noir',
+    shortLabel: 'Trou noir',
     polarity: 'malus',
     source: 'auto',
     description: 'Plus grand nombre de gros scores (double+)',
@@ -275,8 +275,8 @@ export const BADGE_META: Record<BadgeCode, BadgeMetaItem> = {
     description: 'Jeu le plus régulier d’un trou à l’autre',
   },
   rollercoaster: {
-    label: 'Montagnes russes',
-    shortLabel: 'Grand Huit',
+    label: 'Yo-Yo',
+    shortLabel: 'Yo-Yo',
     polarity: 'malus',
     source: 'auto',
     description: 'Les plus grands écarts entre meilleur et pire trou',
@@ -289,8 +289,8 @@ export const BADGE_META: Record<BadgeCode, BadgeMetaItem> = {
     description: 'Score brut total le plus bas de la partie',
   },
   red_lantern: {
-    label: 'Lanterne rouge',
-    shortLabel: 'Lanterne',
+    label: 'Cuillère en bois',
+    shortLabel: 'Cuillère en bois',
     polarity: 'malus',
     source: 'auto',
     description: 'Score brut total le plus élevé de la partie',
@@ -303,8 +303,8 @@ export const BADGE_META: Record<BadgeCode, BadgeMetaItem> = {
     description: 'Plus grand nombre de trous gagnés seul',
   },
   duel_victim: {
-    label: 'Victime des duels',
-    shortLabel: 'Victime',
+    label: 'Jour sans',
+    shortLabel: 'Jour sans',
     polarity: 'malus',
     source: 'auto',
     description: 'Moins de trous gagnés seul sur la partie',
@@ -390,6 +390,25 @@ export const BADGE_META: Record<BadgeCode, BadgeMetaItem> = {
     description: 'Meilleur coup au putter sur les greens',
   },
 };
+
+const SEASON_TITLE_DISPLAY_OVERRIDES: Record<string, { bonus?: string; malus?: string }> = {
+  stroke: { malus: 'Cuillère en bois' },
+  match_play: { malus: 'Jour sans' },
+  remontada: { malus: 'Fébrile de la saison' },
+  precision: { bonus: 'Machine à par', malus: 'Trou noir' },
+  regularity: { malus: 'Yo-Yo de la saison' },
+};
+
+/**
+ * Harmonise les intitulés des titres de saison avec les noms de badges actuels.
+ */
+export function resolveSeasonTitleDisplay(
+  categoryCode: string,
+  polarity: BadgePolarity,
+  fallbackTitle: string
+): string {
+  return SEASON_TITLE_DISPLAY_OVERRIDES[categoryCode]?.[polarity] ?? fallbackTitle;
+}
 
 /**
  * Valide qu'une URL externe utilise strictement http:// ou https:// (protection anti-XSS).

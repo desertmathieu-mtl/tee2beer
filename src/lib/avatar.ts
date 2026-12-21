@@ -91,6 +91,46 @@ export function sanitizeAvatarConfig(raw: unknown): PlayerAvatarConfig {
   return { theme: validTheme, symbol: validSymbol };
 }
 
+export const AVATAR_CANVAS_THEMES: Record<
+  AvatarThemeId,
+  { colors: [string, string]; fg: string }
+> = {
+  beer: { colors: ['#fcd34d', '#f97316'], fg: '#0f172a' },
+  fairway: { colors: ['#34d399', '#0f766e'], fg: '#ffffff' },
+  sky: { colors: ['#38bdf8', '#4f46e5'], fg: '#ffffff' },
+  coral: { colors: ['#fb7185', '#dc2626'], fg: '#ffffff' },
+  violet: { colors: ['#a78bfa', '#4338ca'], fg: '#ffffff' },
+  slate: { colors: ['#475569', '#0f172a'], fg: '#fcd34d' },
+};
+
+const FALLBACK_THEME_ORDER: AvatarThemeId[] = [
+  'fairway',
+  'sky',
+  'beer',
+  'coral',
+  'violet',
+  'slate',
+];
+
+/**
+ * Résout l'avatar d'un joueur : utilise sa config persistée (`player.avatar_config`)
+ * si définie, sinon un thème d'initiales déterministe.
+ */
+export function resolvePlayerAvatar(
+  player?: { avatar_config?: unknown } | null,
+  fallbackIndex = 0
+): PlayerAvatarConfig {
+  if (player?.avatar_config && typeof player.avatar_config === 'object') {
+    return sanitizeAvatarConfig(player.avatar_config);
+  }
+  const theme = FALLBACK_THEME_ORDER[Math.abs(fallbackIndex) % FALLBACK_THEME_ORDER.length];
+  return { theme, symbol: 'initials' };
+}
+
+export function getAvatarSymbolEmoji(symbol: AvatarSymbolId): string | null {
+  return AVATAR_SYMBOLS.find((s) => s.id === symbol)?.emoji ?? null;
+}
+
 export function readLocalAvatar(playerId: string): PlayerAvatarConfig {
   if (typeof window === 'undefined') return DEFAULT_AVATAR_CONFIG;
   try {

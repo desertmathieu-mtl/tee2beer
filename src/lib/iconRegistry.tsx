@@ -34,10 +34,16 @@ export type IconComponent = ComponentType<
 
 export interface BadgeVisualConfig {
   icon: IconComponent;
-  /** Classes Tailwind du médaillon rond lorsqu'il est débloqué / actif */
+  /** Classes Tailwind du médaillon rond lorsqu'il est débloqué / actif (Style 2 — 3 Métaux Club-House) */
   discClass: string;
   /** Classes Tailwind de la pastille de décompte flottante (façon MisterProno) */
   pillClass: string;
+  /** Dégradé Canvas 2D (carte WhatsApp) miroir exact du médaillon */
+  canvasColors: [string, string];
+  /** Couleur de l'anneau métallique sur Canvas 2D */
+  canvasRing: string;
+  /** Couleur de l'icône SVG sur Canvas 2D */
+  canvasIconColor: string;
 }
 
 type SvgIconProps = SVGProps<SVGSVGElement>;
@@ -364,16 +370,37 @@ export const APP_ICONS = {
   highlightCategory: Sparkles,
 } as const satisfies Record<string, IconComponent>;
 
+/**
+ * Palettes Style 2 — « Médaille Frappée 3 Métaux » inspirées du logo Tee2Beer :
+ * - Vert Club-House & or laiton : trophées automatiques positifs
+ * - Or Bière & crème : coups d'éclat manuels (Big Bertha, Lucky 7, Chirurgien, Sniper)
+ * - Bordeaux Drapeau & cuivre : chambrage (manuels & automatiques)
+ */
 const AUTO_BONUS_PALETTE = {
   discClass:
-    'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700 ring-emerald-200 shadow-md shadow-emerald-500/30',
-  pillClass: 'bg-slate-900 text-emerald-200 ring-white',
+    'bg-gradient-to-br from-[#0d7657] via-[#095c44] to-[#063b2c] text-[#f7f2e1] ring-[#d0b56e] shadow-md shadow-[#063b2c]/35',
+  pillClass: 'bg-slate-900 text-amber-200 ring-white',
+  canvasColors: ['#0d7657', '#063b2c'] as [string, string],
+  canvasRing: '#d0b56e',
+  canvasIconColor: '#f7f2e1',
+} as const;
+
+const MANUAL_HIGHLIGHT_PALETTE = {
+  discClass:
+    'bg-gradient-to-br from-[#e2a944] via-[#d18a2a] to-[#8f5612] text-[#fcf7eb] ring-[#e6d6a3] shadow-md shadow-[#8f5612]/35',
+  pillClass: 'bg-slate-900 text-amber-200 ring-white',
+  canvasColors: ['#e2a944', '#8f5612'] as [string, string],
+  canvasRing: '#e6d6a3',
+  canvasIconColor: '#fcf7eb',
 } as const;
 
 const AUTO_MALUS_PALETTE = {
   discClass:
-    'bg-gradient-to-br from-rose-500 via-rose-600 to-red-700 ring-rose-200 shadow-md shadow-rose-500/30',
-  pillClass: 'bg-slate-900 text-rose-200 ring-white',
+    'bg-gradient-to-br from-[#c2332c] via-[#98231e] to-[#6e1a16] text-[#f7f2e1] ring-[#d0b56e] shadow-md shadow-[#6e1a16]/35',
+  pillClass: 'bg-slate-900 text-amber-200 ring-white',
+  canvasColors: ['#c2332c', '#6e1a16'] as [string, string],
+  canvasRing: '#d0b56e',
+  canvasIconColor: '#f7f2e1',
 } as const;
 
 /**
@@ -384,59 +411,43 @@ const AUTO_MALUS_PALETTE = {
  * garantir une identité visuelle 100 % idempotente partout dans l'application.
  */
 export const BADGE_VISUALS: Record<BadgeCode, BadgeVisualConfig> = {
-  // --- Coups d'éclat (manuels) ---
+  // --- Coups d'éclat (manuels — Or Bière) ---
   longest_drive: {
     icon: CannonDriveIcon, // 1C : Canon & boulet
-    discClass:
-      'bg-gradient-to-br from-amber-400 via-orange-500 to-amber-600 ring-amber-200 shadow-md shadow-amber-500/30',
-    pillClass: 'bg-slate-900 text-amber-300 ring-white',
+    ...MANUAL_HIGHLIGHT_PALETTE,
   },
   best_iron_7: {
     icon: IronSevenIcon, // 2B : Lame de Fer 7
-    discClass:
-      'bg-gradient-to-br from-yellow-400 via-amber-500 to-orange-500 ring-yellow-200 shadow-md shadow-amber-500/30',
-    pillClass: 'bg-slate-900 text-yellow-300 ring-white',
+    ...MANUAL_HIGHLIGHT_PALETTE,
   },
   best_approach: {
     icon: ApproachPinIcon, // 3A : Balle collée au mât
-    discClass:
-      'bg-gradient-to-br from-emerald-400 via-teal-500 to-emerald-700 ring-emerald-200 shadow-md shadow-emerald-500/30',
-    pillClass: 'bg-slate-900 text-emerald-300 ring-white',
+    ...MANUAL_HIGHLIGHT_PALETTE,
   },
   best_putter: {
     icon: PutterHoleIcon, // 4A : Putter → trou direct
-    discClass:
-      'bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 ring-sky-200 shadow-md shadow-sky-500/30',
-    pillClass: 'bg-slate-900 text-sky-200 ring-white',
+    ...MANUAL_HIGHLIGHT_PALETTE,
   },
 
-  // --- Chaos & chambrage (manuels) ---
+  // --- Chaos & chambrage (manuels — Bordeaux Cuivre) ---
   woodcutter: {
     icon: TreeRicochetIcon, // 5B : Sapin + ricochet de balle
-    discClass:
-      'bg-gradient-to-br from-rose-500 via-red-600 to-amber-700 ring-rose-200 shadow-md shadow-rose-500/30',
-    pillClass: 'bg-slate-900 text-rose-200 ring-white',
+    ...AUTO_MALUS_PALETTE,
   },
   sandbox: {
     icon: BunkerRakeIcon, // 6B : Râteau de bunker
-    discClass:
-      'bg-gradient-to-br from-orange-400 via-amber-600 to-rose-600 ring-orange-200 shadow-md shadow-orange-500/30',
-    pillClass: 'bg-slate-900 text-orange-200 ring-white',
+    ...AUTO_MALUS_PALETTE,
   },
   submarine: {
     icon: PeriscopeIcon, // 7A : Périscope hors de l'eau
-    discClass:
-      'bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700 ring-cyan-200 shadow-md shadow-cyan-500/30',
-    pillClass: 'bg-slate-900 text-cyan-200 ring-white',
+    ...AUTO_MALUS_PALETTE,
   },
   windshield_wiper: {
     icon: WindshieldWiperIcon, // 8A : Essuie-glace de pare-brise
-    discClass:
-      'bg-gradient-to-br from-fuchsia-500 via-rose-500 to-pink-600 ring-pink-200 shadow-md shadow-rose-500/30',
-    pillClass: 'bg-slate-900 text-pink-200 ring-white',
+    ...AUTO_MALUS_PALETTE,
   },
 
-  // --- Trophées automatiques (Bonus) ---
+  // --- Trophées automatiques (Vert Club-House) ---
   stroke_winner: {
     icon: APP_ICONS.strokePlay, // 9A : Couronne royale
     ...AUTO_BONUS_PALETTE,
@@ -462,7 +473,7 @@ export const BADGE_VISUALS: Record<BadgeCode, BadgeVisualConfig> = {
     ...AUTO_BONUS_PALETTE,
   },
 
-  // --- Malus automatiques ---
+  // --- Chambrage automatique (Bordeaux Cuivre) ---
   red_lantern: {
     icon: WoodenSpoonIcon, // 15B : Cuillère en bois
     ...AUTO_MALUS_PALETTE,
@@ -476,7 +487,7 @@ export const BADGE_VISUALS: Record<BadgeCode, BadgeVisualConfig> = {
     ...AUTO_MALUS_PALETTE,
   },
   lumberjack: {
-    icon: BlowupBombIcon, // 18A : Bombe (Trou explosion)
+    icon: BlowupBombIcon, // 18A : Bombe (Trou noir)
     ...AUTO_MALUS_PALETTE,
   },
   rollercoaster: {

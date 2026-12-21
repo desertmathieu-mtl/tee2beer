@@ -25,6 +25,7 @@ const playersById: Record<string, Player> = {
     must_change_password: false,
     is_guest: false,
     club_distances: null,
+    avatar_config: { theme: 'slate', symbol: 'golfer' },
   },
   'p-2': {
     id: 'p-2',
@@ -179,7 +180,9 @@ describe('buildRoundShareModel', () => {
       'Laurence',
     ]);
     expect(model.badgesByPlayer[0].badges.map((b) => b.code)).toEqual(['remontada']);
+    expect(model.badgesByPlayer[0].avatarConfig).toEqual({ theme: 'slate', symbol: 'golfer' });
     expect(model.badgesByPlayer[1].badges.map((b) => b.code)).toEqual(['house_of_cards']);
+    expect(model.badgesByPlayer[1].badges[0].label).toBe('Fébrile');
     expect(model.badgesByPlayer[2].badges.map((b) => b.code)).toEqual(['submarine']);
 
     expect(model.fileName).toBe('tee2beer-club-de-golf-saint-raphael-bleu-2026-09-14.png');

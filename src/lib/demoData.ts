@@ -28,6 +28,7 @@ export const DEMO_PLAYERS: Player[] = [
     email: 'mathieu@tee2beer.club',
     must_change_password: false,
     is_guest: false,
+    avatar_config: { theme: 'slate', symbol: 'golfer' },
     club_distances: {
       driver: 240,
       wood_3: 215,
