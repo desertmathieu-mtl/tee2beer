@@ -429,15 +429,41 @@ export function getSafeHttpUrl(url: string | null | undefined): string | null {
 }
 
 /**
- * Convertit les libellés métriques techniques (ex. "σ 0.41") en texte lisible ("Écart ±0.4").
+ * Formate proprement les métriques des titres de saison :
+ * - Convertit "σ 0.41" en "Écart ±0.4"
+ * - Remplace l'ancien libellé "château(x)" par "× Fébrile"
+ * - Résout dynamiquement les pluriels entre parenthèses (pluriel uniquement si nombre > 1)
+ * - Corrige les accords singuliers si une métrique renvoie "1 parties", "1 pars & mieux", etc.
  */
 export function formatMetricDisplay(label: string | null | undefined): string {
   if (!label) return '';
-  return label.replace(/σ\s*([0-9]+(?:[.,][0-9]+)?)/gi, (_m, rawNum: string) => {
+
+  // 1. Remplace σ technique
+  let out = label.replace(/σ\s*([0-9]+(?:[.,][0-9]+)?)/gi, (_m, rawNum: string) => {
     const num = Number(rawNum.replace(',', '.'));
     if (Number.isNaN(num)) return `Écart ±${rawNum}`;
     return `Écart ±${num.toFixed(1)}`;
   });
+
+  // 2. Retire "château" suite au renommage du badge en "Fébrile"
+  out = out.replace(/(\d+)\s+ch[aâ]teau(?:\(x\)|x)?/gi, '$1× Fébrile');
+
+  // 3. Résout les pluriels entre parenthèses selon le nombre qui précède (> 1 => pluriel)
+  out = out.replace(
+    /(\d+)\s+([a-zA-ZÀ-ÿ-]+)\((s|x|es)\)/gi,
+    (_m, rawCount: string, word: string, suffix: string) => {
+      const count = Number(rawCount);
+      return `${rawCount} ${word}${count > 1 ? suffix : ''}`;
+    }
+  );
+
+  // 4. Corrige les pluriels figés côté SQL lorsque le compteur vaut 0 ou 1
+  out = out
+    .replace(/\b([01])\s+parties\b/gi, '$1 partie')
+    .replace(/\b([01])\s+pars\s*&\s*mieux\b/gi, '$1 par & mieux')
+    .replace(/\b([01])\s+doubles\+/gi, '$1 double+');
+
+  return out;
 }
 
 /**

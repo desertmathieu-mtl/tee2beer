@@ -1056,7 +1056,7 @@ export function ScanTab({
                   )}
                   {unmappedWithScores.length > 0 && (
                     <p className="mt-2 font-semibold text-amber-800">
-                      Ligne(s) ignorée(s) :{' '}
+                      {unmappedWithScores.length > 1 ? 'Lignes ignorées' : 'Ligne ignorée'} :{' '}
                       {unmappedWithScores
                         .map((ps) => `${ps.rawName} (${ps.totalStrokes})`)
                         .join(', ')}

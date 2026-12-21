@@ -421,9 +421,9 @@ export const DEMO_SEASON_TITLES: SeasonTitle[] = [
     bonus_title: 'Roi de la Remontada',
     bonus_player_id: 'p-mathieu',
     bonus_metric: '1 remontada',
-    malus_title: 'Architecte de Château de carte',
+    malus_title: 'Fébrile de la saison',
     malus_player_id: 'p-pierre',
-    malus_metric: '1 château',
+    malus_metric: '1× Fébrile',
   },
   {
     category_code: 'drive_wood',

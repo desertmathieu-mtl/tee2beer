@@ -85,9 +85,23 @@ describe('format helpers', () => {
     expect(getSafeHttpUrl('not a url')).toBeNull();
   });
 
-  it('formats technical sigma metrics and translates common auth errors to French', () => {
+  it('formats technical sigma metrics, resolves dynamic French plurals (>1), and replaces château with Fébrile', () => {
     expect(formatMetricDisplay('σ 0.41')).toBe('Écart ±0.4');
-    expect(formatMetricDisplay('3 victoires')).toBe('3 victoires');
+    expect(formatMetricDisplay('1 victoire(s)')).toBe('1 victoire');
+    expect(formatMetricDisplay('3 victoire(s)')).toBe('3 victoires');
+    expect(formatMetricDisplay('1 dernière(s)')).toBe('1 dernière');
+    expect(formatMetricDisplay('2 dernière(s)')).toBe('2 dernières');
+    expect(formatMetricDisplay('1 titre(s) trous')).toBe('1 titre trous');
+    expect(formatMetricDisplay('13 titre(s) trous')).toBe('13 titres trous');
+    expect(formatMetricDisplay('1 remontada(s)')).toBe('1 remontada');
+    expect(formatMetricDisplay('2 remontada(s)')).toBe('2 remontadas');
+    expect(formatMetricDisplay('1 château(x)')).toBe('1× Fébrile');
+    expect(formatMetricDisplay('2 château(x)')).toBe('2× Fébrile');
+    expect(formatMetricDisplay('1 château')).toBe('1× Fébrile');
+    expect(formatMetricDisplay('1 parties • 0 avis bière')).toBe('1 partie • 0 avis bière');
+    expect(formatMetricDisplay('4 parties • 2 avis bière')).toBe('4 parties • 2 avis bière');
+    expect(formatMetricDisplay('1 pars & mieux')).toBe('1 par & mieux');
+    expect(formatMetricDisplay('1 doubles+')).toBe('1 double+');
     expect(formatAuthErrorFr('Invalid login credentials', 'Erreur')).toBe(
       'Courriel ou mot de passe incorrect.'
     );
