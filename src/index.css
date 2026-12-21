@@ -181,6 +181,38 @@
   border-radius: 9999px;
 }
 
+/* Carrousel tactile sans barre de défilement visible */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Encoches latérales style billet de départ (Tee2Beer) */
+.ticket-notch {
+  position: relative;
+}
+.ticket-notch::before,
+.ticket-notch::after {
+  content: "";
+  position: absolute;
+  top: 56%;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background-color: var(--color-linen);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.ticket-notch::before {
+  left: -7px;
+}
+.ticket-notch::after {
+  right: -7px;
+}
+
 .safe-top {
   padding-top: max(0.5rem, env(safe-area-inset-top));
 }

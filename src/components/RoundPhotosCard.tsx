@@ -1,5 +1,16 @@
-import { useRef, useState } from 'react';
-import { Camera, CheckCircle2, ImagePlus, Loader2, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Camera,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Expand,
+  ImagePlus,
+  Loader2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { Player, RoundPhoto } from '../lib/database.types';
 import { formatFileSizeFr, MAX_PHOTOS_PER_ROUND } from '../lib/photoOptimize';
 import type { PhotoUploadSummary } from '../hooks/useRoundSocial';
@@ -26,8 +37,10 @@ function formatPhotoDate(iso: string): string {
 }
 
 /**
- * Galerie photo d'une partie — rendu 100 % inline (zéro modale).
- * Compresse automatiquement chaque photo en WebP/JPEG avant envoi pour économiser l'espace.
+ * Galerie photo d'une partie avec visionneuse quasi plein écran (lightbox) :
+ * - Clic/tap sur une photo → modale immersive avec navigation Précédente / Suivante,
+ *   raccourcis clavier (← / → / Échap), swipe tactile mobile et bandeau de miniatures.
+ * - Compresse automatiquement chaque photo en WebP/JPEG avant envoi pour économiser l'espace.
  */
 export function RoundPhotosCard({
   photos,
@@ -41,7 +54,10 @@ export function RoundPhotosCard({
   onSelectPlayer,
 }: RoundPhotosCardProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [expandedPhotoId, setExpandedPhotoId] = useState<string | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
   const [captionDraft, setCaptionDraft] = useState('');
   const [composerOpen, setComposerOpen] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -49,10 +65,79 @@ export function RoundPhotosCard({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const expandedPhoto = expandedPhotoId
-    ? photos.find((p) => p.id === expandedPhotoId) ?? null
-    : null;
+  const activeIndex = activePhotoId ? photos.findIndex((p) => p.id === activePhotoId) : -1;
+  const activePhoto = activeIndex >= 0 ? photos[activeIndex] : null;
+  const hasMultiplePhotos = photos.length > 1;
   const canAddMore = Boolean(currentPlayerId) && photos.length < MAX_PHOTOS_PER_ROUND;
+
+  const closeLightbox = useCallback(() => {
+    setActivePhotoId(null);
+    setConfirmDeleteId(null);
+  }, []);
+
+  const goToPrevious = useCallback(() => {
+    if (photos.length <= 1 || activeIndex < 0) return;
+    const prevIdx = (activeIndex - 1 + photos.length) % photos.length;
+    setActivePhotoId(photos[prevIdx].id);
+    setConfirmDeleteId(null);
+  }, [activeIndex, photos]);
+
+  const goToNext = useCallback(() => {
+    if (photos.length <= 1 || activeIndex < 0) return;
+    const nextIdx = (activeIndex + 1) % photos.length;
+    setActivePhotoId(photos[nextIdx].id);
+    setConfirmDeleteId(null);
+  }, [activeIndex, photos]);
+
+  // Verrouille le scroll de la page et gère le clavier (Échap, ←, →) lorsque la visionneuse est ouverte
+  useEffect(() => {
+    if (!activePhoto) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeLightbox();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goToNext();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goToPrevious();
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activePhoto, closeLightbox, goToNext, goToPrevious]);
+
+  function handleTouchStart(e: React.TouchEvent) {
+    if (!hasMultiplePhotos || e.touches.length !== 1) return;
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  }
+
+  function handleTouchEnd(e: React.TouchEvent) {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || !hasMultiplePhotos || e.changedTouches.length === 0) return;
+
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    // Déclenche le changement de photo uniquement sur un swipe franchement horizontal
+    if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0) goToNext();
+      else goToPrevious();
+    }
+  }
 
   async function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -81,13 +166,241 @@ export function RoundPhotosCard({
   async function handleDelete(photo: RoundPhoto) {
     setDeletingId(photo.id);
     try {
+      const remaining = photos.filter((p) => p.id !== photo.id);
+      const currentIdx = photos.findIndex((p) => p.id === photo.id);
       await onDeletePhoto(photo);
-      if (expandedPhotoId === photo.id) setExpandedPhotoId(null);
+      if (activePhotoId === photo.id) {
+        if (remaining.length === 0) {
+          setActivePhotoId(null);
+        } else {
+          const nextPhoto = remaining[Math.min(currentIdx, remaining.length - 1)];
+          setActivePhotoId(nextPhoto.id);
+        }
+      }
       setConfirmDeleteId(null);
     } finally {
       setDeletingId(null);
     }
   }
+
+  const lightboxModal =
+    activePhoto && typeof document !== 'undefined'
+      ? createPortal(
+          (() => {
+            const author = playersById[activePhoto.player_id];
+            const canDelete =
+              currentPlayerId === activePhoto.player_id || isCurrentUserOwner;
+            const formatLabel = activePhoto.mime_type === 'image/webp' ? 'WebP' : 'JPEG';
+
+            return (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Visionneuse photo de la partie"
+                data-testid="round-photo-lightbox"
+                onClick={closeLightbox}
+                className="safe-top safe-bottom fixed inset-0 z-[100] flex flex-col justify-between bg-slate-950/92 p-3 text-white backdrop-blur-md sm:p-5"
+              >
+                {/* Barre supérieure : compteur + auteur + actions */}
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      data-testid="lightbox-counter"
+                      className="score-mono shrink-0 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-extrabold text-[#f7f2e1]"
+                    >
+                      {activeIndex + 1} / {photos.length}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-white">
+                        {author && onSelectPlayer ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeLightbox();
+                              onSelectPlayer(author.id);
+                            }}
+                            className="underline decoration-[#d0b56e]/70 underline-offset-2 hover:text-[#f7f2e1]"
+                          >
+                            {author.display_name}
+                          </button>
+                        ) : (
+                          author?.display_name ?? 'Membre'
+                        )}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-300">
+                        {formatPhotoDate(activePhoto.created_at)}
+                        {' · '}
+                        <span className="score-mono">
+                          {formatFileSizeFr(activePhoto.size_bytes)} {formatLabel}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {canDelete &&
+                      (confirmDeleteId === activePhoto.id ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-[44px] rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-bold text-white hover:bg-white/20"
+                          >
+                            Annuler
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingId === activePhoto.id}
+                            onClick={() => void handleDelete(activePhoto)}
+                            className="min-h-[44px] rounded-xl bg-rose-600 px-3.5 text-xs font-extrabold text-white shadow hover:bg-rose-500 disabled:opacity-60"
+                          >
+                            {deletingId === activePhoto.id ? 'Suppression…' : 'Confirmer'}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(activePhoto.id)}
+                          aria-label="Supprimer cette photo"
+                          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/10 text-rose-300 transition hover:bg-rose-600 hover:text-white"
+                        >
+                          <Trash2 className="h-4.5 w-4.5" />
+                        </button>
+                      ))}
+
+                    <button
+                      ref={closeButtonRef}
+                      type="button"
+                      data-testid="lightbox-close-btn"
+                      onClick={closeLightbox}
+                      aria-label="Fermer la photo"
+                      className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-white/12 text-white transition hover:bg-white/25"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Zone centrale quasi plein écran avec flèches & swipe */}
+                <div
+                  onTouchStart={handleTouchStart}
+                  onTouchEnd={handleTouchEnd}
+                  className="relative mx-auto my-2 flex min-h-0 w-full max-w-6xl flex-1 items-center justify-center"
+                >
+                  {hasMultiplePhotos && (
+                    <button
+                      type="button"
+                      data-testid="lightbox-prev-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        goToPrevious();
+                      }}
+                      aria-label="Photo précédente"
+                      className="absolute left-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-slate-950/65 text-white shadow-lg backdrop-blur-xs transition hover:bg-slate-900 sm:left-2 sm:h-12 sm:w-12"
+                    >
+                      <ChevronLeft className="h-6 w-6" />
+                    </button>
+                  )}
+
+                  <div className="flex h-full w-full items-center justify-center px-1 sm:px-14">
+                    {activePhoto.signed_url ? (
+                      <img
+                        src={activePhoto.signed_url}
+                        alt={activePhoto.caption ?? 'Photo souvenir de la partie'}
+                        width={activePhoto.width ?? undefined}
+                        height={activePhoto.height ?? undefined}
+                        onClick={(e) => e.stopPropagation()}
+                        className="h-auto w-auto max-h-[74dvh] max-w-[92vw] rounded-2xl object-contain shadow-2xl sm:max-h-[80dvh] sm:max-w-[86vw]"
+                      />
+                    ) : (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex h-52 w-72 items-center justify-center rounded-2xl bg-white/10 text-xs text-slate-300"
+                      >
+                        Aperçu indisponible
+                      </div>
+                    )}
+                  </div>
+
+                  {hasMultiplePhotos && (
+                    <button
+                      type="button"
+                      data-testid="lightbox-next-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        goToNext();
+                      }}
+                      aria-label="Photo suivante"
+                      className="absolute right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-slate-950/65 text-white shadow-lg backdrop-blur-xs transition hover:bg-slate-900 sm:right-2 sm:h-12 sm:w-12"
+                    >
+                      <ChevronRight className="h-6 w-6" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Pied de modale : légende + bandeau de miniatures si plusieurs photos */}
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="mx-auto flex w-full max-w-4xl flex-col items-center gap-2.5"
+                >
+                  {activePhoto.caption && (
+                    <p
+                      data-testid="lightbox-caption"
+                      className="max-w-2xl break-words text-center text-xs font-semibold text-white/95 sm:text-sm"
+                    >
+                      {activePhoto.caption}
+                    </p>
+                  )}
+
+                  {hasMultiplePhotos && (
+                    <div
+                      aria-label="Sélectionner une photo"
+                      className="flex max-w-full items-center gap-2 overflow-x-auto px-1 py-1"
+                    >
+                      {photos.map((thumb, idx) => {
+                        const isCurrent = thumb.id === activePhoto.id;
+                        return (
+                          <button
+                            key={thumb.id}
+                            type="button"
+                            aria-label={`Afficher la photo ${idx + 1}`}
+                            aria-current={isCurrent ? 'true' : undefined}
+                            onClick={() => {
+                              setActivePhotoId(thumb.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className={`relative h-12 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition ${
+                              isCurrent
+                                ? 'border-[#d0b56e] opacity-100 ring-2 ring-[#d0b56e]/50'
+                                : 'border-white/20 opacity-60 hover:opacity-95'
+                            }`}
+                          >
+                            {thumb.signed_url ? (
+                              <img
+                                src={thumb.signed_url}
+                                alt=""
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-full w-full items-center justify-center bg-white/10 text-[10px]">
+                                {idx + 1}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })(),
+          document.body
+        )
+      : null;
 
   return (
     <section
@@ -129,7 +442,7 @@ export function RoundPhotosCard({
         )}
       </div>
 
-      {/* Zone d'ajout inline (zéro modale) */}
+      {/* Zone d'ajout inline */}
       {composerOpen && canAddMore && (
         <div className="space-y-2.5 rounded-2xl border border-emerald-200/90 bg-white p-3">
           <label className="block">
@@ -199,113 +512,7 @@ export function RoundPhotosCard({
         </p>
       )}
 
-      {/* Aperçu agrandi INLINE (zéro modale) */}
-      {expandedPhoto && (() => {
-        const author = playersById[expandedPhoto.player_id];
-        const canDelete =
-          currentPlayerId === expandedPhoto.player_id || isCurrentUserOwner;
-        const formatLabel = expandedPhoto.mime_type === 'image/webp' ? 'WebP' : 'JPEG';
-
-        return (
-          <div
-            data-testid="expanded-round-photo"
-            className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-xs"
-          >
-            <div className="relative bg-slate-900/5">
-              {expandedPhoto.signed_url ? (
-                <img
-                  src={expandedPhoto.signed_url}
-                  alt={expandedPhoto.caption ?? 'Photo souvenir de la partie'}
-                  className="max-h-[420px] w-full object-contain bg-slate-950/5"
-                />
-              ) : (
-                <div className="flex h-48 items-center justify-center text-xs text-[var(--color-muted)]">
-                  Aperçu indisponible
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setExpandedPhotoId(null);
-                  setConfirmDeleteId(null);
-                }}
-                aria-label="Fermer l'aperçu photo"
-                className="absolute right-2.5 top-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/75 text-white shadow-sm backdrop-blur-xs transition hover:bg-slate-900"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5">
-              <div className="min-w-0 flex-1">
-                {expandedPhoto.caption && (
-                  <p className="break-words text-xs font-bold text-[var(--color-ink)]">
-                    {expandedPhoto.caption}
-                  </p>
-                )}
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-[var(--color-muted)]">
-                  <span>Par</span>
-                  {author && onSelectPlayer ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectPlayer(author.id)}
-                      className="font-bold text-emerald-800 underline decoration-emerald-400/70 underline-offset-2 hover:text-emerald-600"
-                    >
-                      {author.display_name}
-                    </button>
-                  ) : (
-                    <span className="font-bold text-[var(--color-ink)]">
-                      {author?.display_name ?? 'Membre'}
-                    </span>
-                  )}
-                  <span>•</span>
-                  <span>{formatPhotoDate(expandedPhoto.created_at)}</span>
-                  <span>•</span>
-                  <span className="score-mono">
-                    {formatFileSizeFr(expandedPhoto.size_bytes)} · {formatLabel}
-                  </span>
-                </p>
-              </div>
-
-              {canDelete && (
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {confirmDeleteId === expandedPhoto.id ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="min-h-[36px] rounded-xl border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[var(--color-muted)]"
-                      >
-                        Annuler
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deletingId === expandedPhoto.id}
-                        onClick={() => void handleDelete(expandedPhoto)}
-                        className="min-h-[36px] rounded-xl bg-rose-600 px-3 text-[11px] font-extrabold text-white disabled:opacity-60"
-                      >
-                        {deletingId === expandedPhoto.id ? 'Suppression…' : 'Supprimer'}
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(expandedPhoto.id)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Supprimer
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Grille de vignettes */}
+      {/* Grille de vignettes cliquables → ouvre la visionneuse quasi plein écran */}
       {loading ? (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {[0, 1].map((idx) => (
@@ -326,23 +533,19 @@ export function RoundPhotosCard({
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {photos.map((photo) => {
+          {photos.map((photo, idx) => {
             const author = playersById[photo.player_id];
-            const isExpanded = expandedPhotoId === photo.id;
             return (
               <button
                 key={photo.id}
                 type="button"
-                aria-pressed={isExpanded}
+                data-testid={`round-photo-thumb-${idx}`}
+                aria-label={`Ouvrir en grand : ${photo.caption ?? `Photo ${idx + 1} de ${author?.display_name ?? 'la partie'}`}`}
                 onClick={() => {
                   setConfirmDeleteId(null);
-                  setExpandedPhotoId((prev) => (prev === photo.id ? null : photo.id));
+                  setActivePhotoId(photo.id);
                 }}
-                className={`group relative aspect-[4/3] overflow-hidden rounded-2xl border bg-slate-100 text-left transition ${
-                  isExpanded
-                    ? 'border-emerald-500 ring-2 ring-emerald-400/70'
-                    : 'border-[var(--color-hairline)] hover:border-emerald-300'
-                }`}
+                className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-[var(--color-hairline)] bg-slate-100 text-left transition hover:border-emerald-400"
               >
                 {photo.signed_url ? (
                   <img
@@ -356,6 +559,13 @@ export function RoundPhotosCard({
                     Photo
                   </div>
                 )}
+
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/55 text-white opacity-85 backdrop-blur-xs transition group-hover:opacity-100"
+                >
+                  <Expand className="h-3.5 w-3.5" />
+                </span>
 
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 via-slate-950/35 to-transparent px-2.5 pb-2 pt-6">
                   {photo.caption && (
@@ -372,6 +582,8 @@ export function RoundPhotosCard({
           })}
         </div>
       )}
+
+      {lightboxModal}
     </section>
   );
 }

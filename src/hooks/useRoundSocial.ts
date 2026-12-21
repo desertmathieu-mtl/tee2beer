@@ -24,7 +24,7 @@ interface DemoSocialStoreEntry {
 const DEMO_GOLF_PHOTO_SVG =
   "data:image/svg+xml;utf8," +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+    `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
       <defs>
         <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#0ea5e9"/>
@@ -49,6 +49,26 @@ const DEMO_GOLF_PHOTO_SVG =
     </svg>`
   );
 
+const DEMO_CLUBHOUSE_PHOTO_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+      <defs>
+        <linearGradient id="sunset" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#063b2c"/>
+          <stop offset="55%" stop-color="#095c44"/>
+          <stop offset="100%" stop-color="#d18a2a"/>
+        </linearGradient>
+      </defs>
+      <rect width="800" height="600" fill="url(#sunset)"/>
+      <circle cx="400" cy="260" r="130" fill="#d0b56e" opacity="0.22"/>
+      <rect x="330" y="210" width="140" height="175" rx="18" fill="#d18a2a" stroke="#f7f2e1" stroke-width="6"/>
+      <path d="M470 245 H510 C530 245 530 345 510 345 H470" fill="none" stroke="#f7f2e1" stroke-width="14" stroke-linejoin="round"/>
+      <path d="M318 220 C315 182 350 165 378 184 C398 160 442 162 456 186 C485 180 492 212 472 228 Z" fill="#f7f2e1"/>
+      <text x="48" y="545" font-family="system-ui,sans-serif" font-size="26" font-weight="800" fill="#f7f2e1">19e trou — La tournée de Pierre</text>
+    </svg>`
+  );
+
 const demoStore = new Map<string, DemoSocialStoreEntry>([
   [
     'r-2026-09-14',
@@ -67,7 +87,7 @@ const demoStore = new Map<string, DemoSocialStoreEntry>([
           round_id: 'r-2026-09-14',
           group_id: 'g-dimanche',
           player_id: 'p-mathieu',
-          body: 'Merci pour le Château de carte Pierre, la Remontada fait tellement plaisir sur le 18 !',
+          body: 'Merci pour le Fébrile Pierre, la Remontada fait tellement plaisir sur le 18 !',
           created_at: '2026-09-14T21:24:00Z',
         },
       ],
@@ -92,6 +112,20 @@ const demoStore = new Map<string, DemoSocialStoreEntry>([
           mime_type: 'image/webp',
           created_at: '2026-09-14T20:42:00Z',
           signed_url: DEMO_GOLF_PHOTO_SVG,
+        },
+        {
+          id: 'demo-p-2',
+          round_id: 'r-2026-09-14',
+          group_id: 'g-dimanche',
+          player_id: 'p-pierre',
+          storage_path: 'g-dimanche/r-2026-09-14/demo-19.webp',
+          caption: 'La tournée au 19e trou après la Remontada',
+          width: 1280,
+          height: 960,
+          size_bytes: 82944,
+          mime_type: 'image/webp',
+          created_at: '2026-09-14T21:10:00Z',
+          signed_url: DEMO_CLUBHOUSE_PHOTO_SVG,
         },
       ],
     },

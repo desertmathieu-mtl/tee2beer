@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Calendar, ChevronRight, Plus } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type {
   Course,
   Hole,
@@ -10,14 +10,28 @@ import type {
   RoundScore,
 } from '../../lib/database.types';
 import type { SaveRoundPayload } from '../../hooks/useTee2BeerData';
+import { resolvePlayerAvatar } from '../../lib/avatar';
 import { formatDateFr } from '../../lib/format';
 import { APP_ICONS } from '../../lib/iconRegistry';
+import { computeStrokeWinnerDiffVsSecond, formatSignedDiff } from '../../lib/roundHighlights';
+import {
+  buildCalendarMonths,
+  formatFullMonthFr,
+  formatShortDayMonthFr,
+  formatShortMonthFr,
+  parseIsoDay,
+} from '../../lib/roundsCalendar';
 import { scrollPageToTop } from '../../lib/scroll';
+import { PlayerAvatar } from '../../components/PlayerAvatar';
 import { RoundDetailSheet } from './RoundDetailSheet';
 import { RoundEditorModal } from './RoundEditorModal';
 
 const StrokePlayIcon = APP_ICONS.strokePlay;
+const MatchPlayIcon = APP_ICONS.matchPlay;
 const RoundsFlagIcon = APP_ICONS.navRounds;
+
+const WEEKDAYS_FR = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+const RECENT_TICKETS_LIMIT = 5;
 
 interface RoundsTabProps {
   groupName: string;
@@ -85,6 +99,8 @@ export function RoundsTab({
   const [selectedRoundId, setSelectedRoundId] = useState<string | null>(initialRoundId ?? null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingRound, setEditingRound] = useState<Round | null>(null);
+  const [activeMonthKey, setActiveMonthKey] = useState<string | null>(null);
+  const [selectedCalDay, setSelectedCalDay] = useState<number | null>(null);
 
   useEffect(() => {
     if (!initialRoundId) return;
@@ -113,6 +129,43 @@ export function RoundsTab({
     if (selectedSeason === 0) return rounds;
     return rounds.filter((r) => Number(r.played_on.slice(0, 4)) === selectedSeason);
   }, [rounds, selectedSeason]);
+
+  const calendarMonths = useMemo(() => buildCalendarMonths(filteredRounds), [filteredRounds]);
+
+  // Mois actif courant : retombe automatiquement sur le mois le plus récent si le filtre saison change
+  const activeMonthIndex = useMemo(() => {
+    if (calendarMonths.length === 0) return -1;
+    if (!activeMonthKey) return 0;
+    const found = calendarMonths.findIndex((m) => m.key === activeMonthKey);
+    return found >= 0 ? found : 0;
+  }, [calendarMonths, activeMonthKey]);
+
+  const activeMonth = activeMonthIndex >= 0 ? calendarMonths[activeMonthIndex] : null;
+
+  // Jour sélectionné dans le mois actif : par défaut le jour le plus récent joué ce mois-là
+  const effectiveCalDay = useMemo(() => {
+    if (!activeMonth) return null;
+    if (selectedCalDay !== null && activeMonth.roundsByDay.has(selectedCalDay)) {
+      return selectedCalDay;
+    }
+    const latestInMonth = activeMonth.rounds[0];
+    return latestInMonth ? parseIsoDay(latestInMonth.played_on) : null;
+  }, [activeMonth, selectedCalDay]);
+
+  const selectedDayRounds = useMemo(() => {
+    if (!activeMonth || effectiveCalDay === null) return [];
+    return activeMonth.roundsByDay.get(effectiveCalDay) ?? [];
+  }, [activeMonth, effectiveCalDay]);
+
+  const hasMultipleYearsInCalendar = useMemo(() => {
+    const yrs = new Set(calendarMonths.map((m) => m.year));
+    return yrs.size > 1;
+  }, [calendarMonths]);
+
+  const recentRounds = useMemo(
+    () => filteredRounds.slice(0, RECENT_TICKETS_LIMIT),
+    [filteredRounds]
+  );
 
   const roundPlayersMap = useMemo(() => {
     const map = new Map<string, RoundPlayer[]>();
@@ -187,6 +240,37 @@ export function RoundsTab({
     setEditorOpen(true);
   }
 
+  function openRoundDetail(roundId: string) {
+    setEditorOpen(false);
+    setSelectedRoundId(roundId);
+    scrollPageToTop();
+  }
+
+  function selectCalendarMonth(monthKey: string) {
+    setActiveMonthKey(monthKey);
+    const bucket = calendarMonths.find((m) => m.key === monthKey);
+    setSelectedCalDay(bucket?.rounds[0] ? parseIsoDay(bucket.rounds[0].played_on) : null);
+  }
+
+  function getStrokeSummary(round: Round): {
+    winner: Player | null;
+    scoreLabel: string | null;
+  } {
+    const winner = round.stroke_winner_id ? playersById[round.stroke_winner_id] ?? null : null;
+    const participants = roundPlayersMap.get(round.id) ?? [];
+    const winnerEntry = round.stroke_winner_id
+      ? participants.find((p) => p.player_id === round.stroke_winner_id) ?? participants[0]
+      : participants[0];
+    if (!winnerEntry) return { winner, scoreLabel: null };
+
+    const diff = computeStrokeWinnerDiffVsSecond(participants, round.stroke_winner_id);
+    const scoreLabel =
+      diff !== null && diff !== 0
+        ? `${winnerEntry.total_strokes} (${formatSignedDiff(diff)})`
+        : String(winnerEntry.total_strokes);
+    return { winner, scoreLabel };
+  }
+
   // Vue éditeur dédiée pleine largeur (Mobile & Desktop — zéro modale, zéro double scroll)
   if (editorOpen) {
     return (
@@ -255,6 +339,15 @@ export function RoundsTab({
     );
   }
 
+  // Navigation mois précédent (plus ancien = index + 1) / suivant (plus récent = index - 1)
+  const olderMonth =
+    activeMonthIndex >= 0 && activeMonthIndex < calendarMonths.length - 1
+      ? calendarMonths[activeMonthIndex + 1]
+      : null;
+  const newerMonth = activeMonthIndex > 0 ? calendarMonths[activeMonthIndex - 1] : null;
+  const monthBoss =
+    activeMonth?.topWinnerId ? playersById[activeMonth.topWinnerId] ?? null : null;
+
   return (
     <section className="space-y-5">
       {/* Bannière Hero compacte */}
@@ -284,14 +377,18 @@ export function RoundsTab({
 
         {/* Filtres de saison intégrés */}
         {seasons.length > 1 && (
-          <div className="relative mt-3.5 flex gap-1.5 overflow-x-auto pb-0.5">
+          <div className="no-scrollbar relative mt-3.5 flex gap-1.5 overflow-x-auto pb-0.5">
             {seasons.map((yr) => {
               const active = selectedSeason === yr;
               return (
                 <button
                   key={yr}
                   type="button"
-                  onClick={() => setSelectedSeason(yr)}
+                  onClick={() => {
+                    setSelectedSeason(yr);
+                    setActiveMonthKey(null);
+                    setSelectedCalDay(null);
+                  }}
                   className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-xs font-extrabold transition sm:min-h-[44px] sm:px-4 ${
                     active
                       ? 'bg-white text-emerald-800 shadow-xs'
@@ -306,7 +403,6 @@ export function RoundsTab({
         )}
       </header>
 
-      {/* Grille responsive pleine largeur (1 col mobile, 2 cols tablette, 3 cols desktop) */}
       {filteredRounds.length === 0 ? (
         <div className="fun-card rounded-3xl border-dashed p-8 text-center">
           <RoundsFlagIcon className="mx-auto h-9 w-9 text-emerald-500/60" />
@@ -318,54 +414,413 @@ export function RoundsTab({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {filteredRounds.map((round) => {
-            const course = coursesById[round.course_id];
-            const winnerName = round.stroke_winner_id
-              ? playersById[round.stroke_winner_id]?.display_name ?? null
-              : null;
+        <>
+          {/* 1. CARROUSEL BILLETS DE DÉPART — Dernières parties */}
+          <div className="space-y-2.5" data-testid="recent-rounds-carousel">
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-emerald-800 sm:text-sm">
+                {recentRounds.length > 1
+                  ? `${recentRounds.length} dernières parties`
+                  : 'Dernière partie'}
+              </h2>
+              {recentRounds.length > 1 && (
+                <span className="text-[11px] font-bold text-[var(--color-muted)] xl:hidden">
+                  Glisse →
+                </span>
+              )}
+            </div>
 
-            return (
-              <button
-                key={round.id}
-                type="button"
-                onClick={() => {
-                  setEditorOpen(false);
-                  setSelectedRoundId(round.id);
-                  scrollPageToTop();
-                }}
-                className="fun-card flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition hover:border-emerald-300 active:scale-[0.995]"
-              >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <h2 className="truncate font-display text-sm font-extrabold text-[var(--color-ink)] sm:text-base">
-                      {course?.name ?? 'Parcours inconnu'}
+            <div className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 xl:grid xl:grid-cols-5 xl:overflow-visible">
+              {recentRounds.map((round, idx) => {
+                const course = coursesById[round.course_id];
+                const { winner, scoreLabel } = getStrokeSummary(round);
+                const isLatest = idx === 0;
+
+                return (
+                  <button
+                    key={round.id}
+                    type="button"
+                    data-testid={`round-ticket-${idx}`}
+                    onClick={() => openRoundDetail(round.id)}
+                    className={`ticket-notch flex w-[238px] shrink-0 snap-start flex-col justify-between rounded-2xl border p-3.5 text-left transition active:scale-[0.98] sm:w-[258px] xl:w-auto ${
+                      isLatest
+                        ? 'hero-fairway border-[#d0b56e]/55 text-white shadow-md hover:brightness-105'
+                        : 'fun-card border-[var(--color-hairline)] text-[var(--color-ink)] hover:border-[#d0b56e]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[10px] font-extrabold uppercase tracking-wider ${
+                            isLatest ? 'text-[#f7ecc4]' : 'text-emerald-700'
+                          }`}
+                        >
+                          {isLatest ? '★ ' : ''}
+                          {formatShortDayMonthFr(round.played_on)}
+                        </span>
+                        <span
+                          className={`score-mono rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            isLatest
+                              ? 'bg-white/15 text-[#f7f2e1]'
+                              : 'bg-emerald-50 text-emerald-800'
+                          }`}
+                        >
+                          {round.holes_played}T
+                        </span>
+                      </div>
+
+                      <h3 className="mt-1.5 truncate font-display text-sm font-extrabold leading-snug sm:text-[15px]">
+                        {course?.name ?? 'Parcours inconnu'}
+                      </h3>
+                    </div>
+
+                    <div>
+                      <div
+                        className={`my-2.5 border-t border-dashed ${
+                          isLatest ? 'border-white/25' : 'border-slate-200'
+                        }`}
+                      />
+
+                      <div className="flex items-center justify-between gap-2">
+                        {winner ? (
+                          <div className="flex min-w-0 items-center gap-2">
+                            <PlayerAvatar
+                              name={winner.display_name}
+                              config={resolvePlayerAvatar(winner, idx)}
+                              size="xs"
+                              className="h-7 w-7 text-[10px] ring-2 ring-white/80"
+                            />
+                            <span className="truncate text-xs font-extrabold">
+                              {winner.display_name}
+                            </span>
+                          </div>
+                        ) : (
+                          <span
+                            className={`text-xs font-semibold ${
+                              isLatest ? 'text-emerald-100' : 'text-[var(--color-muted)]'
+                            }`}
+                          >
+                            Voir la carte
+                          </span>
+                        )}
+
+                        {scoreLabel && (
+                          <span
+                            className={`score-mono shrink-0 text-xs font-extrabold ${
+                              isLatest ? 'text-[#f7ecc4]' : 'text-amber-700'
+                            }`}
+                          >
+                            {scoreLabel}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. CALENDRIER INTERACTIF DE SAISON */}
+          {activeMonth && (
+            <div
+              data-testid="rounds-season-calendar"
+              className="fun-card rounded-3xl p-4 sm:p-5"
+            >
+              {/* En-tête du calendrier + navigation mois */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+                    <Calendar className="h-4.5 w-4.5" />
+                  </span>
+                  <div>
+                    <h2
+                      data-testid="calendar-month-title"
+                      className="font-display text-base font-extrabold text-[var(--color-ink)] sm:text-lg"
+                    >
+                      {formatFullMonthFr(activeMonth.year, activeMonth.monthIndex)}
                     </h2>
-                    <span className="score-mono shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                      {round.holes_played}T
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[var(--color-muted)]">
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5 text-emerald-600" />
-                      {formatDateFr(round.played_on)}
-                    </span>
-
-                    {winnerName && (
-                      <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-extrabold text-amber-900 ring-1 ring-amber-200/80">
-                        <StrokePlayIcon className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                        <span className="truncate">{winnerName}</span>
-                      </span>
-                    )}
+                    <p className="text-[11px] font-semibold text-[var(--color-muted)]">
+                      {activeMonth.rounds.length}{' '}
+                      {activeMonth.rounds.length > 1 ? 'parties jouées' : 'partie jouée'}
+                      {monthBoss ? ` • Boss : ${monthBoss.display_name}` : ''}
+                    </p>
                   </div>
                 </div>
 
-                <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-muted)]" />
-              </button>
-            );
-          })}
-        </div>
+                {calendarMonths.length > 1 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="calendar-older-month-btn"
+                      disabled={!olderMonth}
+                      onClick={() => olderMonth && selectCalendarMonth(olderMonth.key)}
+                      aria-label="Mois précédent"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-hairline)] bg-[#fafaf8] text-[var(--color-ink)] transition hover:border-emerald-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="calendar-newer-month-btn"
+                      disabled={!newerMonth}
+                      onClick={() => newerMonth && selectCalendarMonth(newerMonth.key)}
+                      aria-label="Mois suivant"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-hairline)] bg-[#fafaf8] text-[var(--color-ink)] transition hover:border-emerald-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-35"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Pilules de raccourci vers tous les mois contenant des parties */}
+              {calendarMonths.length > 1 && (
+                <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-0.5">
+                  {calendarMonths.map((bucket) => {
+                    const isCurrent = bucket.key === activeMonth.key;
+                    return (
+                      <button
+                        key={bucket.key}
+                        type="button"
+                        data-testid={`calendar-month-pill-${bucket.key}`}
+                        onClick={() => selectCalendarMonth(bucket.key)}
+                        className={`min-h-[36px] shrink-0 rounded-full px-3 text-xs font-extrabold transition ${
+                          isCurrent
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'bg-[var(--color-linen)] text-[var(--color-muted)] hover:bg-emerald-50 hover:text-emerald-800'
+                        }`}
+                      >
+                        {formatShortMonthFr(
+                          bucket.year,
+                          bucket.monthIndex,
+                          hasMultipleYearsInCalendar
+                        )}
+                        <span
+                          className={`score-mono ml-1.5 text-[10px] ${
+                            isCurrent ? 'text-emerald-100' : 'text-slate-400'
+                          }`}
+                        >
+                          {bucket.rounds.length}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Corps responsive : Calendrier à gauche + Aperçu du jour / mois à droite sur Desktop */}
+              <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start lg:gap-6">
+                {/* Grille mensuelle L -> D */}
+                <div className="space-y-2.5 lg:col-span-7">
+                  <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    {WEEKDAYS_FR.map((dayLabel, i) => (
+                      <span key={`${dayLabel}-${i}`}>{dayLabel}</span>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                    {Array.from({ length: activeMonth.mondayOffset }).map((_, idx) => (
+                      <div key={`pad-${idx}`} className="h-10 sm:h-11" aria-hidden="true" />
+                    ))}
+
+                    {Array.from({ length: activeMonth.daysInMonth }).map((_, idx) => {
+                      const day = idx + 1;
+                      const dayRounds = activeMonth.roundsByDay.get(day);
+                      if (!dayRounds || dayRounds.length === 0) {
+                        return (
+                          <div
+                            key={day}
+                            className="flex h-10 items-center justify-center text-xs font-medium text-slate-400 sm:h-11"
+                          >
+                            {day}
+                          </div>
+                        );
+                      }
+
+                      const isSelected = effectiveCalDay === day;
+                      const currentPlayerWon =
+                        Boolean(currentPlayerId) &&
+                        dayRounds.some((r) => r.stroke_winner_id === currentPlayerId);
+                      const multiCount = dayRounds.length;
+
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          data-testid={`calendar-day-${day}`}
+                          aria-pressed={isSelected}
+                          aria-label={`${day} ${formatFullMonthFr(activeMonth.year, activeMonth.monthIndex)} — ${multiCount} ${multiCount > 1 ? 'parties' : 'partie'}`}
+                          onClick={() => setSelectedCalDay(day)}
+                          className={`relative flex h-10 w-full flex-col items-center justify-center rounded-xl font-mono text-xs font-extrabold transition sm:h-11 ${
+                            isSelected
+                              ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-[#d0b56e]'
+                              : currentPlayerWon
+                                ? 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200'
+                                : 'bg-amber-100 text-amber-900 hover:bg-amber-200'
+                          }`}
+                        >
+                          <span className="leading-none">{day}</span>
+                          <span className="mt-1 flex items-center gap-0.5">
+                            {Array.from({ length: Math.min(multiCount, 3) }).map((__, dotIdx) => (
+                              <span
+                                key={dotIdx}
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  isSelected
+                                    ? 'bg-[#f7ecc4]'
+                                    : currentPlayerWon
+                                      ? 'bg-emerald-600'
+                                      : 'bg-amber-600'
+                                }`}
+                              />
+                            ))}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Légende compacte */}
+                  <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-1 text-[11px] font-bold text-[var(--color-muted)]">
+                    {currentPlayerId && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+                        Ta victoire
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                      {currentPlayerId ? 'Autre vainqueur' : 'Jour joué'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Aperçu de la journée sélectionnée (+ autres parties du mois sur Desktop) */}
+                <div className="space-y-3 lg:col-span-5">
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
+                      {selectedDayRounds.length > 1
+                        ? `${selectedDayRounds.length} parties ce jour-là`
+                        : 'Partie sélectionnée'}
+                    </p>
+
+                    {selectedDayRounds.map((round) => {
+                      const course = coursesById[round.course_id];
+                      const { winner, scoreLabel } = getStrokeSummary(round);
+                      const matchWinner = round.hole_play_winner_id
+                        ? playersById[round.hole_play_winner_id] ?? null
+                        : null;
+
+                      return (
+                        <button
+                          key={round.id}
+                          type="button"
+                          data-testid="calendar-selected-round-card"
+                          onClick={() => openRoundDetail(round.id)}
+                          className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-[#d0b56e] bg-[#fafaf8] p-3.5 text-left shadow-2xs transition hover:bg-white active:scale-[0.99]"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            {winner ? (
+                              <PlayerAvatar
+                                name={winner.display_name}
+                                config={resolvePlayerAvatar(winner, 0)}
+                                size="sm"
+                                className="h-10 w-10 shrink-0 text-xs"
+                              />
+                            ) : (
+                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
+                                <RoundsFlagIcon className="h-5 w-5" />
+                              </span>
+                            )}
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <p className="truncate font-display text-sm font-extrabold text-[var(--color-ink)]">
+                                  {course?.name ?? 'Parcours inconnu'}
+                                </p>
+                                <span className="score-mono shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  {round.holes_played}T
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-[11px] font-semibold text-[var(--color-muted)]">
+                                {formatDateFr(round.played_on)}
+                              </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-bold">
+                                {winner && (
+                                  <span className="inline-flex items-center gap-1 text-amber-800">
+                                    <StrokePlayIcon className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                                    <span>{winner.display_name}</span>
+                                    {scoreLabel && (
+                                      <span className="score-mono text-[10px] text-[var(--color-muted)]">
+                                        {scoreLabel}
+                                      </span>
+                                    )}
+                                  </span>
+                                )}
+                                {matchWinner && (
+                                  <span className="inline-flex items-center gap-1 text-sky-700">
+                                    <MatchPlayIcon className="h-3.5 w-3.5 shrink-0" />
+                                    <span>{matchWinner.display_name}</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1 rounded-xl bg-emerald-600 text-xs font-extrabold text-white shadow-2xs transition group-hover:bg-emerald-700 sm:w-auto sm:px-3">
+                            <span className="hidden sm:inline">Ouvrir</span>
+                            <ChevronRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Sur Desktop, accès direct aux autres parties du même mois sans scroll */}
+                  {activeMonth.rounds.length > 1 && (
+                    <div className="hidden space-y-1.5 border-t border-[var(--color-hairline)] pt-3 lg:block">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
+                        Toutes les parties de {formatFullMonthFr(activeMonth.year, activeMonth.monthIndex)}
+                      </p>
+                      <div className="space-y-1">
+                        {activeMonth.rounds.map((r) => {
+                          const c = coursesById[r.course_id];
+                          const rDay = parseIsoDay(r.played_on);
+                          const { winner, scoreLabel } = getStrokeSummary(r);
+                          const isCurrentDay = rDay === effectiveCalDay;
+
+                          return (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() => openRoundDetail(r.id)}
+                              className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                                isCurrentDay
+                                  ? 'bg-emerald-50/90 font-extrabold text-emerald-900'
+                                  : 'bg-white font-semibold text-[var(--color-ink)] hover:bg-[var(--color-linen)]'
+                              }`}
+                            >
+                              <span className="min-w-0 truncate">
+                                <span className="score-mono mr-2 text-[11px] font-bold text-emerald-700">
+                                  {formatShortDayMonthFr(r.played_on)}
+                                </span>
+                                {c?.name ?? 'Parcours'}
+                              </span>
+                              <span className="shrink-0 text-[11px] font-bold text-[var(--color-muted)]">
+                                {winner ? winner.display_name : ''}
+                                {scoreLabel ? ` · ${scoreLabel}` : ''}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
