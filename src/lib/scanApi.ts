@@ -56,7 +56,7 @@ export async function compressScorecardImage(
   file: File
 ): Promise<{ base64: string; mimeType: string; previewUrl: string }> {
   const bitmap = await createImageBitmap(file);
-  const maxDimension = 1600;
+  const maxDimension = 1400;
   const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
@@ -79,7 +79,7 @@ export async function compressScorecardImage(
         else reject(new Error('Impossible de compresser cette photo.'));
       },
       'image/jpeg',
-      0.84
+      0.82
     );
   });
 

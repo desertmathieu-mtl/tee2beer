@@ -60,6 +60,10 @@ export function ScanTab({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [lastImagePayload, setLastImagePayload] = useState<{
+    base64: string;
+    mimeType: string;
+  } | null>(null);
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -170,6 +174,28 @@ export function ScanTab({
     }
   }
 
+  async function runScanWithPayload(payload: { base64: string; mimeType: string }) {
+    setError(null);
+    setSuccessMsg(null);
+    setScanning(true);
+
+    try {
+      const card = await scanScorecardWithWorker({
+        imageBase64: payload.base64,
+        mimeType: payload.mimeType,
+        knownPlayers: players.map((p) => p.display_name),
+        knownCourses: courses.map((c) => c.name),
+        accessToken,
+      });
+
+      hydrateValidationForm(card);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors de la lecture de la carte.');
+    } finally {
+      setScanning(false);
+    }
+  }
+
   async function handleImagePicked(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -182,19 +208,11 @@ export function ScanTab({
     try {
       const { base64, mimeType, previewUrl: url } = await compressScorecardImage(file);
       setPreviewUrl(url);
-
-      const card = await scanScorecardWithWorker({
-        imageBase64: base64,
-        mimeType,
-        knownPlayers: players.map((p) => p.display_name),
-        knownCourses: courses.map((c) => c.name),
-        accessToken,
-      });
-
-      hydrateValidationForm(card);
+      const payload = { base64, mimeType };
+      setLastImagePayload(payload);
+      await runScanWithPayload(payload);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de la lecture de la carte.');
-    } finally {
       setScanning(false);
     }
   }
@@ -245,6 +263,7 @@ export function ScanTab({
   function resetScan() {
     setScanned(null);
     setPreviewUrl(null);
+    setLastImagePayload(null);
     setError(null);
     setSuccessMsg(null);
     setGeocodeMsg(null);
@@ -519,8 +538,19 @@ export function ScanTab({
           )}
 
           {error && (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-700">
-              {error}
+            <div className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-700">
+              <p>{error}</p>
+              {lastImagePayload && (
+                <button
+                  type="button"
+                  disabled={scanning}
+                  onClick={() => void runScanWithPayload(lastImagePayload)}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-extrabold text-rose-800 shadow-2xs ring-1 ring-rose-200 transition hover:bg-rose-100 disabled:opacity-60"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Réessayer avec cette photo
+                </button>
+              )}
             </div>
           )}
         </div>

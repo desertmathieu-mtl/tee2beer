@@ -424,85 +424,158 @@ async function handleScanScorecard(
     .filter(Boolean)
     .join('\n');
 
-  const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const candidateModels = Array.from(
+    new Set([
+      env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+      'gemini-3.1-flash-lite',
+      'gemini-3.6-flash',
+      'gemini-3.8-flash',
+    ])
+  );
 
   const startedAt = Date.now();
-  let geminiRes: Response;
-  try {
-    geminiRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': env.GEMINI_API_KEY,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: prompt },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data: body.image_base64,
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: GEMINI_RESPONSE_SCHEMA,
+  const attemptTimeoutMs = 18_000;
+  let parsedRaw: unknown = null;
+  let usedModel: string | null = null;
+  let lastStatus = 0;
+  let hadTimeout = false;
+  let hadQuota = false;
+  let hadOverload = false;
+
+  for (const model of candidateModels) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const attemptStartedAt = Date.now();
+
+    let geminiRes: Response;
+    try {
+      geminiRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': env.GEMINI_API_KEY,
         },
-      }),
-      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-    });
-  } catch (err) {
-    console.error(
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                {
+                  inline_data: {
+                    mime_type: mimeType,
+                    data: body.image_base64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+            responseSchema: GEMINI_RESPONSE_SCHEMA,
+          },
+        }),
+        signal: AbortSignal.timeout(attemptTimeoutMs),
+      });
+    } catch (err) {
+      hadTimeout = true;
+      console.warn(
+        JSON.stringify({
+          event: 'gemini_scan_timeout_or_network',
+          model,
+          duration_ms: Date.now() - attemptStartedAt,
+          detail: err instanceof Error ? err.message : 'network error',
+        })
+      );
+      continue;
+    }
+
+    if (!geminiRes.ok) {
+      const errText = await geminiRes.text();
+      lastStatus = geminiRes.status;
+      if (geminiRes.status === 429) hadQuota = true;
+      if (geminiRes.status === 503 || geminiRes.status === 500) hadOverload = true;
+      console.warn(
+        JSON.stringify({
+          event: 'gemini_scan_model_fallback',
+          model,
+          status: geminiRes.status,
+          duration_ms: Date.now() - attemptStartedAt,
+          detail: errText.slice(0, 320),
+        })
+      );
+      continue;
+    }
+
+    const geminiJson = (await geminiRes.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+    const rawText = (geminiJson.candidates?.[0]?.content?.parts ?? [])
+      .map((p) => p.text ?? '')
+      .join('\n');
+
+    try {
+      parsedRaw = JSON.parse(rawText);
+    } catch {
+      parsedRaw = extractJsonObjectFromText(rawText);
+    }
+
+    if (parsedRaw && typeof parsedRaw === 'object') {
+      usedModel = model;
+      break;
+    }
+
+    console.warn(
       JSON.stringify({
-        event: 'gemini_scan_timeout_or_network',
+        event: 'gemini_scan_parse_fallback',
         model,
-        duration_ms: Date.now() - startedAt,
-        detail: err instanceof Error ? err.message : 'network error',
+        duration_ms: Date.now() - attemptStartedAt,
       })
-    );
-    return jsonResponse(
-      { error: 'La lecture de la carte prend trop de temps. Réessaie dans quelques instants.' },
-      504,
-      corsHeaders
     );
   }
 
-  if (!geminiRes.ok) {
-    const errText = await geminiRes.text();
+  if (!parsedRaw || !usedModel) {
     console.error(
       JSON.stringify({
-        event: 'gemini_scan_error',
-        model,
-        status: geminiRes.status,
+        event: 'gemini_scan_all_models_failed',
+        models_tried: candidateModels,
+        last_status: lastStatus,
+        had_timeout: hadTimeout,
+        had_quota: hadQuota,
+        had_overload: hadOverload,
         duration_ms: Date.now() - startedAt,
-        detail: errText.slice(0, 400),
       })
     );
-    return jsonResponse(
-      { error: 'Impossible de lire cette carte pour le moment. Réessaie dans quelques instants.' },
-      502,
-      corsHeaders
-    );
-  }
 
-  const geminiJson = (await geminiRes.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const rawText = geminiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
-
-  let parsedRaw: unknown;
-  try {
-    parsedRaw = JSON.parse(rawText);
-  } catch {
+    if (hadQuota && !hadOverload) {
+      return jsonResponse(
+        {
+          error:
+            'Le quota de lecture photo est temporairement atteint. Patiente une minute puis réessaie.',
+        },
+        429,
+        corsHeaders
+      );
+    }
+    if (hadOverload) {
+      return jsonResponse(
+        {
+          error:
+            'Le service de lecture photo est momentanément saturé. Réessaie dans quelques secondes.',
+        },
+        503,
+        corsHeaders
+      );
+    }
+    if (hadTimeout) {
+      return jsonResponse(
+        { error: 'La lecture de la carte prend trop de temps. Réessaie dans quelques instants.' },
+        504,
+        corsHeaders
+      );
+    }
     return jsonResponse(
       { error: 'Carte difficile à lire. Réessaie avec une photo mieux éclairée et bien à plat.' },
       502,
@@ -515,7 +588,7 @@ async function handleScanScorecard(
   console.log(
     JSON.stringify({
       event: 'scorecard_scanned',
-      model,
+      model: usedModel,
       duration_ms: Date.now() - startedAt,
       holes_played: scorecard.holes_played,
       players_detected: scorecard.players.length,
@@ -592,7 +665,12 @@ async function handleLookupCourse(
     ].join('\n');
 
     const candidateModels = Array.from(
-      new Set([env.GEMINI_MODEL || 'gemini-3.5-flash-lite', 'gemini-2.5-flash'])
+      new Set([
+        env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+        'gemini-3.6-flash',
+        'gemini-3.1-flash-lite',
+        'gemini-3.8-flash',
+      ])
     );
 
     for (const model of candidateModels) {

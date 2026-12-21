@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, Check, Pencil, Share2, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Pencil, Share2, Trash2, X } from 'lucide-react';
 import type {
   Course,
   Player,
@@ -13,6 +13,7 @@ import { APP_ICONS } from '../../lib/iconRegistry';
 import { BadgeMedallion } from '../../components/BadgeMedallion';
 import { RoundCommentsWall } from '../../components/RoundCommentsWall';
 import { RoundPhotosCard } from '../../components/RoundPhotosCard';
+import { RoundSharePanel } from '../../components/RoundSharePanel';
 import { ScoreCell } from '../../components/ScoreCell';
 import { useRoundSocial } from '../../hooks/useRoundSocial';
 
@@ -69,7 +70,7 @@ export function RoundDetailSheet({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [inspectedBadgeId, setInspectedBadgeId] = useState<string | null>(null);
-  const [shareCopied, setShareCopied] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const social = useRoundSocial({
     roundId: round.id,
@@ -121,81 +122,17 @@ export function RoundDetailSheet({
     [inspectedBadgeId, badges]
   );
 
-  async function handleShareRound() {
-    const lines: string[] = [
-      `⛳ ${course?.name ?? 'Partie de golf'} — ${formatDateFr(round.played_on)} (${round.holes_played}T, Par ${parTotal})`,
-    ];
-    if (strokeWinnerPlayer) {
-      lines.push(
-        `🏆 Stroke Play : ${strokeWinnerPlayer.display_name}${
-          strokeWinnerRow ? ` (${strokeWinnerRow.total_strokes})` : ''
-        }`
-      );
-    }
-    if (matchWinnerPlayer) {
-      lines.push(`🚩 Match Play : ${matchWinnerPlayer.display_name}`);
-    }
-    if (participants.length > 0) {
-      lines.push('');
-      participants.forEach((rp, idx) => {
-        const pName = playersById[rp.player_id]?.display_name ?? 'Joueur';
-        lines.push(
-          `${idx + 1}. ${pName} : ${rp.total_strokes} (${formatRelativePar(
-            rp.total_strokes,
-            rp.par_total
-          )}, éq.18 ${formatDecimal(rp.equiv_18, 1)})`
-        );
-      });
-    }
-    const highlightBadges = badges.filter((b) =>
-      [
-        'remontada',
-        'house_of_cards',
-        'longest_drive',
-        'best_iron_7',
-        'best_approach',
-        'best_putter',
-        'woodcutter',
-        'sandbox',
-        'submarine',
-        'windshield_wiper',
-      ].includes(b.badge_code)
-    );
-    if (highlightBadges.length > 0) {
-      lines.push('');
-      lines.push(
-        highlightBadges
-          .map((b) => {
-            const meta = BADGE_META[b.badge_code];
-            const pName = playersById[b.player_id]?.display_name ?? 'Joueur';
-            return `${meta?.label ?? b.badge_code} : ${pName}`;
-          })
-          .join(' • ')
-      );
-    }
-    lines.push('🍺 tee2beer.com');
-
-    const text = lines.join('\n');
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share({
-          title: `Tee2Beer — ${course?.name ?? 'Carte de score'}`,
-          text,
-        });
-        return;
-      }
-    } catch {
-      // L'utilisateur a annulé le partage natif ou non supporté → repli presse-papiers
-    }
-
-    try {
-      await navigator.clipboard.writeText(text);
-      setShareCopied(true);
-      window.setTimeout(() => setShareCopied(false), 2200);
-    } catch {
-      // Presse-papiers indisponible
-    }
-  }
+  const shareInput = useMemo(
+    () => ({
+      round,
+      course,
+      parTotal,
+      participants,
+      badges,
+      playersById,
+    }),
+    [round, course, parTotal, participants, badges, playersById]
+  );
 
   async function handleConfirmDelete() {
     setDeleting(true);
@@ -293,21 +230,17 @@ export function RoundDetailSheet({
             <button
               id="share-round-btn"
               type="button"
-              onClick={() => void handleShareRound()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-white/25"
-              title="Partager le résumé de la partie"
+              aria-expanded={shareOpen}
+              onClick={() => setShareOpen((prev) => !prev)}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
+                shareOpen
+                  ? 'bg-white text-emerald-800 shadow-sm'
+                  : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+              title="Générer la carte image à partager sur WhatsApp"
             >
-              {shareCopied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-amber-300" />
-                  Copié !
-                </>
-              ) : (
-                <>
-                  <Share2 className="h-3.5 w-3.5" />
-                  Partager
-                </>
-              )}
+              <Share2 className="h-3.5 w-3.5" />
+              Partager
             </button>
             <button
               type="button"
@@ -321,6 +254,11 @@ export function RoundDetailSheet({
         </div>
 
         <div className="space-y-4 p-4 sm:p-5">
+          {/* Aperçu inline de la carte image WhatsApp (zéro modale) */}
+          {shareOpen && (
+            <RoundSharePanel shareInput={shareInput} onClose={() => setShareOpen(false)} />
+          )}
+
           {/* Podium Vainqueurs (Stroke Play & Match Play) */}
           {(strokeWinnerPlayer || matchWinnerPlayer) && (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
