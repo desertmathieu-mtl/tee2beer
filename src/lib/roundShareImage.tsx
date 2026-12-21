@@ -19,8 +19,10 @@ import {
 } from './format';
 import { APP_ICONS, getBadgeVisual, type IconComponent } from './iconRegistry';
 import {
-  computeMatchPlaySoloWins,
+  computeMatchWinnerMargin,
   computeRoundHoleHighlights,
+  computeStrokeWinnerDiffVsSecond,
+  formatSignedDiff,
   groupRoundBadgesByPlayer,
 } from './roundHighlights';
 
@@ -73,10 +75,13 @@ export interface RoundShareModel {
     name: string;
     totalStrokes: number | null;
     relativePar: string | null;
+    diffVsSecond: number | null;
   } | null;
   matchWinner: {
     name: string;
     holesWon: number;
+    runnerUpHolesWon: number;
+    diff: number;
   } | null;
   eagles: ShareHoleHighlightEntry[];
   birdies: ShareHoleHighlightEntry[];
@@ -159,6 +164,12 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
   const fallbackWinnerPlayer =
     strokeWinnerPlayer ?? (strokeWinnerRow ? playersById[strokeWinnerRow.player_id] ?? null : null);
 
+  const effectiveStrokeWinnerId = round.stroke_winner_id ?? strokeWinnerRow?.player_id ?? null;
+  const strokeDiffVsSecond = computeStrokeWinnerDiffVsSecond(
+    sortedParticipants,
+    effectiveStrokeWinnerId
+  );
+
   const strokeWinner = fallbackWinnerPlayer
     ? {
         name: fallbackWinnerPlayer.display_name,
@@ -166,19 +177,27 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
         relativePar: strokeWinnerRow
           ? formatRelativePar(strokeWinnerRow.total_strokes, strokeWinnerRow.par_total)
           : null,
+        diffVsSecond: strokeDiffVsSecond,
       }
     : null;
 
-  const matchPlaySoloWins = computeMatchPlaySoloWins(scores);
   const matchWinnerPlayer = round.hole_play_winner_id
     ? playersById[round.hole_play_winner_id] ?? null
     : null;
-  const matchWinner = matchWinnerPlayer
-    ? {
-        name: matchWinnerPlayer.display_name,
-        holesWon: matchPlaySoloWins[matchWinnerPlayer.id] ?? 0,
-      }
-    : null;
+  const matchMargin = computeMatchWinnerMargin(
+    sortedParticipants,
+    scores,
+    round.hole_play_winner_id
+  );
+  const matchWinner =
+    matchWinnerPlayer && matchMargin
+      ? {
+          name: matchWinnerPlayer.display_name,
+          holesWon: matchMargin.holesWon,
+          runnerUpHolesWon: matchMargin.runnerUpHolesWon,
+          diff: matchMargin.diff,
+        }
+      : null;
 
   const holeHighlights = computeRoundHoleHighlights(scores, sortedParticipants);
   const eagles: ShareHoleHighlightEntry[] = holeHighlights.eagles.map((item) => ({
@@ -235,19 +254,19 @@ export function buildRoundShareModel(input: RoundShareInput): RoundShareModel {
     `⛳ ${courseName} — ${dateLabel} (${holesLabel}, Par ${parTotal})`,
   ];
   if (strokeWinner) {
-    textLines.push(
-      `🏆 Stroke Play : ${strokeWinner.name}${
-        strokeWinner.totalStrokes !== null
-          ? ` • ${strokeWinner.totalStrokes} (${strokeWinner.relativePar})`
-          : ''
-      }`
-    );
+    const strokeScoreSuffix =
+      strokeWinner.totalStrokes !== null
+        ? strokeWinner.diffVsSecond !== null && strokeWinner.diffVsSecond !== 0
+          ? ` • ${strokeWinner.totalStrokes} (${formatSignedDiff(strokeWinner.diffVsSecond)})`
+          : ` • ${strokeWinner.totalStrokes} (${strokeWinner.relativePar})`
+        : '';
+    textLines.push(`🏆 Stroke Play : ${strokeWinner.name}${strokeScoreSuffix}`);
   }
   if (matchWinner) {
     textLines.push(
       `🚩 Match Play : ${matchWinner.name}${
-        matchWinner.holesWon > 0
-          ? ` (${matchWinner.holesWon} ${matchWinner.holesWon > 1 ? 'trous' : 'trou'})`
+        matchWinner.diff > 0
+          ? ` (${formatSignedDiff(matchWinner.diff)} ${matchWinner.diff > 1 ? 'trous' : 'trou'})`
           : ''
       }`
     );
@@ -872,6 +891,13 @@ export async function generateRoundShareImage(
         ctx.textAlign = 'left';
       };
 
+      const strokeUnit =
+        model.strokeWinner.totalStrokes !== null
+          ? model.strokeWinner.diffVsSecond !== null && model.strokeWinner.diffVsSecond !== 0
+            ? `(${formatSignedDiff(model.strokeWinner.diffVsSecond)})`
+            : 'coups'
+          : '';
+
       drawPodiumCard(PAD, {
         bgTop: '#fffbeb',
         border: '#fcd34d',
@@ -880,7 +906,7 @@ export async function generateRoundShareImage(
         winnerName: model.strokeWinner.name,
         bigValue:
           model.strokeWinner.totalStrokes !== null ? String(model.strokeWinner.totalStrokes) : '',
-        unit: model.strokeWinner.totalStrokes !== null ? 'coups' : '',
+        unit: strokeUnit,
         unitColor: '#92400e',
         grad: ['#fbbf24', '#ea580c'],
         ring: 'rgba(253, 230, 138, 0.9)',
@@ -897,10 +923,11 @@ export async function generateRoundShareImage(
         label: 'MATCH PLAY',
         labelColor: '#0369a1',
         winnerName: model.matchWinner.name,
-        bigValue: model.matchWinner.holesWon > 0 ? String(model.matchWinner.holesWon) : '',
+        bigValue:
+          model.matchWinner.diff > 0 ? formatSignedDiff(model.matchWinner.diff) : '',
         unit:
-          model.matchWinner.holesWon > 0
-            ? model.matchWinner.holesWon > 1
+          model.matchWinner.diff > 0
+            ? model.matchWinner.diff > 1
               ? 'trous'
               : 'trou'
             : 'Trou par trou',
@@ -910,8 +937,8 @@ export async function generateRoundShareImage(
         shadow: 'rgba(14, 165, 233, 0.42)',
         icon: matchFlagImg,
         tag:
-          model.matchWinner.holesWon > 0
-            ? { text: `${model.matchWinner.holesWon}T`, bg: '#0369a1' }
+          model.matchWinner.diff > 0
+            ? { text: formatSignedDiff(model.matchWinner.diff), bg: '#0369a1' }
             : undefined,
       });
     } else if (model.strokeWinner) {
@@ -963,9 +990,13 @@ export async function generateRoundShareImage(
         ctx.font = '800 54px "JetBrains Mono", ui-monospace, monospace';
         ctx.fillStyle = '#0f172a';
         ctx.fillText(String(model.strokeWinner.totalStrokes), PAD + CONTENT_W - 40, y + 84);
-        ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.font = '800 24px "JetBrains Mono", ui-monospace, monospace';
         ctx.fillStyle = '#92400e';
-        ctx.fillText('coups', PAD + CONTENT_W - 40, y + 132);
+        const soloUnit =
+          model.strokeWinner.diffVsSecond !== null && model.strokeWinner.diffVsSecond !== 0
+            ? `(${formatSignedDiff(model.strokeWinner.diffVsSecond)})`
+            : 'coups';
+        ctx.fillText(soloUnit, PAD + CONTENT_W - 40, y + 132);
         ctx.textAlign = 'left';
       }
     }

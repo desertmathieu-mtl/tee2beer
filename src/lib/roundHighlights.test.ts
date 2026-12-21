@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { RoundBadge, RoundPlayer, RoundScore } from './database.types';
 import {
   computeMatchPlaySoloWins,
+  computeMatchWinnerMargin,
   computeRoundHoleHighlights,
+  computeStrokeWinnerDiffVsSecond,
+  formatSignedDiff,
   groupRoundBadgesByPlayer,
 } from './roundHighlights';
 
@@ -59,6 +62,69 @@ describe('computeMatchPlaySoloWins', () => {
     ];
 
     expect(computeMatchPlaySoloWins(scores)).toEqual({ p1: 1, p2: 1 });
+  });
+});
+
+describe('computeStrokeWinnerDiffVsSecond & computeMatchWinnerMargin', () => {
+  it('reproduces the August 2, 2025 round: Stroke 46 (-1) and Match Play +4 trous (6 vs 2)', () => {
+    const aug2Participants: RoundPlayer[] = [
+      {
+        round_id: 'aug2',
+        player_id: 'pierre',
+        holes_completed: 9,
+        total_strokes: 46,
+        par_total: 27,
+        equiv_18: 92,
+        score_differential: 38,
+        is_whs_exact: false,
+      },
+      {
+        round_id: 'aug2',
+        player_id: 'mathieu',
+        holes_completed: 9,
+        total_strokes: 47,
+        par_total: 27,
+        equiv_18: 94,
+        score_differential: 40,
+        is_whs_exact: false,
+      },
+    ];
+
+    // Pierre gagne 6 trous (1, 5, 6, 7, 8, 9), Mathieu gagne 2 trous (3, 4), trou 2 égalité
+    const aug2Scores: RoundScore[] = [
+      { round_id: 'aug2', player_id: 'pierre', hole_number: 1, par: 3, strokes: 3 },
+      { round_id: 'aug2', player_id: 'mathieu', hole_number: 1, par: 3, strokes: 6 },
+      { round_id: 'aug2', player_id: 'pierre', hole_number: 2, par: 3, strokes: 6 },
+      { round_id: 'aug2', player_id: 'mathieu', hole_number: 2, par: 3, strokes: 6 },
+      { round_id: 'aug2', player_id: 'pierre', hole_number: 3, par: 3, strokes: 9 },
+      { round_id: 'aug2', player_id: 'mathieu', hole_number: 3, par: 3, strokes: 3 },
+      { round_id: 'aug2', player_id: 'pierre', hole_number: 4, par: 3, strokes: 8 },
+      { round_id: 'aug2', player_id: 'mathieu', hole_number: 4, par: 3, strokes: 2 },
+      { round_id: 'aug2', player_id: 'pierre', hole_number: 5, par: 3, strokes: 4 },
+      { round_id: 'aug2', player_id: 'mathieu', hole_number: 5, par: 3, strokes: 6 },
+      { round_id: 'aug2', player_id: 'pierre', hole_number: 6, par: 3, strokes: 4 },
+      { round_id: 'aug2', player_id: 'mathieu', hole_number: 6, par: 3, strokes: 6 },
+      { round_id: 'aug2', player_id: 'pierre', hole_number: 7, par: 3, strokes: 4 },
+      { round_id: 'aug2', player_id: 'mathieu', hole_number: 7, par: 3, strokes: 8 },
+      { round_id: 'aug2', player_id: 'pierre', hole_number: 8, par: 3, strokes: 4 },
+      { round_id: 'aug2', player_id: 'mathieu', hole_number: 8, par: 3, strokes: 5 },
+      { round_id: 'aug2', player_id: 'pierre', hole_number: 9, par: 3, strokes: 4 },
+      { round_id: 'aug2', player_id: 'mathieu', hole_number: 9, par: 3, strokes: 5 },
+    ];
+
+    expect(computeStrokeWinnerDiffVsSecond(aug2Participants, 'pierre')).toBe(-1);
+    expect(computeMatchWinnerMargin(aug2Participants, aug2Scores, 'pierre')).toEqual({
+      holesWon: 6,
+      runnerUpHolesWon: 2,
+      diff: 4,
+    });
+    expect(formatSignedDiff(4)).toBe('+4');
+    expect(formatSignedDiff(-1)).toBe('-1');
+    expect(formatSignedDiff(0)).toBe('0');
+  });
+
+  it('returns null Stroke Play diff when only 1 player participated', () => {
+    expect(computeStrokeWinnerDiffVsSecond([participants[0]], 'p1')).toBeNull();
   });
 });
 

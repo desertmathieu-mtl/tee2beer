@@ -26,8 +26,10 @@ import {
 } from '../../lib/format';
 import { APP_ICONS } from '../../lib/iconRegistry';
 import {
-  computeMatchPlaySoloWins,
+  computeMatchWinnerMargin,
   computeRoundHoleHighlights,
+  computeStrokeWinnerDiffVsSecond,
+  formatSignedDiff,
   groupRoundBadgesByPlayer,
 } from '../../lib/roundHighlights';
 import { BadgeMedallion } from '../../components/BadgeMedallion';
@@ -153,10 +155,15 @@ export function RoundDetailSheet({
     ? playersById[round.hole_play_winner_id]
     : null;
 
-  const matchPlaySoloWins = useMemo(() => computeMatchPlaySoloWins(scores), [scores]);
-  const matchWinnerHolesWon = matchWinnerPlayer
-    ? matchPlaySoloWins[matchWinnerPlayer.id] ?? 0
-    : 0;
+  const strokeDiffVsSecond = useMemo(
+    () => computeStrokeWinnerDiffVsSecond(participants, round.stroke_winner_id),
+    [participants, round.stroke_winner_id]
+  );
+
+  const matchWinnerMargin = useMemo(
+    () => computeMatchWinnerMargin(participants, scores, round.hole_play_winner_id),
+    [participants, scores, round.hole_play_winner_id]
+  );
 
   const holeHighlights = useMemo(
     () => computeRoundHoleHighlights(scores, participants),
@@ -343,9 +350,20 @@ export function RoundDetailSheet({
                       <span className="score-mono text-2xl font-extrabold leading-none text-[var(--color-ink)] sm:text-3xl">
                         {strokeWinnerRow.total_strokes}
                       </span>
-                      <span className="block text-[11px] font-bold text-amber-800 sm:ml-1.5 sm:inline">
-                        coups
-                      </span>
+                      {strokeDiffVsSecond !== null && strokeDiffVsSecond !== 0 ? (
+                        <span
+                          title={`Écart de ${Math.abs(strokeDiffVsSecond)} ${
+                            Math.abs(strokeDiffVsSecond) > 1 ? 'coups' : 'coup'
+                          } devant le 2e`}
+                          className="score-mono ml-1.5 text-base font-extrabold text-amber-800 sm:text-lg"
+                        >
+                          ({formatSignedDiff(strokeDiffVsSecond)})
+                        </span>
+                      ) : (
+                        <span className="block text-[11px] font-bold text-amber-800 sm:ml-1.5 sm:inline">
+                          coups
+                        </span>
+                      )}
                     </div>
                   )}
                 </button>
@@ -355,6 +373,11 @@ export function RoundDetailSheet({
                 <button
                   type="button"
                   onClick={() => onSelectPlayer?.(matchWinnerPlayer.id)}
+                  title={
+                    matchWinnerMargin && matchWinnerMargin.diff > 0
+                      ? `${matchWinnerMargin.holesWon} trous gagnés contre ${matchWinnerMargin.runnerUpHolesWon} pour le 2e`
+                      : undefined
+                  }
                   className="group flex items-center justify-between gap-3 rounded-2xl border border-sky-300/90 bg-gradient-to-b from-sky-50/90 to-white p-3.5 text-left shadow-xs transition hover:border-sky-400 sm:flex-col sm:justify-center sm:p-4 sm:text-center"
                 >
                   <div className="flex min-w-0 items-center gap-3 sm:flex-col sm:gap-2">
@@ -362,9 +385,9 @@ export function RoundDetailSheet({
                       <span className="flex h-13 w-13 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 text-white shadow-md shadow-sky-500/30 ring-4 ring-sky-200/80 transition-transform duration-200 group-hover:scale-105 sm:h-14 sm:w-14">
                         <MatchPlayIcon className="h-6 w-6 sm:h-7 sm:w-7" />
                       </span>
-                      {matchWinnerHolesWon > 0 && (
+                      {matchWinnerMargin && matchWinnerMargin.diff > 0 && (
                         <span className="score-mono absolute -right-1.5 -top-1 inline-flex min-w-[26px] items-center justify-center rounded-full bg-sky-700 px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs ring-2 ring-white">
-                          {matchWinnerHolesWon}T
+                          {formatSignedDiff(matchWinnerMargin.diff)}
                         </span>
                       )}
                     </div>
@@ -380,13 +403,13 @@ export function RoundDetailSheet({
                   </div>
 
                   <div className="shrink-0 text-right sm:mt-0.5 sm:text-center">
-                    {matchWinnerHolesWon > 0 ? (
+                    {matchWinnerMargin && matchWinnerMargin.diff > 0 ? (
                       <>
                         <span className="score-mono text-2xl font-extrabold leading-none text-[var(--color-ink)] sm:text-3xl">
-                          {matchWinnerHolesWon}
+                          {formatSignedDiff(matchWinnerMargin.diff)}
                         </span>
                         <span className="block text-[11px] font-bold text-sky-800 sm:ml-1.5 sm:inline">
-                          {matchWinnerHolesWon > 1 ? 'trous' : 'trou'}
+                          {matchWinnerMargin.diff > 1 ? 'trous' : 'trou'}
                         </span>
                       </>
                     ) : (

@@ -151,10 +151,13 @@ describe('buildRoundShareModel', () => {
       name: 'Mathieu',
       totalStrokes: 83,
       relativePar: '+11',
+      diffVsSecond: -4,
     });
     expect(model.matchWinner).toEqual({
       name: 'Pierre',
       holesWon: 2,
+      runnerUpHolesWon: 1,
+      diff: 1,
     });
     expect(model.totalEagles).toBe(1);
     expect(model.eagles).toEqual([
@@ -180,8 +183,8 @@ describe('buildRoundShareModel', () => {
     expect(model.badgesByPlayer[2].badges.map((b) => b.code)).toEqual(['submarine']);
 
     expect(model.fileName).toBe('tee2beer-club-de-golf-saint-raphael-bleu-2026-09-14.png');
-    expect(model.shareText).toContain('Mathieu');
-    expect(model.shareText).toContain('Pierre (2 trous)');
+    expect(model.shareText).toContain('Mathieu • 83 (-4)');
+    expect(model.shareText).toContain('Pierre (+1 trou)');
     expect(model.shareText).toContain('Eagle : Pierre (T14)');
     expect(model.shareText).toContain('Birdie : Mathieu (T4), Pierre (T9)');
     expect(model.shareText).toContain('tee2beer.com');

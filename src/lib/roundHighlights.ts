@@ -21,6 +21,13 @@ export interface PlayerRoundBadges {
   badges: RoundBadge[];
 }
 
+export interface MatchPlayWinnerMargin {
+  holesWon: number;
+  runnerUpHolesWon: number;
+  /** Différentiel de trous gagnés par rapport au 2e (ex. 6 - 2 = +4). */
+  diff: number;
+}
+
 function buildParticipantOrder(participants: RoundPlayer[]): Map<string, number> {
   const order = new Map<string, number>();
   participants.forEach((p, idx) => {
@@ -32,7 +39,6 @@ function buildParticipantOrder(participants: RoundPlayer[]): Map<string, number>
 /**
  * Compte le nombre de trous remportés seul (score strictement le plus bas sur un trou
  * joué par au moins 2 joueurs), à l'identique du calcul SQL Match Play.
- * Utilisé uniquement pour afficher le compteur sur la carte du vainqueur Match Play.
  */
 export function computeMatchPlaySoloWins(scores: RoundScore[]): Record<string, number> {
   const byHole = new Map<number, RoundScore[]>();
@@ -57,6 +63,85 @@ export function computeMatchPlaySoloWins(scores: RoundScore[]): Record<string, n
     }
   }
   return wins;
+}
+
+/**
+ * Calcule le différentiel de coups du vainqueur Stroke Play par rapport au 2e joueur
+ * ayant complété le même nombre de trous (valeur négative = avance, ex. 46 vs 47 -> -1).
+ * Retourne null s'il n'y a pas d'autre joueur comparable.
+ */
+export function computeStrokeWinnerDiffVsSecond(
+  participants: RoundPlayer[],
+  strokeWinnerId: string | null
+): number | null {
+  if (!strokeWinnerId || participants.length < 2) return null;
+  const winner = participants.find((p) => p.player_id === strokeWinnerId);
+  if (!winner) return null;
+
+  const sameLengthOthers = participants.filter(
+    (p) => p.player_id !== strokeWinnerId && p.holes_completed === winner.holes_completed
+  );
+  const pool =
+    sameLengthOthers.length > 0
+      ? sameLengthOthers
+      : participants.filter((p) => p.player_id !== strokeWinnerId);
+
+  if (pool.length === 0) return null;
+
+  const secondBestStrokes = Math.min(...pool.map((p) => p.total_strokes));
+  return winner.total_strokes - secondBestStrokes;
+}
+
+/**
+ * Calcule le bilan Match Play du vainqueur : trous gagnés seul, trous gagnés par le 2e,
+ * et différentiel (ex. 6 trous gagnés contre 2 pour le 2e -> +4).
+ */
+export function computeMatchWinnerMargin(
+  participants: RoundPlayer[],
+  scores: RoundScore[],
+  matchWinnerId: string | null
+): MatchPlayWinnerMargin | null {
+  if (!matchWinnerId) return null;
+  const soloWins = computeMatchPlaySoloWins(scores);
+  const holesWon = soloWins[matchWinnerId] ?? 0;
+
+  const winnerRow = participants.find((p) => p.player_id === matchWinnerId);
+  const sameLengthOthers = winnerRow
+    ? participants.filter(
+        (p) => p.player_id !== matchWinnerId && p.holes_completed === winnerRow.holes_completed
+      )
+    : [];
+  const pool =
+    sameLengthOthers.length > 0
+      ? sameLengthOthers
+      : participants.filter((p) => p.player_id !== matchWinnerId);
+
+  const otherIds = new Set<string>(pool.map((p) => p.player_id));
+  if (otherIds.size === 0) {
+    for (const pid of Object.keys(soloWins)) {
+      if (pid !== matchWinnerId) otherIds.add(pid);
+    }
+  }
+
+  let runnerUpHolesWon = 0;
+  for (const pid of otherIds) {
+    const w = soloWins[pid] ?? 0;
+    if (w > runnerUpHolesWon) runnerUpHolesWon = w;
+  }
+
+  return {
+    holesWon,
+    runnerUpHolesWon,
+    diff: holesWon - runnerUpHolesWon,
+  };
+}
+
+/**
+ * Formate un différentiel signé : +4, -1, 0.
+ */
+export function formatSignedDiff(diff: number): string {
+  if (diff > 0) return `+${diff}`;
+  return String(diff);
 }
 
 /**
