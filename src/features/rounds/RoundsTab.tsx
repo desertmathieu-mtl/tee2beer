@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Calendar, ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react';
 import type {
   Course,
   Hole,
@@ -23,8 +23,22 @@ import {
 } from '../../lib/roundsCalendar';
 import { scrollPageToTop } from '../../lib/scroll';
 import { PlayerAvatar } from '../../components/PlayerAvatar';
-import { RoundDetailSheet } from './RoundDetailSheet';
-import { RoundEditorModal } from './RoundEditorModal';
+
+const RoundDetailSheet = lazy(() =>
+  import('./RoundDetailSheet').then((m) => ({ default: m.RoundDetailSheet }))
+);
+const RoundEditorModal = lazy(() =>
+  import('./RoundEditorModal').then((m) => ({ default: m.RoundEditorModal }))
+);
+
+function RoundSubViewFallback() {
+  return (
+    <div className="flex flex-col items-center justify-center py-20 text-xs font-semibold text-[var(--color-muted)]">
+      <Loader2 className="h-7 w-7 animate-spin text-emerald-600" />
+      <p className="mt-2.5">Chargement de la partie…</p>
+    </div>
+  );
+}
 
 const StrokePlayIcon = APP_ICONS.strokePlay;
 const MatchPlayIcon = APP_ICONS.matchPlay;
@@ -49,6 +63,8 @@ interface RoundsTabProps {
   isDemo: boolean;
   initialRoundId?: string | null;
   onConsumeInitialRound?: () => void;
+  onEnsureRoundScores?: (roundId: string) => Promise<void>;
+  onEnsureHoles?: () => Promise<void>;
   onSaveRound: (payload: SaveRoundPayload) => Promise<string>;
   onDeleteRound: (roundId: string) => Promise<void>;
   onSelectPlayer?: (playerId: string) => void;
@@ -91,6 +107,8 @@ export function RoundsTab({
   isDemo,
   initialRoundId,
   onConsumeInitialRound,
+  onEnsureRoundScores,
+  onEnsureHoles,
   onSaveRound,
   onDeleteRound,
   onSelectPlayer,
@@ -109,6 +127,20 @@ export function RoundsTab({
     setSelectedRoundId(initialRoundId);
     onConsumeInitialRound?.();
   }, [initialRoundId, onConsumeInitialRound]);
+
+  useEffect(() => {
+    if (selectedRoundId) {
+      void onEnsureRoundScores?.(selectedRoundId);
+    }
+  }, [selectedRoundId, onEnsureRoundScores]);
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    void onEnsureHoles?.();
+    if (editingRound) {
+      void onEnsureRoundScores?.(editingRound.id);
+    }
+  }, [editorOpen, editingRound, onEnsureHoles, onEnsureRoundScores]);
 
   useEffect(() => {
     if (selectedRoundId || editorOpen) {
@@ -275,20 +307,22 @@ export function RoundsTab({
   if (editorOpen) {
     return (
       <section className="mx-auto max-w-4xl">
-        <RoundEditorModal
-          courses={courses}
-          holes={holes}
-          players={players}
-          existingRound={editingRound}
-          existingScores={editingRound ? roundScoresMap.get(editingRound.id) ?? [] : []}
-          existingBadges={editingRound ? roundBadgesMap.get(editingRound.id) ?? [] : []}
-          onClose={() => setEditorOpen(false)}
-          onSave={async (payload) => {
-            const id = await onSaveRound(payload);
-            setEditorOpen(false);
-            setSelectedRoundId(id);
-          }}
-        />
+        <Suspense fallback={<RoundSubViewFallback />}>
+          <RoundEditorModal
+            courses={courses}
+            holes={holes}
+            players={players}
+            existingRound={editingRound}
+            existingScores={editingRound ? roundScoresMap.get(editingRound.id) ?? [] : []}
+            existingBadges={editingRound ? roundBadgesMap.get(editingRound.id) ?? [] : []}
+            onClose={() => setEditorOpen(false)}
+            onSave={async (payload) => {
+              const id = await onSaveRound(payload);
+              setEditorOpen(false);
+              setSelectedRoundId(id);
+            }}
+          />
+        </Suspense>
       </section>
     );
   }
@@ -297,44 +331,46 @@ export function RoundsTab({
   if (selectedRound) {
     return (
       <section className="mx-auto max-w-5xl">
-        <RoundDetailSheet
-          key={selectedRound.id}
-          round={selectedRound}
-          course={coursesById[selectedRound.course_id]}
-          participants={roundPlayersMap.get(selectedRound.id) ?? []}
-          scores={roundScoresMap.get(selectedRound.id) ?? []}
-          badges={roundBadgesMap.get(selectedRound.id) ?? []}
-          playersById={playersById}
-          currentPlayerId={currentPlayerId}
-          isCurrentUserOwner={isCurrentUserOwner}
-          isDemo={isDemo}
-          onClose={() => {
-            setSelectedRoundId(null);
-            scrollPageToTop();
-          }}
-          onSelectPrevious={
-            olderRound
-              ? () => {
-                  setSelectedRoundId(olderRound.id);
-                  scrollPageToTop();
-                }
-              : undefined
-          }
-          onSelectNext={
-            newerRound
-              ? () => {
-                  setSelectedRoundId(newerRound.id);
-                  scrollPageToTop();
-                }
-              : undefined
-          }
-          onEdit={() => openEditRound(selectedRound)}
-          onDelete={async () => {
-            await onDeleteRound(selectedRound.id);
-            setSelectedRoundId(null);
-          }}
-          onSelectPlayer={onSelectPlayer}
-        />
+        <Suspense fallback={<RoundSubViewFallback />}>
+          <RoundDetailSheet
+            key={selectedRound.id}
+            round={selectedRound}
+            course={coursesById[selectedRound.course_id]}
+            participants={roundPlayersMap.get(selectedRound.id) ?? []}
+            scores={roundScoresMap.get(selectedRound.id) ?? []}
+            badges={roundBadgesMap.get(selectedRound.id) ?? []}
+            playersById={playersById}
+            currentPlayerId={currentPlayerId}
+            isCurrentUserOwner={isCurrentUserOwner}
+            isDemo={isDemo}
+            onClose={() => {
+              setSelectedRoundId(null);
+              scrollPageToTop();
+            }}
+            onSelectPrevious={
+              olderRound
+                ? () => {
+                    setSelectedRoundId(olderRound.id);
+                    scrollPageToTop();
+                  }
+                : undefined
+            }
+            onSelectNext={
+              newerRound
+                ? () => {
+                    setSelectedRoundId(newerRound.id);
+                    scrollPageToTop();
+                  }
+                : undefined
+            }
+            onEdit={() => openEditRound(selectedRound)}
+            onDelete={async () => {
+              await onDeleteRound(selectedRound.id);
+              setSelectedRoundId(null);
+            }}
+            onSelectPlayer={onSelectPlayer}
+          />
+        </Suspense>
       </section>
     );
   }

@@ -30,9 +30,32 @@ import {
   type PlayerAvatarConfig,
 } from '../lib/avatar';
 import { BADGE_META } from '../lib/format';
+import { invalidateRoundSocialCache } from './useRoundSocial';
 
 const EMPTY_DUELS_BY_SEASON: Record<number, HeadToHeadDuel[]> = {};
 const EMPTY_TITLES_BY_YEAR: Record<number, SeasonTitle[]> = {};
+
+/** Projections SQL explicites — zéro select('*'), pas d'emails de tiers ni de métadonnées inutiles */
+const SELECT_SELF_PLAYER =
+  'id, auth_user_id, display_name, email, must_change_password, is_guest, club_distances, avatar_config';
+const SELECT_MEMBER_PLAYER =
+  'id, auth_user_id, display_name, must_change_password, is_guest, club_distances, avatar_config';
+const SELECT_GROUP = 'id, name, invite_code, created_by';
+const SELECT_COURSE =
+  'id, name, hole_count, par_total, course_rating, slope_rating, latitude, longitude, address, city, website_url';
+const SELECT_HOLE = 'id, course_id, hole_number, par, stroke_index, distance_yards';
+const SELECT_REVIEW =
+  'id, group_id, course_id, player_id, price_per_person, accessibility, course_quality, greens_quality, difficulty, practice_rating, location_rating, value_rating, beer_rating, play_again, comment, updated_at';
+const SELECT_ROUND =
+  'id, group_id, course_id, played_on, holes_played, stroke_winner_id, hole_play_winner_id, remontada_player_id, house_of_cards_player_id';
+const SELECT_ROUND_PLAYER =
+  'round_id, player_id, holes_completed, total_strokes, par_total, equiv_18, score_differential, is_whs_exact';
+const SELECT_ROUND_SCORE = 'round_id, player_id, hole_number, par, strokes';
+const SELECT_ROUND_BADGE = 'id, round_id, player_id, badge_code, polarity, source, meta_json';
+const SELECT_PLAYER_STAT =
+  'group_id, player_id, season_year, rounds_played, avg_equiv_18, best_equiv_18, stroke_wins, hole_play_wins, remontada_count, house_of_cards_count, handicap_index, handicap_is_estimated';
+const SELECT_WISHLIST = 'group_id, course_id, proposed_by, note, estimated_price, created_at';
+const SELECT_WISHLIST_VOTE = 'group_id, course_id, player_id';
 
 function readLocalClubDistances(playerId: string): ClubDistances {
   if (typeof window === 'undefined') return {};
@@ -143,6 +166,12 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const loadedGroupIdRef = useRef<string | null>(null);
   const refreshSeqRef = useRef(0);
   const derivedRequestsRef = useRef<Set<string>>(new Set());
+  const holesLoadedRef = useRef(false);
+  const holesInFlightRef = useRef<Promise<void> | null>(null);
+  const allScoresGroupRef = useRef<string | null>(null);
+  const allScoresInFlightRef = useRef<Promise<void> | null>(null);
+  const loadedScoreRoundIdsRef = useRef<Set<string>>(new Set());
+  const scoreRoundInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const sessionRef = useRef<Session | null>(session);
   sessionRef.current = session;
   const sessionUserId = session?.user?.id ?? null;
@@ -166,6 +195,103 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     for (const c of courses) map[c.id] = c;
     return map;
   }, [courses]);
+
+  const ensureHoles = useCallback(async () => {
+    if (isDemo || !supabase || holesLoadedRef.current) return;
+    if (holesInFlightRef.current) return holesInFlightRef.current;
+
+    const sb = supabase;
+    const task = (async () => {
+      const { data, error: holesErr } = await sb
+        .from('holes')
+        .select(SELECT_HOLE)
+        .order('hole_number', { ascending: true });
+      if (!holesErr && data) {
+        holesLoadedRef.current = true;
+        setHoles(data as Hole[]);
+      }
+    })().finally(() => {
+      holesInFlightRef.current = null;
+    });
+
+    holesInFlightRef.current = task;
+    return task;
+  }, [isDemo]);
+
+  const ensureRoundScores = useCallback(
+    async (roundId: string) => {
+      if (isDemo || !supabase || !roundId) return;
+      const currentGroupId = activeGroupIdRef.current;
+      if (
+        (currentGroupId && allScoresGroupRef.current === currentGroupId) ||
+        loadedScoreRoundIdsRef.current.has(roundId)
+      ) {
+        return;
+      }
+      const existingPromise = scoreRoundInFlightRef.current.get(roundId);
+      if (existingPromise) return existingPromise;
+
+      const sb = supabase;
+      const task = (async () => {
+        const { data, error: scErr } = await sb
+          .from('round_scores')
+          .select(SELECT_ROUND_SCORE)
+          .eq('round_id', roundId)
+          .order('player_id', { ascending: true })
+          .order('hole_number', { ascending: true });
+        if (!scErr && data) {
+          loadedScoreRoundIdsRef.current.add(roundId);
+          const rows = data as RoundScore[];
+          setRoundScores((prev) => [...prev.filter((s) => s.round_id !== roundId), ...rows]);
+        }
+      })().finally(() => {
+        scoreRoundInFlightRef.current.delete(roundId);
+      });
+
+      scoreRoundInFlightRef.current.set(roundId, task);
+      return task;
+    },
+    [isDemo]
+  );
+
+  const ensureAllRoundScores = useCallback(async () => {
+    if (isDemo || !supabase) return;
+    const targetGroupId = activeGroupIdRef.current;
+    if (!targetGroupId || allScoresGroupRef.current === targetGroupId) return;
+    if (allScoresInFlightRef.current) return allScoresInFlightRef.current;
+
+    const sb = supabase;
+    const task = (async () => {
+      const pageSize = 1000;
+      const all: RoundScore[] = [];
+      for (let from = 0; ; from += pageSize) {
+        const { data: batch, error: batchErr } = await sb
+          .from('round_scores')
+          .select(`${SELECT_ROUND_SCORE}, rounds!inner()`)
+          .eq('rounds.group_id', targetGroupId)
+          .order('round_id', { ascending: true })
+          .order('player_id', { ascending: true })
+          .order('hole_number', { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (batchErr) return;
+        const rows = (batch ?? []) as unknown as RoundScore[];
+        all.push(...rows);
+        if (rows.length < pageSize) break;
+      }
+
+      if (activeGroupIdRef.current !== targetGroupId) return;
+      allScoresGroupRef.current = targetGroupId;
+      for (const s of all) {
+        loadedScoreRoundIdsRef.current.add(s.round_id);
+      }
+      setRoundScores(all);
+    })().finally(() => {
+      allScoresInFlightRef.current = null;
+    });
+
+    allScoresInFlightRef.current = task;
+    return task;
+  }, [isDemo]);
 
   const loadSeasonDerived = useCallback(
     async (groupId: string, seasonYear: number, force = false) => {
@@ -229,6 +355,72 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     [isDemo]
   );
 
+  /**
+   * Rafraîchissement léger après création/modification/suppression d'une partie :
+   * recharge uniquement les tables liées aux parties et stats (sans retélécharger parcours/trous/membres/avis).
+   */
+  const refreshRoundsAndStats = useCallback(
+    async (groupId: string, updatedRoundId?: string, deletedRoundId?: string) => {
+      if (isDemo || !supabase) return;
+      const sb = supabase;
+      const [roundsRes, rpRes, rbRes, statsRes, updatedScoresRes] = await Promise.all([
+        sb
+          .from('rounds')
+          .select(SELECT_ROUND)
+          .eq('group_id', groupId)
+          .order('played_on', { ascending: false }),
+        sb
+          .from('round_players')
+          .select(`${SELECT_ROUND_PLAYER}, rounds!inner()`)
+          .eq('rounds.group_id', groupId),
+        sb
+          .from('round_badges')
+          .select(`${SELECT_ROUND_BADGE}, rounds!inner()`)
+          .eq('rounds.group_id', groupId),
+        sb.from('player_stats').select(SELECT_PLAYER_STAT).eq('group_id', groupId),
+        updatedRoundId
+          ? sb
+              .from('round_scores')
+              .select(SELECT_ROUND_SCORE)
+              .eq('round_id', updatedRoundId)
+              .order('player_id', { ascending: true })
+              .order('hole_number', { ascending: true })
+          : Promise.resolve({ data: null, error: null }),
+      ]);
+
+      if (activeGroupIdRef.current !== groupId) return;
+
+      if (!roundsRes.error && roundsRes.data) {
+        setRounds(roundsRes.data as Round[]);
+      }
+      if (!rpRes.error && rpRes.data) {
+        setRoundPlayers(rpRes.data as unknown as RoundPlayer[]);
+      }
+      if (!rbRes.error && rbRes.data) {
+        setRoundBadges(rbRes.data as unknown as RoundBadge[]);
+      }
+      if (!statsRes.error && statsRes.data) {
+        setPlayerStats(statsRes.data as PlayerStat[]);
+      }
+
+      if (deletedRoundId) {
+        loadedScoreRoundIdsRef.current.delete(deletedRoundId);
+        setRoundScores((prev) => prev.filter((s) => s.round_id !== deletedRoundId));
+      } else if (updatedRoundId && !updatedScoresRes.error && updatedScoresRes.data) {
+        loadedScoreRoundIdsRef.current.add(updatedRoundId);
+        const freshScores = updatedScoresRes.data as RoundScore[];
+        setRoundScores((prev) => [
+          ...prev.filter((s) => s.round_id !== updatedRoundId),
+          ...freshScores,
+        ]);
+      }
+
+      derivedRequestsRef.current.clear();
+      void loadSeasonDerived(groupId, 0, true);
+    },
+    [isDemo, loadSeasonDerived]
+  );
+
   const refresh = useCallback(
     async (overrideGroupId?: string) => {
       if (isDemo) {
@@ -281,11 +473,16 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         activeGroupIdRef.current = null;
         loadedGroupIdRef.current = null;
         derivedRequestsRef.current.clear();
+        allScoresGroupRef.current = null;
+        loadedScoreRoundIdsRef.current.clear();
+        holesLoadedRef.current = false;
+        invalidateRoundSocialCache();
         setCurrentPlayer(null);
         setGroups([]);
         setActiveGroupId(null);
         setMembers([]);
         setRounds([]);
+        setRoundScores([]);
         setRoundBadges([]);
         setCourseWishlist([]);
         setCourseWishlistVotes([]);
@@ -301,7 +498,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       try {
         let { data: playerRow, error: playerErr } = await supabase
           .from('players')
-          .select('*')
+          .select(SELECT_SELF_PLAYER)
           .eq('auth_user_id', sessionUserId)
           .maybeSingle();
 
@@ -312,7 +509,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         if (!playerRow && activeSession.user.email) {
           const byEmail = await supabase
             .from('players')
-            .select('*')
+            .select(SELECT_SELF_PLAYER)
             .ilike('email', activeSession.user.email)
             .maybeSingle();
           if (!byEmail.error && byEmail.data) {
@@ -348,7 +545,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
         const { data: membershipRows, error: memErr } = await supabase
           .from('group_members')
-          .select('group_id, role, groups(*)')
+          .select(`group_id, role, groups(${SELECT_GROUP})`)
           .eq('player_id', playerRow.id);
 
         if (memErr) throw memErr;
@@ -366,6 +563,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
         activeGroupIdRef.current = targetGroupId;
         loadedGroupIdRef.current = targetGroupId;
+        allScoresGroupRef.current = null;
+        loadedScoreRoundIdsRef.current.clear();
         setActiveGroupId((prev) => (prev === targetGroupId ? prev : targetGroupId));
 
         if (!targetGroupId) {
@@ -381,51 +580,60 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           return;
         }
 
+        // Vague unique parallèle : jointure rounds!inner() évite tout .in('round_id', ...) (zéro risque 414)
+        // et diffère le chargement de round_scores + holes à la demande pour un démarrage ultra-léger.
         const [
           membersRes,
           coursesRes,
-          holesRes,
           reviewsRes,
           roundsRes,
+          rpRes,
+          rbRes,
           statsRes,
           wishlistRes,
           wishlistVotesRes,
         ] = await Promise.all([
           supabase
             .from('group_members')
-            .select('group_id, player_id, role, joined_at, player:players(*)')
+            .select(`group_id, player_id, role, joined_at, player:players(${SELECT_MEMBER_PLAYER})`)
             .eq('group_id', targetGroupId),
-          supabase.from('courses').select('*').order('name', { ascending: true }),
-          supabase.from('holes').select('*').order('hole_number', { ascending: true }),
-          supabase.from('course_reviews').select('*').eq('group_id', targetGroupId),
+          supabase.from('courses').select(SELECT_COURSE).order('name', { ascending: true }),
+          supabase.from('course_reviews').select(SELECT_REVIEW).eq('group_id', targetGroupId),
           supabase
             .from('rounds')
-            .select('*')
+            .select(SELECT_ROUND)
             .eq('group_id', targetGroupId)
             .order('played_on', { ascending: false }),
-          supabase.from('player_stats').select('*').eq('group_id', targetGroupId),
+          supabase
+            .from('round_players')
+            .select(`${SELECT_ROUND_PLAYER}, rounds!inner()`)
+            .eq('rounds.group_id', targetGroupId),
+          supabase
+            .from('round_badges')
+            .select(`${SELECT_ROUND_BADGE}, rounds!inner()`)
+            .eq('rounds.group_id', targetGroupId),
+          supabase.from('player_stats').select(SELECT_PLAYER_STAT).eq('group_id', targetGroupId),
           supabase
             .from('group_course_wishlist')
-            .select('*')
+            .select(SELECT_WISHLIST)
             .eq('group_id', targetGroupId)
             .order('created_at', { ascending: false }),
           supabase
             .from('group_course_wishlist_votes')
-            .select('*')
+            .select(SELECT_WISHLIST_VOTE)
             .eq('group_id', targetGroupId),
         ]);
 
         if (membersRes.error) throw membersRes.error;
         if (coursesRes.error) throw coursesRes.error;
-        if (holesRes.error) throw holesRes.error;
         if (reviewsRes.error) throw reviewsRes.error;
         if (roundsRes.error) throw roundsRes.error;
+        if (rpRes.error) throw rpRes.error;
         if (statsRes.error) throw statsRes.error;
         if (seq !== refreshSeqRef.current) return;
 
         setMembers((membersRes.data ?? []) as unknown as GroupMember[]);
         setCourses((coursesRes.data ?? []) as Course[]);
-        setHoles((holesRes.data ?? []) as Hole[]);
         setReviews((reviewsRes.data ?? []) as CourseReview[]);
         setCourseWishlist(
           !wishlistRes.error ? ((wishlistRes.data ?? []) as CourseWishlistItem[]) : []
@@ -434,49 +642,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           !wishlistVotesRes.error ? ((wishlistVotesRes.data ?? []) as CourseWishlistVote[]) : []
         );
 
-        const loadedRounds = (roundsRes.data ?? []) as Round[];
-        setRounds(loadedRounds);
+        setRounds((roundsRes.data ?? []) as Round[]);
+        setRoundPlayers((rpRes.data ?? []) as unknown as RoundPlayer[]);
+        setRoundBadges(!rbRes.error ? ((rbRes.data ?? []) as unknown as RoundBadge[]) : []);
+        setRoundScores([]);
         setPlayerStats((statsRes.data ?? []) as PlayerStat[]);
-
-        const roundIds = loadedRounds.map((r) => r.id);
-        if (roundIds.length > 0) {
-          const sb = supabase;
-          const fetchAllRoundScores = async (): Promise<RoundScore[]> => {
-            const pageSize = 1000;
-            const all: RoundScore[] = [];
-            for (let from = 0; ; from += pageSize) {
-              const { data: batch, error: batchErr } = await sb
-                .from('round_scores')
-                .select('*')
-                .in('round_id', roundIds)
-                .order('round_id', { ascending: true })
-                .order('player_id', { ascending: true })
-                .order('hole_number', { ascending: true })
-                .range(from, from + pageSize - 1);
-              if (batchErr) throw batchErr;
-              const rows = (batch ?? []) as RoundScore[];
-              all.push(...rows);
-              if (rows.length < pageSize) break;
-            }
-            return all;
-          };
-
-          const [rpRes, allScores, rbRes] = await Promise.all([
-            supabase.from('round_players').select('*').in('round_id', roundIds),
-            fetchAllRoundScores(),
-            supabase.from('round_badges').select('*').in('round_id', roundIds),
-          ]);
-          if (rpRes.error) throw rpRes.error;
-          if (seq !== refreshSeqRef.current) return;
-          setRoundPlayers((rpRes.data ?? []) as RoundPlayer[]);
-          setRoundScores(allScores);
-          // Tolère l'absence éventuelle de round_badges sur une ancienne base
-          setRoundBadges(!rbRes.error ? ((rbRes.data ?? []) as RoundBadge[]) : []);
-        } else {
-          setRoundPlayers([]);
-          setRoundScores([]);
-          setRoundBadges([]);
-        }
 
         // Charge les duels et titres en arrière-plan sans bloquer le premier affichage des parties
         void loadSeasonDerived(targetGroupId, 0, true);
@@ -702,10 +872,10 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       }
 
       derivedRequestsRef.current.clear();
-      await refresh();
+      await refreshRoundsAndStats(activeGroup.id, savedRoundId);
       return savedRoundId;
     },
-    [activeGroup, isDemo, rounds, coursesById, refresh]
+    [activeGroup, isDemo, rounds, coursesById, refreshRoundsAndStats]
   );
 
   const deleteRound = useCallback(
@@ -736,11 +906,12 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       }
       const { error: delErr } = await supabase.from('rounds').delete().eq('id', roundId);
       if (delErr) throw delErr;
+      invalidateRoundSocialCache(roundId);
       await supabase.rpc('recompute_group_stats', { p_group_id: activeGroup.id });
       derivedRequestsRef.current.clear();
-      await refresh();
+      await refreshRoundsAndStats(activeGroup.id, undefined, roundId);
     },
-    [activeGroup, isDemo, refresh]
+    [activeGroup, isDemo, refreshRoundsAndStats]
   );
 
   const upsertReview = useCallback(
@@ -785,7 +956,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       const { data: freshReviews } = await supabase
         .from('course_reviews')
-        .select('*')
+        .select(SELECT_REVIEW)
         .eq('group_id', activeGroup.id);
       if (freshReviews) {
         setReviews(freshReviews as CourseReview[]);
@@ -815,7 +986,9 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           course_id: newCourse.id,
           ...h,
         }));
-        setCourses((prev) => [...prev, newCourse]);
+        setCourses((prev) =>
+          [...prev, newCourse].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+        );
         setHoles((prev) => [...prev, ...newHoles]);
         return newCourse;
       }
@@ -836,27 +1009,43 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           longitude: payload.longitude ?? null,
           website_url: payload.website_url ?? null,
         })
-        .select('*')
+        .select(SELECT_COURSE)
         .single();
       if (cErr) throw cErr;
 
+      let insertedHoles: Hole[] = [];
       if (payload.holes.length > 0) {
-        const { error: hErr } = await supabase.from('holes').insert(
-          payload.holes.map((h) => ({
-            course_id: courseRow.id,
-            hole_number: h.hole_number,
-            par: h.par,
-            distance_yards: h.distance_yards,
-            stroke_index: h.stroke_index,
-          }))
-        );
+        const { data: holeRows, error: hErr } = await supabase
+          .from('holes')
+          .insert(
+            payload.holes.map((h) => ({
+              course_id: courseRow.id,
+              hole_number: h.hole_number,
+              par: h.par,
+              distance_yards: h.distance_yards,
+              stroke_index: h.stroke_index,
+            }))
+          )
+          .select(SELECT_HOLE);
         if (hErr) throw hErr;
+        insertedHoles = (holeRows ?? []) as Hole[];
       }
 
-      await refresh();
-      return courseRow as Course;
+      const createdCourse = courseRow as Course;
+      setCourses((prev) =>
+        [...prev.filter((c) => c.id !== createdCourse.id), createdCourse].sort((a, b) =>
+          a.name.localeCompare(b.name, 'fr')
+        )
+      );
+      if (insertedHoles.length > 0) {
+        setHoles((prev) => [
+          ...prev.filter((h) => h.course_id !== createdCourse.id),
+          ...insertedHoles,
+        ]);
+      }
+      return createdCourse;
     },
-    [isDemo, refresh]
+    [isDemo]
   );
 
   const updateCourseGeo = useCallback(
@@ -975,7 +1164,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           },
           { onConflict: 'group_id,course_id' }
         )
-        .select('*')
+        .select(SELECT_WISHLIST)
         .single();
 
       if (insErr) {
@@ -1283,7 +1472,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       const { data: freshMembers } = await supabase
         .from('group_members')
-        .select('group_id, player_id, role, joined_at, player:players(*)')
+        .select(`group_id, player_id, role, joined_at, player:players(${SELECT_MEMBER_PLAYER})`)
         .eq('group_id', activeGroup.id);
       if (freshMembers) {
         setMembers(freshMembers as unknown as GroupMember[]);
@@ -1491,11 +1680,6 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       if (!supabase) throw new Error('Service momentanément indisponible.');
 
-      const { error: authErr } = await supabase.auth.updateUser({
-        data: { tee2beer_avatar: cleanAvatar },
-      });
-      if (authErr) throw authErr;
-
       const { error: playerErr } = await supabase
         .from('players')
         .update({ display_name: cleanName, avatar_config: cleanAvatar })
@@ -1599,6 +1783,9 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     duelsBySeason: scopedDuelsBySeason,
     seasonTitlesByYear: scopedSeasonTitlesByYear,
     loadSeasonDerived,
+    ensureHoles,
+    ensureRoundScores,
+    ensureAllRoundScores,
     refresh,
     saveRound,
     deleteRound,

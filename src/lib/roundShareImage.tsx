@@ -1,5 +1,3 @@
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import type {
   BadgeCode,
   BadgePolarity,
@@ -23,8 +21,7 @@ import {
   formatRelativePar,
   getInitials,
 } from './format';
-import { BadgeEmblemSvg } from './badgeEmblems';
-import { APP_ICONS, type IconComponent } from './iconRegistry';
+import { getBadgeEmblemSvgMarkup } from './badgeEmblems';
 import {
   computeMatchWinnerMargin,
   computeRoundHoleHighlights,
@@ -339,24 +336,58 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function renderIconToImage(
-  Icon: IconComponent,
+type ShareIconKind = 'strokePlay' | 'matchPlay' | 'eagle' | 'birdie' | 'beer';
+
+function getShareIconInnerMarkup(kind: ShareIconKind, color: string): string {
+  switch (kind) {
+    case 'strokePlay':
+      return (
+        `<path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/>` +
+        `<path d="M5 21h14"/>`
+      );
+    case 'matchPlay':
+      return (
+        `<path d="M11 19V3.5"/>` +
+        `<path d="M11 4l8 3.2L11 10.5" fill="${color}" fill-opacity="0.22"/>` +
+        `<ellipse cx="11" cy="19.2" rx="6.5" ry="2.3"/>` +
+        `<ellipse cx="11" cy="19.2" rx="2.4" ry="0.95" fill="${color}" stroke="none"/>`
+      );
+    case 'eagle':
+      return (
+        `<path d="M2 9c3.5-1 6.5.5 10 4 3.5-3.5 6.5-5 10-4-1.5 3.2-4.2 5.4-7.5 6.2L12 18l-2.5-2.8C6.2 14.4 3.5 12.2 2 9Z" fill="${color}" fill-opacity="0.18"/>` +
+        `<path d="M9.5 15.2 8 20l4-1.5L16 20l-1.5-4.8"/>` +
+        `<path d="M10.5 7.5 12 6l1.5 1.5"/>`
+      );
+    case 'birdie':
+      return (
+        `<path d="M16 7h.01"/>` +
+        `<path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20"/>` +
+        `<path d="m20 7 2 .5-2 .5"/>` +
+        `<path d="M10 18v3"/>` +
+        `<path d="M14 17.75V21"/>` +
+        `<path d="M7 18a6 6 0 0 0 3.84-10.61"/>`
+      );
+    case 'beer':
+      return (
+        `<path d="M17 11h1a3 3 0 0 1 0 6h-1"/>` +
+        `<path d="M9 12v6"/>` +
+        `<path d="M13 12v6"/>` +
+        `<path d="M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 0 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 0 1 0 5c-.78 0-1.5-.5-2.5-.5Z"/>` +
+        `<path d="M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/>`
+      );
+  }
+}
+
+function renderShareIconToImage(
+  kind: ShareIconKind,
   color = '#ffffff',
   size = 64
 ): Promise<HTMLImageElement | null> {
   try {
-    let markup = renderToStaticMarkup(
-      createElement(Icon, {
-        width: size,
-        height: size,
-        color,
-        strokeWidth: 2.2,
-      })
-    );
-    if (!markup.includes('xmlns=')) {
-      markup = markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-    }
-    markup = markup.replaceAll('currentColor', color);
+    const markup =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">` +
+      getShareIconInnerMarkup(kind, color) +
+      `</svg>`;
     const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
     return loadImage(dataUrl);
   } catch {
@@ -369,16 +400,7 @@ function renderBadgeEmblemToImage(
   size = 76
 ): Promise<HTMLImageElement | null> {
   try {
-    let markup = renderToStaticMarkup(
-      createElement(BadgeEmblemSvg, {
-        code,
-        size,
-        idPrefix: `share-${code}`,
-      })
-    );
-    if (!markup.includes('xmlns=')) {
-      markup = markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-    }
+    const markup = getBadgeEmblemSvgMarkup(code, undefined, size, `share-${code}`);
     const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
     return loadImage(dataUrl);
   } catch {
@@ -658,18 +680,18 @@ export async function generateRoundShareImage(
     throw new Error("Impossible d'initialiser le rendu d'image sur cet appareil.");
   }
 
-  // Préchargement en parallèle du logo + icônes SVG officielles d'iconRegistry.tsx
+  // Préchargement en parallèle du logo + icônes SVG pures (sans react-dom/server)
   const uniqueBadgeCodes = Array.from(
     new Set(model.badgesByPlayer.flatMap((r) => r.badges.map((b) => b.code)))
   );
   const [logoImg, crownImg, matchFlagImg, eagleImg, birdieImg, beerImg, ...badgeImgs] =
     await Promise.all([
       loadImage('/icon-192.png'),
-      renderIconToImage(APP_ICONS.strokePlay, '#ffffff', 64),
-      renderIconToImage(APP_ICONS.matchPlay, '#ffffff', 64),
-      hasEagles ? renderIconToImage(APP_ICONS.eagle, '#ffffff', 52) : Promise.resolve(null),
-      hasBirdies ? renderIconToImage(APP_ICONS.birdie, '#ffffff', 52) : Promise.resolve(null),
-      renderIconToImage(APP_ICONS.beer, '#d0b56e', 36),
+      renderShareIconToImage('strokePlay', '#ffffff', 64),
+      renderShareIconToImage('matchPlay', '#ffffff', 64),
+      hasEagles ? renderShareIconToImage('eagle', '#ffffff', 52) : Promise.resolve(null),
+      hasBirdies ? renderShareIconToImage('birdie', '#ffffff', 52) : Promise.resolve(null),
+      renderShareIconToImage('beer', '#d0b56e', 36),
       ...uniqueBadgeCodes.map((code) => renderBadgeEmblemToImage(code, 76)),
     ]);
 

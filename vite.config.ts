@@ -7,9 +7,20 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-supabase': ['@supabase/supabase-js'],
-          'vendor-leaflet': ['leaflet', 'react-leaflet'],
+        manualChunks(id) {
+          if (
+            id.includes('/node_modules/react/') ||
+            id.includes('/node_modules/react-dom/') ||
+            id.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (id.includes('/node_modules/@supabase/')) {
+            return 'vendor-supabase';
+          }
+          if (id.includes('/node_modules/leaflet/') || id.includes('/node_modules/react-leaflet/')) {
+            return 'vendor-leaflet';
+          }
         },
       },
     },

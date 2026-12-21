@@ -1,5 +1,5 @@
 export const MAX_PHOTO_HARD_BYTES = 350 * 1024; // 350 Ko (plafond strict serveur)
-export const TARGET_PHOTO_BYTES = 260 * 1024; // 260 Ko (cible adaptative)
+export const TARGET_PHOTO_BYTES = 180 * 1024; // 180 Ko (cible adaptative économe en data)
 export const MAX_PHOTOS_PER_ROUND = 12;
 
 export interface OptimizedPhotoResult {
@@ -104,11 +104,11 @@ async function decodeImageSource(file: File): Promise<{
 }
 
 const COMPRESSION_STEPS: ReadonlyArray<{ maxDim: number; quality: number }> = [
-  { maxDim: 1280, quality: 0.78 },
-  { maxDim: 1280, quality: 0.66 },
-  { maxDim: 1024, quality: 0.6 },
-  { maxDim: 960, quality: 0.5 },
-  { maxDim: 800, quality: 0.45 },
+  { maxDim: 1200, quality: 0.74 },
+  { maxDim: 1120, quality: 0.64 },
+  { maxDim: 1024, quality: 0.58 },
+  { maxDim: 920, quality: 0.5 },
+  { maxDim: 800, quality: 0.44 },
 ];
 
 /**

@@ -7,9 +7,12 @@ import { scrollPageToTop } from './lib/scroll';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { AppHeader, BottomNav } from './components/BottomNav';
-import { PwaInstallModal } from './components/PwaInstallModal';
+import { BadgeEmblemSharedDefs } from './lib/badgeEmblems';
 import { RoundsTab } from './features/rounds/RoundsTab';
 
+const PwaInstallModal = lazy(() =>
+  import('./components/PwaInstallModal').then((m) => ({ default: m.PwaInstallModal }))
+);
 const LoginScreen = lazy(() =>
   import('./features/auth/LoginScreen').then((m) => ({ default: m.LoginScreen }))
 );
@@ -154,6 +157,23 @@ export function App() {
     scrollPageToTop();
   }, [activeTab, profileSection, viewingPlayerId]);
 
+  // Charge les trous et scores détaillés uniquement lorsqu'un onglet qui les exploite est ouvert
+  useEffect(() => {
+    if (!data.activeGroup) return;
+    if (activeTab === 'courses') {
+      void data.ensureHoles();
+      void data.ensureAllRoundScores();
+    } else if (activeTab === 'profile' || Boolean(viewingPlayerId)) {
+      void data.ensureAllRoundScores();
+    }
+  }, [
+    activeTab,
+    viewingPlayerId,
+    data.activeGroup,
+    data.ensureHoles,
+    data.ensureAllRoundScores,
+  ]);
+
   const handleConsumeInitialRound = useCallback(() => {
     setPendingRoundId(null);
   }, []);
@@ -218,6 +238,7 @@ export function App() {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <BadgeEmblemSharedDefs />
       <AppHeader
         activeTab={activeTab}
         onChange={handleChangeTab}
@@ -359,6 +380,8 @@ export function App() {
                 isDemo={isDemo}
                 initialRoundId={pendingRoundId}
                 onConsumeInitialRound={handleConsumeInitialRound}
+                onEnsureRoundScores={data.ensureRoundScores}
+                onEnsureHoles={data.ensureHoles}
                 onSaveRound={data.saveRound}
                 onDeleteRound={data.deleteRound}
                 onSelectPlayer={handleSelectPlayer}
@@ -452,15 +475,19 @@ export function App() {
 
       <BottomNav activeTab={activeTab} onChange={handleChangeTab} />
 
-      <PwaInstallModal
-        isOpen={pwaInstall.isOpen}
-        platform={pwaInstall.platform}
-        iosBrowser={pwaInstall.iosBrowser}
-        canPromptNatively={pwaInstall.canPromptNatively}
-        installing={pwaInstall.installing}
-        onInstall={pwaInstall.triggerNativeInstall}
-        onDismiss={pwaInstall.dismissModal}
-      />
+      {pwaInstall.isOpen && (
+        <Suspense fallback={null}>
+          <PwaInstallModal
+            isOpen={pwaInstall.isOpen}
+            platform={pwaInstall.platform}
+            iosBrowser={pwaInstall.iosBrowser}
+            canPromptNatively={pwaInstall.canPromptNatively}
+            installing={pwaInstall.installing}
+            onInstall={pwaInstall.triggerNativeInstall}
+            onDismiss={pwaInstall.dismissModal}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -14,11 +14,53 @@ import { supabase } from '../lib/supabase';
 
 const PHOTO_BUCKET = 'round-photos';
 const SIGNED_URL_TTL_SECONDS = 3600;
+/** Durée du cache mémoire session (< TTL 60 min des URLs signées pour réutiliser le cache HTTP navigateur) */
+const SOCIAL_CACHE_TTL_MS = 45 * 60 * 1000;
 
 interface DemoSocialStoreEntry {
   comments: RoundComment[];
   reactions: RoundCommentReaction[];
   photos: RoundPhoto[];
+}
+
+interface RoundSocialCacheEntry extends DemoSocialStoreEntry {
+  expiresAt: number;
+}
+
+const roundSocialCache = new Map<string, RoundSocialCacheEntry>();
+
+export function invalidateRoundSocialCache(roundId?: string): void {
+  if (roundId) {
+    roundSocialCache.delete(roundId);
+  } else {
+    roundSocialCache.clear();
+  }
+}
+
+function writeRoundSocialCache(roundId: string, entry: DemoSocialStoreEntry): void {
+  roundSocialCache.set(roundId, {
+    comments: entry.comments,
+    reactions: entry.reactions,
+    photos: entry.photos,
+    expiresAt: Date.now() + SOCIAL_CACHE_TTL_MS,
+  });
+}
+
+function patchRoundSocialCache(
+  roundId: string,
+  updater: (prev: DemoSocialStoreEntry) => DemoSocialStoreEntry
+): void {
+  const existing = roundSocialCache.get(roundId);
+  if (!existing) return;
+  const next = updater({
+    comments: existing.comments,
+    reactions: existing.reactions,
+    photos: existing.photos,
+  });
+  roundSocialCache.set(roundId, {
+    ...next,
+    expiresAt: existing.expiresAt,
+  });
 }
 
 const DEMO_GOLF_PHOTO_SVG =
@@ -180,89 +222,108 @@ export function useRoundSocial({
   const [submittingComment, setSubmittingComment] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
-  const load = useCallback(async () => {
-    setError(null);
-    if (isDemo || !supabase) {
-      const entry = getDemoEntry(roundId);
-      setComments([...entry.comments]);
-      setReactions([...entry.reactions]);
-      setPhotos([...entry.photos]);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const sb = supabase;
-      const [commentsRes, photosRes] = await Promise.all([
-        sb
-          .from('round_comments')
-          .select('id, round_id, group_id, player_id, body, created_at')
-          .eq('round_id', roundId)
-          .order('created_at', { ascending: true }),
-        sb
-          .from('round_photos')
-          .select(
-            'id, round_id, group_id, player_id, storage_path, caption, width, height, size_bytes, mime_type, created_at'
-          )
-          .eq('round_id', roundId)
-          .order('created_at', { ascending: false }),
-      ]);
-
-      if (commentsRes.error && !isMissingTableOrBucketError(commentsRes.error)) {
-        throw commentsRes.error;
-      }
-      if (photosRes.error && !isMissingTableOrBucketError(photosRes.error)) {
-        throw photosRes.error;
+  const load = useCallback(
+    async (force = false) => {
+      setError(null);
+      if (isDemo || !supabase) {
+        const entry = getDemoEntry(roundId);
+        setComments([...entry.comments]);
+        setReactions([...entry.reactions]);
+        setPhotos([...entry.photos]);
+        setLoading(false);
+        return;
       }
 
-      const loadedComments = (commentsRes.data ?? []) as RoundComment[];
-      const loadedPhotos = (photosRes.data ?? []) as RoundPhoto[];
-
-      // Réactions chargées uniquement pour les commentaires de cette partie
-      let loadedReactions: RoundCommentReaction[] = [];
-      if (loadedComments.length > 0) {
-        const commentIds = loadedComments.map((c) => c.id);
-        const reactionsRes = await sb
-          .from('round_comment_reactions')
-          .select('comment_id, player_id, emoji, created_at')
-          .in('comment_id', commentIds);
-        if (reactionsRes.error && !isMissingTableOrBucketError(reactionsRes.error)) {
-          throw reactionsRes.error;
+      if (!force) {
+        const cached = roundSocialCache.get(roundId);
+        if (cached && cached.expiresAt > Date.now()) {
+          setComments(cached.comments);
+          setReactions(cached.reactions);
+          setPhotos(cached.photos);
+          setLoading(false);
+          return;
         }
-        loadedReactions = (reactionsRes.data ?? []) as RoundCommentReaction[];
       }
 
-      // URLs signées en un seul appel groupé
-      let hydratedPhotos = loadedPhotos;
-      if (loadedPhotos.length > 0) {
-        const paths = loadedPhotos.map((p) => p.storage_path);
-        const signedRes = await sb.storage
-          .from(PHOTO_BUCKET)
-          .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
-        if (!signedRes.error && signedRes.data) {
-          const urlByPath = new Map<string, string>();
-          for (const item of signedRes.data) {
-            if (item.path && item.signedUrl) {
-              urlByPath.set(item.path, item.signedUrl);
-            }
+      setLoading(true);
+      try {
+        const sb = supabase;
+        const [commentsRes, photosRes] = await Promise.all([
+          sb
+            .from('round_comments')
+            .select('id, round_id, group_id, player_id, body, created_at')
+            .eq('round_id', roundId)
+            .order('created_at', { ascending: true }),
+          sb
+            .from('round_photos')
+            .select(
+              'id, round_id, group_id, player_id, storage_path, caption, width, height, size_bytes, mime_type, created_at'
+            )
+            .eq('round_id', roundId)
+            .order('created_at', { ascending: false }),
+        ]);
+
+        if (commentsRes.error && !isMissingTableOrBucketError(commentsRes.error)) {
+          throw commentsRes.error;
+        }
+        if (photosRes.error && !isMissingTableOrBucketError(photosRes.error)) {
+          throw photosRes.error;
+        }
+
+        const loadedComments = (commentsRes.data ?? []) as RoundComment[];
+        const loadedPhotos = (photosRes.data ?? []) as RoundPhoto[];
+
+        // Réactions chargées uniquement pour les commentaires de cette partie
+        let loadedReactions: RoundCommentReaction[] = [];
+        if (loadedComments.length > 0) {
+          const commentIds = loadedComments.map((c) => c.id);
+          const reactionsRes = await sb
+            .from('round_comment_reactions')
+            .select('comment_id, player_id, emoji, created_at')
+            .in('comment_id', commentIds);
+          if (reactionsRes.error && !isMissingTableOrBucketError(reactionsRes.error)) {
+            throw reactionsRes.error;
           }
-          hydratedPhotos = loadedPhotos.map((p) => ({
-            ...p,
-            signed_url: urlByPath.get(p.storage_path),
-          }));
+          loadedReactions = (reactionsRes.data ?? []) as RoundCommentReaction[];
         }
-      }
 
-      setComments(loadedComments);
-      setReactions(loadedReactions);
-      setPhotos(hydratedPhotos);
-    } catch {
-      setError('Impossible de charger les commentaires et photos pour le moment.');
-    } finally {
-      setLoading(false);
-    }
-  }, [roundId, isDemo]);
+        // URLs signées en un seul appel groupé (conservées 45 min en cache pour le cache HTTP navigateur)
+        let hydratedPhotos = loadedPhotos;
+        if (loadedPhotos.length > 0) {
+          const paths = loadedPhotos.map((p) => p.storage_path);
+          const signedRes = await sb.storage
+            .from(PHOTO_BUCKET)
+            .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
+          if (!signedRes.error && signedRes.data) {
+            const urlByPath = new Map<string, string>();
+            for (const item of signedRes.data) {
+              if (item.path && item.signedUrl) {
+                urlByPath.set(item.path, item.signedUrl);
+              }
+            }
+            hydratedPhotos = loadedPhotos.map((p) => ({
+              ...p,
+              signed_url: urlByPath.get(p.storage_path),
+            }));
+          }
+        }
+
+        writeRoundSocialCache(roundId, {
+          comments: loadedComments,
+          reactions: loadedReactions,
+          photos: hydratedPhotos,
+        });
+        setComments(loadedComments);
+        setReactions(loadedReactions);
+        setPhotos(hydratedPhotos);
+      } catch {
+        setError('Impossible de charger les commentaires et photos pour le moment.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [roundId, isDemo]
+  );
 
   useEffect(() => {
     void load();
@@ -313,7 +374,12 @@ export function useRoundSocial({
           );
         }
 
-        setComments((prev) => [...prev, data as RoundComment]);
+        const created = data as RoundComment;
+        setComments((prev) => [...prev, created]);
+        patchRoundSocialCache(roundId, (prev) => ({
+          ...prev,
+          comments: [...prev.comments, created],
+        }));
       } finally {
         setSubmittingComment(false);
       }
@@ -347,7 +413,14 @@ export function useRoundSocial({
         setComments(prevComments);
         setReactions(prevReactions);
         setError('Impossible de supprimer ce commentaire.');
+        return;
       }
+
+      patchRoundSocialCache(roundId, (prev) => ({
+        ...prev,
+        comments: prev.comments.filter((c) => c.id !== commentId),
+        reactions: prev.reactions.filter((r) => r.comment_id !== commentId),
+      }));
     },
     [comments, isDemo, reactions, roundId]
   );
@@ -412,17 +485,27 @@ export function useRoundSocial({
         if (delErr) {
           setReactions(prevReactions);
           setError('Impossible de mettre à jour cette réaction.');
+        } else {
+          patchRoundSocialCache(roundId, (prev) => ({
+            ...prev,
+            reactions: prev.reactions.filter(
+              (r) =>
+                !(
+                  r.comment_id === commentId &&
+                  r.player_id === currentPlayerId &&
+                  r.emoji === emoji
+                )
+            ),
+          }));
         }
       } else {
-        setReactions((curr) => [
-          ...curr,
-          {
-            comment_id: commentId,
-            player_id: currentPlayerId,
-            emoji,
-            created_at: new Date().toISOString(),
-          },
-        ]);
+        const added: RoundCommentReaction = {
+          comment_id: commentId,
+          player_id: currentPlayerId,
+          emoji,
+          created_at: new Date().toISOString(),
+        };
+        setReactions((curr) => [...curr, added]);
         const { error: insErr } = await supabase.from('round_comment_reactions').insert({
           comment_id: commentId,
           player_id: currentPlayerId,
@@ -431,6 +514,11 @@ export function useRoundSocial({
         if (insErr) {
           setReactions(prevReactions);
           setError('Impossible de mettre à jour cette réaction.');
+        } else {
+          patchRoundSocialCache(roundId, (prev) => ({
+            ...prev,
+            reactions: [...prev.reactions, added],
+          }));
         }
       }
     },
@@ -539,6 +627,10 @@ export function useRoundSocial({
         }
 
         setPhotos((prev) => [createdPhoto, ...prev]);
+        patchRoundSocialCache(roundId, (prev) => ({
+          ...prev,
+          photos: [createdPhoto, ...prev.photos],
+        }));
 
         return {
           originalSizeBytes: optimized.originalSizeBytes,
@@ -582,11 +674,18 @@ export function useRoundSocial({
         return;
       }
 
+      patchRoundSocialCache(roundId, (prev) => ({
+        ...prev,
+        photos: prev.photos.filter((p) => p.id !== photo.id),
+      }));
+
       // Libère immédiatement l'espace disque associé
       await supabase.storage.from(PHOTO_BUCKET).remove([photo.storage_path]);
     },
     [isDemo, photos, roundId]
   );
+
+  const reload = useCallback(() => load(true), [load]);
 
   return {
     comments,
@@ -601,6 +700,6 @@ export function useRoundSocial({
     toggleReaction,
     uploadPhoto,
     deletePhoto,
-    reload: load,
+    reload,
   };
 }

@@ -48,48 +48,91 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+async function decodeScorecardSource(file: File): Promise<{
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  cleanup: () => void;
+}> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Repli <img> si le navigateur mobile ne décode pas le fichier via createImageBitmap
+    }
+  }
+
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      resolve({
+        source: img,
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+        cleanup: () => URL.revokeObjectURL(objectUrl),
+      });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Impossible de lire cette photo. Essaie un format JPG, PNG ou WebP.'));
+    };
+    img.src = objectUrl;
+  });
+}
+
 /**
- * Compresse et redimensionne une photo mobile côté client (max 1600px, JPEG 0.84)
+ * Compresse et redimensionne une photo mobile côté client (max 1280px, JPEG 0.78)
  * de manière asynchrone via canvas.toBlob + Object URL pour préserver la fluidité mobile.
  */
 export async function compressScorecardImage(
   file: File
 ): Promise<{ base64: string; mimeType: string; previewUrl: string }> {
-  const bitmap = await createImageBitmap(file);
-  const maxDimension = 1400;
-  const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const decoded = await decodeScorecardSource(file);
+  try {
+    const maxDimension = 1280;
+    const scale = Math.min(1, maxDimension / Math.max(decoded.width, decoded.height));
+    const width = Math.max(1, Math.round(decoded.width * scale));
+    const height = Math.max(1, Math.round(decoded.height * scale));
 
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    bitmap.close();
-    throw new Error('Impossible de préparer cette photo.');
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Impossible de préparer cette photo.');
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(decoded.source, 0, 0, width, height);
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => {
+          if (b) resolve(b);
+          else reject(new Error('Impossible de compresser cette photo.'));
+        },
+        'image/jpeg',
+        0.78
+      );
+    });
+
+    const base64 = await blobToBase64(blob);
+    const previewUrl = URL.createObjectURL(blob);
+    return {
+      base64,
+      mimeType: 'image/jpeg',
+      previewUrl,
+    };
+  } finally {
+    decoded.cleanup();
   }
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => {
-        if (b) resolve(b);
-        else reject(new Error('Impossible de compresser cette photo.'));
-      },
-      'image/jpeg',
-      0.82
-    );
-  });
-
-  const base64 = await blobToBase64(blob);
-  const previewUrl = URL.createObjectURL(blob);
-  return {
-    base64,
-    mimeType: 'image/jpeg',
-    previewUrl,
-  };
 }
 
 export async function scanScorecardWithWorker(params: {
