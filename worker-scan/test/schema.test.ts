@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeScannedScorecard } from '../src/schema';
+import {
+  extractJsonObjectFromText,
+  normalizeCourseLookupResult,
+  normalizeScannedScorecard,
+} from '../src/schema';
 
 describe('normalizeScannedScorecard', () => {
   it('normalizes structured Gemini output with array-of-objects scores and course geo fields', () => {
@@ -94,4 +98,84 @@ describe('normalizeScannedScorecard', () => {
     expect(result.players[0].scores[10]).toBe(7);
   });
 });
+
+describe('normalizeCourseLookupResult', () => {
+  it('extracts JSON wrapped in markdown fences and normalizes full 18-hole scorecard + rating/slope', () => {
+    const rawText = `Voici les infos trouvées :
+\`\`\`json
+{
+  "name": "Club de Golf Les Légendes",
+  "hole_count": 18,
+  "par_total": 72,
+  "course_rating": 70.1,
+  "slope_rating": 124,
+  "address": "600 Rue des Légendes",
+  "city": "Saint-Jean-sur-Richelieu, QC",
+  "website_url": "golfleslegendes.com",
+  "estimated_price": 79,
+  "summary": "Parcours boisé de 18 trous en Montérégie.",
+  "holes": [
+    {"hole_number": 1, "par": 4, "distance_yards": 378, "stroke_index": 7},
+    {"hole_number": 2, "par": 5, "distance_yards": 512, "stroke_index": 3},
+    {"hole_number": 3, "par": 3, "distance_yards": 162, "stroke_index": 15},
+    {"hole_number": 4, "par": 4, "distance_yards": 395, "stroke_index": 1},
+    {"hole_number": 5, "par": 4, "distance_yards": 356, "stroke_index": 11},
+    {"hole_number": 6, "par": 3, "distance_yards": 148, "stroke_index": 17},
+    {"hole_number": 7, "par": 5, "distance_yards": 524, "stroke_index": 5},
+    {"hole_number": 8, "par": 4, "distance_yards": 368, "stroke_index": 9},
+    {"hole_number": 9, "par": 4, "distance_yards": 389, "stroke_index": 13},
+    {"hole_number": 10, "par": 4, "distance_yards": 372, "stroke_index": 8},
+    {"hole_number": 11, "par": 5, "distance_yards": 505, "stroke_index": 4},
+    {"hole_number": 12, "par": 3, "distance_yards": 174, "stroke_index": 14},
+    {"hole_number": 13, "par": 4, "distance_yards": 402, "stroke_index": 2},
+    {"hole_number": 14, "par": 4, "distance_yards": 344, "stroke_index": 12},
+    {"hole_number": 15, "par": 3, "distance_yards": 155, "stroke_index": 18},
+    {"hole_number": 16, "par": 4, "distance_yards": 381, "stroke_index": 6},
+    {"hole_number": 17, "par": 5, "distance_yards": 496, "stroke_index": 10},
+    {"hole_number": 18, "par": 4, "distance_yards": 398, "stroke_index": 16}
+  ]
+}
+\`\`\``;
+
+    const extracted = extractJsonObjectFromText(rawText);
+    const result = normalizeCourseLookupResult(extracted, 'golf les légendes', [
+      { title: 'Golf Les Légendes', url: 'https://golfleslegendes.com' },
+      { title: 'Malicious', url: 'javascript:alert(1)' },
+    ]);
+
+    expect(result.name).toBe('Club de Golf Les Légendes');
+    expect(result.hole_count).toBe(18);
+    expect(result.par_total).toBe(72);
+    expect(result.course_rating).toBe(70.1);
+    expect(result.slope_rating).toBe(124);
+    expect(result.website_url).toBe('https://golfleslegendes.com/');
+    expect(result.holes).toHaveLength(18);
+    expect(result.sources).toEqual([
+      { title: 'Golf Les Légendes', url: 'https://golfleslegendes.com/' },
+    ]);
+  });
+
+  it('drops incomplete/fabricated partial hole lists below 9 holes and clamps out-of-range values', () => {
+    const result = normalizeCourseLookupResult(
+      {
+        name: 'Golf Test',
+        hole_count: 18,
+        par_total: 71,
+        course_rating: 999,
+        slope_rating: 20,
+        holes: [
+          { hole_number: 1, par: 4 },
+          { hole_number: 2, par: 5 },
+        ],
+      },
+      'golf test'
+    );
+
+    expect(result.course_rating).toBeNull();
+    expect(result.slope_rating).toBeNull();
+    expect(result.par_total).toBe(71);
+    expect(result.holes).toEqual([]);
+  });
+});
+
 

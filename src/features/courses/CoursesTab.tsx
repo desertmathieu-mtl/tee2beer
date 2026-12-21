@@ -65,6 +65,7 @@ interface CoursesTabProps {
   playersById: Record<string, Player>;
   currentPlayerId: string | null;
   isCurrentUserOwner: boolean;
+  isDemo: boolean;
   accessToken?: string;
   onUpsertReview: (payload: UpsertReviewPayload) => Promise<void>;
   onUpdateCourseGeo: (courseId: string, payload: UpdateCourseGeoPayload) => Promise<void>;
@@ -108,6 +109,7 @@ export function CoursesTab({
   playersById,
   currentPlayerId,
   isCurrentUserOwner,
+  isDemo,
   accessToken,
   onUpsertReview,
   onUpdateCourseGeo,
@@ -340,6 +342,7 @@ export function CoursesTab({
       <CourseCreateForm
         existingCourses={courses}
         wishlistCourseIds={wishlistCourseIds}
+        isDemo={isDemo}
         accessToken={accessToken}
         onCancel={() => setCreateFormOpen(false)}
         onCreateCourse={onCreateCourse}

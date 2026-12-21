@@ -1,4 +1,4 @@
-import type { ScannedScorecard } from './database.types';
+import type { ScannedHole, ScannedScorecard } from './database.types';
 
 const workerBaseUrl =
   (import.meta.env.VITE_SCAN_WORKER_URL as string | undefined)?.trim().replace(/\/$/, '') ?? '';
@@ -12,6 +12,28 @@ export interface GeocodedCourseResult {
   city: string | null;
   display_name: string;
   provider: 'google' | 'nominatim';
+}
+
+export interface CourseLookupSource {
+  title: string;
+  url: string;
+}
+
+export interface CourseLookupResult {
+  name: string;
+  hole_count: 9 | 18;
+  par_total: number;
+  course_rating: number | null;
+  slope_rating: number | null;
+  address: string | null;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  website_url: string | null;
+  estimated_price: number | null;
+  summary: string | null;
+  holes: ScannedHole[];
+  sources: CourseLookupSource[];
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -149,4 +171,104 @@ export async function geocodeCourseWithWorker(params: {
   }
 
   return (await response.json()) as GeocodedCourseResult;
+}
+
+export async function lookupCourseWithWorker(params: {
+  query: string;
+  city?: string | null;
+  accessToken?: string;
+}): Promise<CourseLookupResult> {
+  if (!workerBaseUrl) {
+    throw new Error('La recherche automatique est temporairement indisponible.');
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (params.accessToken) {
+    headers.Authorization = `Bearer ${params.accessToken}`;
+  }
+
+  const response = await fetch(`${workerBaseUrl}/api/lookup-course`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      query: params.query.trim(),
+      city: params.city?.trim() || null,
+    }),
+  });
+
+  if (!response.ok) {
+    const errPayload = await response.json().catch(() => ({}));
+    throw new Error(
+      (errPayload as { error?: string }).error ||
+        'Impossible de récupérer les infos de ce parcours pour le moment.'
+    );
+  }
+
+  const data = (await response.json()) as { course: CourseLookupResult };
+  return data.course;
+}
+
+/**
+ * Résultat réaliste utilisé uniquement en mode démo hors-ligne.
+ */
+export function buildDemoCourseLookup(query: string, city?: string | null): CourseLookupResult {
+  const clean = query.trim();
+  const lower = clean
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  if (lower.includes('legende')) {
+    const pars = [4, 5, 3, 4, 4, 3, 5, 4, 4, 4, 5, 3, 4, 4, 3, 4, 5, 4];
+    const yards = [378, 512, 162, 395, 356, 148, 524, 368, 389, 372, 505, 174, 402, 344, 155, 381, 496, 398];
+    return {
+      name: 'Club de Golf Les Légendes',
+      hole_count: 18,
+      par_total: 72,
+      course_rating: 70.1,
+      slope_rating: 124,
+      address: '600 Rue des Légendes',
+      city: 'Saint-Jean-sur-Richelieu, QC',
+      latitude: 45.3248,
+      longitude: -73.3106,
+      website_url: 'https://www.golfleslegendes.com',
+      estimated_price: 78,
+      summary:
+        'Parcours de 18 trous boisé et vallonné en Montérégie, réputé pour ses greens rapides et sa terrasse conviviale.',
+      holes: pars.map((par, i) => ({
+        hole_number: i + 1,
+        par,
+        distance_yards: yards[i],
+        stroke_index: ((i * 5) % 18) + 1,
+      })),
+      sources: [
+        { title: 'Club de Golf Les Légendes — Site officiel', url: 'https://www.golfleslegendes.com' },
+      ],
+    };
+  }
+
+  const pars = [4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 5, 3, 4, 4, 3, 4, 5, 4];
+  return {
+    name: clean || 'Nouveau Club de Golf',
+    hole_count: 18,
+    par_total: 72,
+    course_rating: 69.8,
+    slope_rating: 121,
+    address: '100 Chemin du Golf',
+    city: city?.trim() || 'Montérégie, QC',
+    latitude: 45.442,
+    longitude: -73.321,
+    website_url: 'https://www.google.com/search?q=' + encodeURIComponent(`${clean} golf`),
+    estimated_price: 72,
+    summary: 'Exemple de fiche pré-remplie en mode démo — vérifie et ajuste les détails librement.',
+    holes: pars.map((par, i) => ({
+      hole_number: i + 1,
+      par,
+      distance_yards: par === 3 ? 158 : par === 5 ? 505 : 374,
+      stroke_index: i + 1,
+    })),
+    sources: [],
+  };
 }

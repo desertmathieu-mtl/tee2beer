@@ -1,4 +1,9 @@
-import { normalizeScannedScorecard } from './schema';
+import {
+  extractJsonObjectFromText,
+  normalizeCourseLookupResult,
+  normalizeScannedScorecard,
+  type CourseLookupSource,
+} from './schema';
 
 interface ScanWorkerEnv extends Env {
   GEMINI_API_KEY: string;
@@ -520,6 +525,200 @@ async function handleScanScorecard(
   return jsonResponse({ scorecard }, 200, corsHeaders);
 }
 
+async function handleLookupCourse(
+  request: Request,
+  env: ScanWorkerEnv,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const auth = await verifyUserSession(request, env);
+  if (!auth.ok) {
+    return jsonResponse({ error: auth.message }, auth.status, corsHeaders);
+  }
+
+  let body: { query?: string; city?: string | null };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return jsonResponse({ error: 'Requête invalide.' }, 400, corsHeaders);
+  }
+
+  const rawQuery = body.query?.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 120) ?? '';
+  const rawCity = body.city?.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80) ?? '';
+
+  if (rawQuery.length < 2) {
+    return jsonResponse(
+      { error: 'Saisis au moins 2 caractères pour rechercher un parcours.' },
+      400,
+      corsHeaders
+    );
+  }
+
+  const startedAt = Date.now();
+  let parsedRaw: unknown = null;
+  let sources: CourseLookupSource[] = [];
+  let usedModel: string | null = null;
+
+  if (env.GEMINI_API_KEY) {
+    const searchContext = rawCity
+      ? `${rawQuery} (${rawCity})`
+      : `${rawQuery} (privilégie le Québec / Canada si aucun pays ou région n'est précisé)`;
+
+    const prompt = [
+      'Tu es un assistant golf expert. Utilise Google Search pour trouver les vraies informations officielles du parcours de golf suivant :',
+      `Recherche : "${searchContext}".`,
+      '',
+      'Réponds UNIQUEMENT avec un objet JSON valide (sans texte avant ni après) respectant exactement cette structure :',
+      '{',
+      '  "name": "Nom officiel complet du club / parcours",',
+      '  "hole_count": 18,',
+      '  "par_total": 72,',
+      '  "course_rating": 70.4,',
+      '  "slope_rating": 124,',
+      '  "address": "Adresse postale (numéro + rue) ou null",',
+      '  "city": "Ville, QC ou null",',
+      '  "website_url": "https://... ou null",',
+      '  "estimated_price": 75,',
+      '  "summary": "Résumé court en français (1 à 2 phrases max, style du parcours) ou null",',
+      '  "holes": [',
+      '    { "hole_number": 1, "par": 4, "distance_yards": 380, "stroke_index": 7 }',
+      '  ]',
+      '}',
+      '',
+      'Règles strictes :',
+      '- hole_count doit être 9 ou 18.',
+      '- course_rating et slope_rating : prends les jalons réguliers / blancs (hommes) si plusieurs tertres existent, sinon null.',
+      '- estimated_price : tarif moyen adulte 18T (ou 9T) en CAD si trouvé sur le web, sinon null.',
+      '- holes : remplis les trous (hole_number, par, et distance_yards/stroke_index si trouvés) UNIQUEMENT si tu trouves la vraie carte de score du parcours sur Internet. Ne JAMAIS inventer les pars trou par trou : renvoie "holes": [] si la carte de score exacte est introuvable.',
+    ].join('\n');
+
+    const candidateModels = Array.from(
+      new Set([env.GEMINI_MODEL || 'gemini-3.5-flash-lite', 'gemini-2.5-flash'])
+    );
+
+    for (const model of candidateModels) {
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': env.GEMINI_API_KEY,
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            tools: [{ google_search: {} }],
+            generationConfig: {
+              temperature: 0.1,
+            },
+          }),
+          signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          console.warn(
+            JSON.stringify({
+              event: 'course_lookup_model_fallback',
+              model,
+              status: res.status,
+              detail: errText.slice(0, 260),
+            })
+          );
+          continue;
+        }
+
+        const geminiJson = (await res.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+            groundingMetadata?: {
+              groundingChunks?: Array<{
+                web?: { uri?: string; title?: string };
+              }>;
+            };
+          }>;
+        };
+
+        const candidate = geminiJson.candidates?.[0];
+        const rawText = (candidate?.content?.parts ?? [])
+          .map((p) => p.text ?? '')
+          .join('\n');
+        const extracted = extractJsonObjectFromText(rawText);
+
+        if (extracted && typeof extracted === 'object') {
+          parsedRaw = extracted;
+          usedModel = model;
+          const chunks = candidate?.groundingMetadata?.groundingChunks ?? [];
+          sources = chunks
+            .map((c) => ({
+              title: c.web?.title ?? '',
+              url: c.web?.uri ?? '',
+            }))
+            .filter((s) => Boolean(s.url));
+          break;
+        }
+      } catch (err) {
+        console.warn(
+          JSON.stringify({
+            event: 'course_lookup_network_error',
+            model,
+            detail: err instanceof Error ? err.message : 'network error',
+          })
+        );
+      }
+    }
+  }
+
+  const normalized = normalizeCourseLookupResult(parsedRaw, rawQuery, sources);
+
+  // Enrichissement GPS systématique via géocodage (Nominatim / Google Maps)
+  const geoCandidates = Array.from(
+    new Set(
+      [
+        [normalized.name, normalized.address, normalized.city, 'Canada'].filter(Boolean).join(', '),
+        [normalized.address, normalized.city, 'Québec, Canada'].filter(Boolean).join(', '),
+        [normalized.name, normalized.city || rawCity, 'Québec, Canada'].filter(Boolean).join(', '),
+        [rawQuery, rawCity, 'Québec, Canada'].filter(Boolean).join(', '),
+      ].filter((q) => q.length >= 3)
+    )
+  );
+
+  for (const q of geoCandidates) {
+    const found = await geocodeSingleQuery(q, env);
+    if (found) {
+      normalized.latitude = found.latitude;
+      normalized.longitude = found.longitude;
+      if (!normalized.address && found.address) normalized.address = found.address;
+      if (!normalized.city && found.city) normalized.city = found.city;
+      break;
+    }
+  }
+
+  if (!parsedRaw && normalized.latitude === null) {
+    return jsonResponse(
+      {
+        error:
+          "Impossible de trouver ce parcours automatiquement pour le moment. Précise la ville ou complète la fiche manuellement.",
+      },
+      404,
+      corsHeaders
+    );
+  }
+
+  console.log(
+    JSON.stringify({
+      event: 'course_looked_up',
+      query: rawQuery,
+      model: usedModel ?? 'geocode-only',
+      duration_ms: Date.now() - startedAt,
+      holes_found: normalized.holes.length,
+      has_coords: normalized.latitude !== null,
+      sources_count: normalized.sources.length,
+    })
+  );
+
+  return jsonResponse({ course: normalized }, 200, corsHeaders);
+}
+
 async function handleLegacyGeocode(
   request: Request,
   url: URL,
@@ -568,6 +767,10 @@ export default {
 
     if (request.method === 'POST' && url.pathname === '/api/geocode-course') {
       return handleGeocodeCourse(request, env, corsHeaders);
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/lookup-course') {
+      return handleLookupCourse(request, env, corsHeaders);
     }
 
     if (request.method === 'GET' && url.pathname === '/api/geocode') {

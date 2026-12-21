@@ -181,3 +181,154 @@ export function normalizeScannedScorecard(raw: unknown): ScannedScorecard {
     confidence_notes: notes,
   };
 }
+
+export interface CourseLookupSource {
+  title: string;
+  url: string;
+}
+
+export interface CourseLookupResult {
+  name: string;
+  hole_count: 9 | 18;
+  par_total: number;
+  course_rating: number | null;
+  slope_rating: number | null;
+  address: string | null;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  website_url: string | null;
+  estimated_price: number | null;
+  summary: string | null;
+  holes: ScannedHole[];
+  sources: CourseLookupSource[];
+}
+
+function clampFloat(value: unknown, min: number, max: number, decimals = 1): number | null {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number.parseFloat(value.trim().replace(',', '.'))
+        : Number.NaN;
+  if (!Number.isFinite(num) || num < min || num > max) return null;
+  return Number(num.toFixed(decimals));
+}
+
+/**
+ * Extrait un objet JSON depuis une réponse texte libre (ex. réponse Gemini avec Google Search
+ * entourée de blocs ```json ... ``` ou de texte explicatif).
+ */
+export function extractJsonObjectFromText(rawText: string): unknown {
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+
+  // 1. Essai direct
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    // continue
+  }
+
+  // 2. Bloc markdown ```json ... ``` ou ``` ... ```
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) {
+    try {
+      return JSON.parse(fenced[1].trim());
+    } catch {
+      // continue
+    }
+  }
+
+  // 3. Premier '{' au dernier '}'
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    try {
+      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
+    } catch {
+      // continue
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Normalise et valide le résultat de recherche web d'un parcours de golf.
+ * Ne fabrique jamais de trous fictifs : la carte `holes` n'est renvoyée que si
+ * de vrais pars par trou ont été détectés.
+ */
+export function normalizeCourseLookupResult(
+  raw: unknown,
+  fallbackQuery: string,
+  sources: CourseLookupSource[] = []
+): CourseLookupResult {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+
+  const name = normalizeOptionalString(obj.name) ?? fallbackQuery.trim();
+  const rawHoleCount = clampInt(obj.hole_count, 9, 18);
+  const holeCount: 9 | 18 = rawHoleCount !== null && rawHoleCount <= 11 ? 9 : 18;
+
+  const holesMap = new Map<number, ScannedHole>();
+  const rawHoles = Array.isArray(obj.holes) ? obj.holes : [];
+  for (const item of rawHoles) {
+    if (!item || typeof item !== 'object') continue;
+    const h = item as Record<string, unknown>;
+    const num = clampInt(h.hole_number, 1, holeCount);
+    const par = clampInt(h.par, 3, 6);
+    if (num === null || par === null) continue;
+    holesMap.set(num, {
+      hole_number: num,
+      par,
+      distance_yards: clampInt(h.distance_yards, 50, 750),
+      stroke_index: clampInt(h.stroke_index, 1, 18),
+    });
+  }
+
+  // Ne conserve la carte de score que si au moins la moitié des trous ont été réellement trouvés
+  const minValidHoles = holeCount === 9 ? 9 : 9;
+  const holes: ScannedHole[] =
+    holesMap.size >= minValidHoles
+      ? Array.from(holesMap.values()).sort((a, b) => a.hole_number - b.hole_number)
+      : [];
+
+  const holesParSum =
+    holes.length === holeCount ? holes.reduce((acc, h) => acc + h.par, 0) : null;
+  const declaredPar = clampInt(obj.par_total, 27, 80);
+  const parTotal =
+    holesParSum !== null && holesParSum >= 27 && holesParSum <= 80
+      ? holesParSum
+      : declaredPar ?? (holeCount === 9 ? 36 : 72);
+
+  const uniqueSources: CourseLookupSource[] = [];
+  const seenUrls = new Set<string>();
+  for (const src of sources) {
+    const safeUrl = normalizeOptionalUrl(src.url);
+    if (!safeUrl || seenUrls.has(safeUrl)) continue;
+    seenUrls.add(safeUrl);
+    uniqueSources.push({
+      title: normalizeOptionalString(src.title)?.slice(0, 80) ?? new URL(safeUrl).hostname,
+      url: safeUrl,
+    });
+    if (uniqueSources.length >= 4) break;
+  }
+
+  return {
+    name: name.slice(0, 120),
+    hole_count: holeCount,
+    par_total: parTotal,
+    course_rating: clampFloat(obj.course_rating, 25, 85, 1),
+    slope_rating: clampInt(obj.slope_rating, 55, 155),
+    address: normalizeOptionalString(obj.address)?.slice(0, 140) ?? null,
+    city: normalizeOptionalString(obj.city)?.slice(0, 80) ?? null,
+    latitude: clampFloat(obj.latitude, -90, 90, 6),
+    longitude: clampFloat(obj.longitude, -180, 180, 6),
+    website_url: normalizeOptionalUrl(obj.website_url),
+    estimated_price: clampFloat(obj.estimated_price, 0, 999, 0),
+    summary: normalizeOptionalString(obj.summary)?.slice(0, 260) ?? null,
+    holes,
+    sources: uniqueSources,
+  };
+}
+

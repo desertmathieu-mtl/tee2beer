@@ -390,6 +390,7 @@ export function App() {
                 isCurrentUserOwner={data.members.some(
                   (m) => m.player_id === data.currentPlayer?.id && m.role === 'owner'
                 )}
+                isDemo={isDemo}
                 accessToken={session?.access_token}
                 onUpsertReview={data.upsertReview}
                 onUpdateCourseGeo={data.updateCourseGeo}
