@@ -50,6 +50,7 @@ import {
   type GroupVerdict,
 } from '../../lib/geo';
 import { geocodeCourseWithWorker, isScanWorkerConfigured } from '../../lib/scanApi';
+import { scrollPageToTop } from '../../lib/scroll';
 import { RatingBar } from '../../components/StarRating';
 import { ScoreCell } from '../../components/ScoreCell';
 import { CourseReviewModal } from './CourseReviewModal';
@@ -159,6 +160,12 @@ export function CourseDetailSheet({
   useEffect(() => {
     setSelectedProgressPlayerId(currentPlayerId);
   }, [course.id, currentPlayerId]);
+
+  useEffect(() => {
+    if (reviewFormOpen) {
+      scrollPageToTop();
+    }
+  }, [reviewFormOpen]);
 
   const myReview = useMemo(
     () => reviews.find((r) => r.player_id === currentPlayerId) ?? null,

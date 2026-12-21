@@ -10,7 +10,7 @@ interface BadgeTrophyWallProps {
   playerName?: string;
 }
 
-type TrophyFilter = 'all' | 'unlocked' | 'bonus' | 'malus';
+type TrophyFilter = 'all' | 'unlocked';
 
 interface BadgeGroupConfig {
   id: 'highlight' | 'chaos' | 'auto_bonus' | 'auto_malus';
@@ -47,7 +47,7 @@ export const PROFILE_BADGE_GROUPS: BadgeGroupConfig[] = [
   },
   {
     id: 'auto_malus',
-    title: 'Malus automatiques',
+    title: 'Chambrage automatique',
     subtitle: 'Attribués automatiquement',
     codes: [
       'red_lantern',
@@ -78,19 +78,15 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
   const summary = useMemo(() => {
     let unlockedCount = 0;
     let totalEarned = 0;
-    let bonusEarned = 0;
-    let malusEarned = 0;
     for (const code of ALL_PROFILE_BADGE_CODES) {
       const qty = countsByCode[code] ?? 0;
       if (qty > 0) {
         unlockedCount += 1;
         totalEarned += qty;
-        if (BADGE_META[code].polarity === 'bonus') bonusEarned += qty;
-        else malusEarned += qty;
       }
     }
     const pct = Math.round((unlockedCount / ALL_PROFILE_BADGE_CODES.length) * 100);
-    return { unlockedCount, totalEarned, bonusEarned, malusEarned, pct };
+    return { unlockedCount, totalEarned, pct };
   }, [countsByCode]);
 
   const visibleGroups = useMemo(() => {
@@ -98,8 +94,6 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
       const codes = group.codes.filter((code) => {
         const qty = countsByCode[code] ?? 0;
         if (filter === 'unlocked') return qty > 0;
-        if (filter === 'bonus') return BADGE_META[code].polarity === 'bonus';
-        if (filter === 'malus') return BADGE_META[code].polarity === 'malus';
         return true;
       });
       return { ...group, codes };
@@ -131,7 +125,7 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
           </div>
           <p className="mt-0.5 text-xs text-[var(--color-muted)]">
             {summary.totalEarned > 0
-              ? `${summary.totalEarned} badge${summary.totalEarned > 1 ? 's' : ''} cumulé${summary.totalEarned > 1 ? 's' : ''} (+${summary.bonusEarned} Bonus • ${summary.malusEarned} Malus)`
+              ? `${summary.totalEarned} badge${summary.totalEarned > 1 ? 's' : ''} cumulé${summary.totalEarned > 1 ? 's' : ''} — clique sur un médaillon pour voir la règle.`
               : 'Grisés tant que non débloqués — clique sur un médaillon pour voir la règle.'}
           </p>
         </div>
@@ -142,8 +136,6 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
             [
               { id: 'all', label: `Tous (${ALL_PROFILE_BADGE_CODES.length})` },
               { id: 'unlocked', label: `Débloqués (${summary.unlockedCount})` },
-              { id: 'bonus', label: 'Bonus' },
-              { id: 'malus', label: 'Malus' },
             ] as const
           ).map((tab) => {
             const isActive = filter === tab.id;
@@ -202,15 +194,6 @@ export function BadgeTrophyWall({ countsByCode, playerName }: BadgeTrophyWallPro
                 <p className="font-display text-sm font-extrabold text-[var(--color-ink)]">
                   {activeMeta.label}
                 </p>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                    activeMeta.polarity === 'bonus'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-rose-100 text-rose-700'
-                  }`}
-                >
-                  {activeMeta.polarity === 'bonus' ? 'Bonus' : 'Malus'}
-                </span>
                 <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-[var(--color-muted)] ring-1 ring-slate-200">
                   {activeMeta.source === 'manual' ? 'Scan / carte' : 'Auto'}
                 </span>

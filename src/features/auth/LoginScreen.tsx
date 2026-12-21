@@ -143,8 +143,8 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
 
             <p className="mt-4 max-w-md text-sm leading-relaxed text-emerald-50 sm:text-base">
               Des fairways jusqu'à la terrasse du 19e trou : scanne tes cartes papier, suis ton
-              index WHS et chambre tes potes avec les badges{' '}
-              <strong className="text-amber-200">Bonus ↔ Malus</strong>.
+              index WHS et chambre tes potes avec les{' '}
+              <strong className="text-amber-200">badges &amp; titres de saison</strong>.
             </p>
 
             <div className="mt-6 grid grid-cols-2 gap-2.5 text-xs">
@@ -154,7 +154,7 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
               </div>
               <div className="flex items-center gap-2 rounded-2xl bg-white/12 px-3 py-2.5 font-semibold backdrop-blur-xs">
                 <Flame className="h-4 w-4 shrink-0 text-amber-300" />
-                Remontada &amp; Malus
+                Remontada &amp; Badges
               </div>
               <div className="flex items-center gap-2 rounded-2xl bg-white/12 px-3 py-2.5 font-semibold backdrop-blur-xs">
                 <MapPin className="h-4 w-4 shrink-0 text-amber-300" />
@@ -370,8 +370,8 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
                 <div className="text-xs leading-relaxed text-amber-950">
                   <p className="font-bold">Mode aperçu disponible</p>
                   <p className="mt-0.5">
-                    Explore les parties, la carte interactive, les badges Bonus/Malus et le scanner
-                    sans créer de compte.
+                    Explore les parties, la carte interactive, les badges et le scanner sans créer
+                    de compte.
                   </p>
                 </div>
               </div>

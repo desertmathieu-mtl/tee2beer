@@ -390,25 +390,11 @@ export function RoundDetailSheet({
           {/* Badges de la partie — Médaillons ronds fun façon Profil & Palmarès */}
           {badges.length > 0 && (
             <div className="space-y-3 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)]/65 p-3.5 sm:p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <AwardIcon className="h-4 w-4 text-emerald-600" />
-                  <p className="font-display text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink)]">
-                    Badges de la partie
-                  </p>
-                </div>
-                <div className="score-mono flex items-center gap-1.5 text-[11px] font-extrabold">
-                  {bonusBadges.length > 0 && (
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">
-                      +{bonusBadges.length} Bonus
-                    </span>
-                  )}
-                  {malusBadges.length > 0 && (
-                    <span className="rounded-full bg-rose-100 px-2 py-0.5 text-rose-700">
-                      {malusBadges.length} Malus
-                    </span>
-                  )}
-                </div>
+              <div className="flex items-center gap-2">
+                <AwardIcon className="h-4 w-4 text-emerald-600" />
+                <p className="font-display text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink)]">
+                  Badges de la partie
+                </p>
               </div>
 
               {/* Détail inline du médaillon sélectionné (zéro modale) */}
@@ -437,15 +423,6 @@ export function RoundDetailSheet({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-display text-xs font-extrabold text-[var(--color-ink)]">
                             {meta.label}
-                          </span>
-                          <span
-                            className={`rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${
-                              isBonus
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-rose-100 text-rose-700'
-                            }`}
-                          >
-                            {isBonus ? 'Bonus' : 'Malus'}
                           </span>
                           {detail && (
                             <span className="score-mono rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[var(--color-ink)] ring-1 ring-slate-200">
@@ -482,31 +459,9 @@ export function RoundDetailSheet({
                 );
               })()}
 
-              {bonusBadges.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                    Bonus
-                  </p>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {bonusBadges.map(renderBadgeTile)}
-                  </div>
-                </div>
-              )}
-
-              {malusBadges.length > 0 && (
-                <div
-                  className={`space-y-2 ${
-                    bonusBadges.length > 0 ? 'border-t border-[var(--color-hairline)]/80 pt-3' : ''
-                  }`}
-                >
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">
-                    Malus &amp; chambrage
-                  </p>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {malusBadges.map(renderBadgeTile)}
-                  </div>
-                </div>
-              )}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {[...bonusBadges, ...malusBadges].map(renderBadgeTile)}
+              </div>
             </div>
           )}
 

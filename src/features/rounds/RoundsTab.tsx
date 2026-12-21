@@ -12,6 +12,7 @@ import type {
 import type { SaveRoundPayload } from '../../hooks/useTee2BeerData';
 import { formatDateFr } from '../../lib/format';
 import { APP_ICONS } from '../../lib/iconRegistry';
+import { scrollPageToTop } from '../../lib/scroll';
 import { RoundDetailSheet } from './RoundDetailSheet';
 import { RoundEditorModal } from './RoundEditorModal';
 
@@ -93,6 +94,12 @@ export function RoundsTab({
     setSelectedRoundId(initialRoundId);
     onConsumeInitialRound?.();
   }, [initialRoundId, onConsumeInitialRound]);
+
+  useEffect(() => {
+    if (selectedRoundId || editorOpen) {
+      scrollPageToTop();
+    }
+  }, [selectedRoundId, editorOpen]);
 
   const seasons = useMemo(() => {
     const yrs = new Set<number>();
@@ -270,6 +277,7 @@ export function RoundsTab({
                   onClick={() => {
                     setEditorOpen(false);
                     setSelectedRoundId(round.id);
+                    scrollPageToTop();
                   }}
                   className={`fun-card flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition active:scale-[0.995] ${
                     isSelectedOnDesktop
@@ -366,7 +374,7 @@ export function RoundsTab({
                 Sélectionne une partie
               </p>
               <p className="mt-1 text-xs text-[var(--color-muted)]">
-                La carte de score trou par trou et tous les badges Bonus/Malus s'afficheront ici.
+                La carte de score trou par trou et tous les badges de la partie s'afficheront ici.
               </p>
             </div>
           )}

@@ -389,14 +389,14 @@ export function StatsTab({
         )}
       </div>
 
-      {/* 2. Titres de saison (Bonus ↔ Malus) — Médaillons ronds colorés façon Profil */}
+      {/* 2. Titres de saison — Médaillons ronds colorés façon Profil */}
       <div className="fun-card rounded-3xl p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
               <AwardIcon className="h-5 w-5 text-emerald-600" />
               <h2 className="font-display text-base font-extrabold text-[var(--color-ink)]">
-                Titres de saison (Bonus ↔ Malus)
+                Titres de saison
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-[var(--color-muted)]">
@@ -427,28 +427,18 @@ export function StatsTab({
 
               return (
                 <div key={item.category_code} className="grid grid-cols-2 gap-2.5">
-                  {/* Carte Titre Bonus */}
+                  {/* Carte Titre positif */}
                   <button
                     type="button"
                     disabled={!bonusUnlocked}
                     onClick={() => item.bonus_player_id && onSelectPlayer?.(item.bonus_player_id)}
-                    className={`group flex min-h-[146px] flex-col items-center justify-between rounded-2xl border p-3 text-center transition sm:p-3.5 ${
+                    className={`group flex min-h-[136px] flex-col items-center justify-between rounded-2xl border p-3 text-center transition sm:p-3.5 ${
                       bonusUnlocked
                         ? 'border-emerald-200/90 bg-gradient-to-b from-emerald-50/75 to-white hover:border-emerald-400 hover:shadow-xs'
                         : 'border-dashed border-slate-200 bg-slate-50/70 disabled:cursor-default'
                     }`}
                   >
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${
-                        bonusUnlocked
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-200/70 text-slate-500'
-                      }`}
-                    >
-                      Bonus
-                    </span>
-
-                    <div className="my-2">
+                    <div className="my-1.5">
                       <BadgeMedallion
                         code={badgeCodes?.bonus}
                         polarity="bonus"
@@ -485,28 +475,18 @@ export function StatsTab({
                     </div>
                   </button>
 
-                  {/* Carte Titre Malus */}
+                  {/* Carte Titre chambrage */}
                   <button
                     type="button"
                     disabled={!malusUnlocked}
                     onClick={() => item.malus_player_id && onSelectPlayer?.(item.malus_player_id)}
-                    className={`group flex min-h-[146px] flex-col items-center justify-between rounded-2xl border p-3 text-center transition sm:p-3.5 ${
+                    className={`group flex min-h-[136px] flex-col items-center justify-between rounded-2xl border p-3 text-center transition sm:p-3.5 ${
                       malusUnlocked
                         ? 'border-rose-200/90 bg-gradient-to-b from-rose-50/75 to-white hover:border-rose-400 hover:shadow-xs'
                         : 'border-dashed border-slate-200 bg-slate-50/70 disabled:cursor-default'
                     }`}
                   >
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${
-                        malusUnlocked
-                          ? 'bg-rose-100 text-rose-700'
-                          : 'bg-slate-200/70 text-slate-500'
-                      }`}
-                    >
-                      Malus
-                    </span>
-
-                    <div className="my-2">
+                    <div className="my-1.5">
                       <BadgeMedallion
                         code={badgeCodes?.malus}
                         polarity="malus"

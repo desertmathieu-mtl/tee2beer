@@ -46,6 +46,7 @@ import {
   type GroupVerdict,
   type UserCoords,
 } from '../../lib/geo';
+import { scrollPageToTop } from '../../lib/scroll';
 import { CourseCreateForm } from './CourseCreateForm';
 import { CourseDetailSheet } from './CourseDetailSheet';
 
@@ -127,6 +128,12 @@ export function CoursesTab({
   const [holeFilter, setHoleFilter] = useState<HoleFilter>('all');
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [createFormOpen, setCreateFormOpen] = useState(false);
+
+  useEffect(() => {
+    if (selectedCourseId || createFormOpen) {
+      scrollPageToTop();
+    }
+  }, [selectedCourseId, createFormOpen]);
 
   const [userCoords, setUserCoords] = useState<UserCoords | null>(null);
   const [locating, setLocating] = useState(false);

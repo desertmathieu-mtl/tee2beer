@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { Loader2, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
 import type { ActiveTab, ProfileSection } from './lib/database.types';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { scrollPageToTop } from './lib/scroll';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { AppHeader, BottomNav } from './components/BottomNav';
@@ -128,7 +129,6 @@ export function App() {
     setViewingPlayerId(null);
     setProfileSection(section);
     setActiveTab('profile');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const handleSelectPlayer = useCallback(
@@ -140,7 +140,6 @@ export function App() {
         return;
       }
       setViewingPlayerId(playerId);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [data.currentPlayer]
   );
@@ -149,8 +148,11 @@ export function App() {
     setViewingPlayerId(null);
     setPendingRoundId(roundId);
     setActiveTab('rounds');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  useEffect(() => {
+    scrollPageToTop();
+  }, [activeTab, profileSection, viewingPlayerId]);
 
   const handleConsumeInitialRound = useCallback(() => {
     setPendingRoundId(null);
