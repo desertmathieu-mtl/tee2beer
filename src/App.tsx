@@ -1,14 +1,23 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { Loader2, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
 import type { ActiveTab, ProfileSection } from './lib/database.types';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { scrollPageToTop } from './lib/scroll';
+import {
+  PWA_RESUME_REFRESH_MS,
+  SPLASH_MAX_WAIT_MS,
+  dismissBootSplash,
+  getSplashMinDurationMs,
+  shouldDismissSplash,
+} from './lib/splash';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { AppHeader, BottomNav } from './components/BottomNav';
 import { BadgeEmblemSharedDefs } from './lib/badgeEmblems';
 import { RoundsTab } from './features/rounds/RoundsTab';
+
+const APP_BOOT_AT_MS = Date.now();
 
 const PwaInstallModal = lazy(() =>
   import('./components/PwaInstallModal').then((m) => ({ default: m.PwaInstallModal }))
@@ -58,9 +67,11 @@ export function App() {
   const [viewingPlayerId, setViewingPlayerId] = useState<string | null>(null);
   const [pendingRoundId, setPendingRoundId] = useState<string | null>(null);
   const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
+  const [splashDismissed, setSplashDismissed] = useState(false);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
+  const hiddenAtRef = useRef<number | null>(null);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -106,6 +117,60 @@ export function App() {
   const pwaInstall = usePwaInstall(
     Boolean(session || isDemo) && !data.currentPlayer?.must_change_password
   );
+
+  // Prolonge harmonieusement le splash screen PWA pendant le chargement initial en arrière-plan
+  const bootDataReady = authReady && (isDemo || !session || data.initialLoadSettled);
+
+  useEffect(() => {
+    if (splashDismissed) return;
+    const minDurationMs = getSplashMinDurationMs(pwaInstall.isStandalone);
+    const elapsedMs = Date.now() - APP_BOOT_AT_MS;
+
+    const finish = () => {
+      dismissBootSplash();
+      setSplashDismissed(true);
+    };
+
+    if (shouldDismissSplash({ elapsedMs, minDurationMs, dataReady: bootDataReady })) {
+      finish();
+      return;
+    }
+
+    const remainingMax = Math.max(0, SPLASH_MAX_WAIT_MS - elapsedMs);
+    const maxTimer = window.setTimeout(finish, remainingMax);
+
+    let readyTimer: number | undefined;
+    if (bootDataReady) {
+      const remainingMin = Math.max(0, minDurationMs - elapsedMs);
+      readyTimer = window.setTimeout(finish, remainingMin);
+    }
+
+    return () => {
+      window.clearTimeout(maxTimer);
+      if (readyTimer !== undefined) window.clearTimeout(readyTimer);
+    };
+  }, [splashDismissed, bootDataReady, pwaInstall.isStandalone]);
+
+  // Au retour sur la PWA après une longue veille (>= 5 min), rafraîchit discrètement les données
+  useEffect(() => {
+    if (!session || isDemo) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
+      if (
+        document.visibilityState === 'visible' &&
+        hiddenAtRef.current !== null &&
+        Date.now() - hiddenAtRef.current >= PWA_RESUME_REFRESH_MS
+      ) {
+        hiddenAtRef.current = null;
+        void data.refresh();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [session, isDemo, data.refresh]);
 
   const memberPlayers = useMemo(
     () =>

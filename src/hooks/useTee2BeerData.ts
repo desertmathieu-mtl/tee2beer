@@ -141,6 +141,7 @@ export interface AddCourseWishlistPayload {
 
 export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const [loading, setLoading] = useState(false);
+  const [initialLoadSettled, setInitialLoadSettled] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [currentPlayer, setCurrentPlayer] = useState<Player | null>(null);
@@ -465,6 +466,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
               }
         );
         setError(null);
+        setInitialLoadSettled(true);
         return;
       }
 
@@ -486,6 +488,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         setRoundBadges([]);
         setCourseWishlist([]);
         setCourseWishlistVotes([]);
+        setInitialLoadSettled(true);
         return;
       }
 
@@ -661,6 +664,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       } finally {
         if (seq === refreshSeqRef.current) {
           setLoading(false);
+          setInitialLoadSettled(true);
         }
       }
     },
@@ -671,8 +675,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   useEffect(() => {
     loadedGroupIdRef.current = null;
     derivedRequestsRef.current.clear();
+    if (sessionUserId && !isDemo) {
+      setInitialLoadSettled(false);
+    }
     void refresh();
-  }, [refresh]);
+  }, [refresh, sessionUserId, isDemo]);
 
   // Bascule vers un autre groupe sélectionné par l'utilisateur
   useEffect(() => {
@@ -1761,6 +1768,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
   return {
     loading,
+    initialLoadSettled,
     error,
     currentPlayer,
     avatarConfig,

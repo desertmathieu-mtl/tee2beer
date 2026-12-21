@@ -18,6 +18,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preload" as="image" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -26,8 +27,140 @@
       rel="stylesheet"
     />
     <title>Tee2Beer — Ton carnet de golf entre amis</title>
+    <style>
+      #t2b-boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: env(safe-area-inset-top, 0px) 24px env(safe-area-inset-bottom, 0px);
+        background: radial-gradient(circle at 50% 34%, #0f7a5a 0%, #095c44 54%, #053526 100%);
+        color: #f7f2e1;
+        font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        opacity: 1;
+        transform: scale(1);
+        transition: opacity 380ms ease-out, transform 380ms ease-out;
+        will-change: opacity, transform;
+      }
+      #t2b-boot-splash.t2b-splash-hidden {
+        opacity: 0;
+        transform: scale(1.03);
+        pointer-events: none;
+      }
+      .t2b-splash-logo-wrap {
+        position: relative;
+        width: 132px;
+        height: 132px;
+        border-radius: 9999px;
+        padding: 4px;
+        background: linear-gradient(135deg, #f7ecc4 0%, #d0b56e 50%, #9c7930 100%);
+        box-shadow:
+          0 22px 50px rgba(3, 24, 17, 0.52),
+          0 0 0 12px rgba(208, 181, 110, 0.12);
+        animation: t2b-logo-pop 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .t2b-splash-logo {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: 9999px;
+        object-fit: cover;
+        background: #095c44;
+      }
+      .t2b-splash-brand {
+        margin: 22px 0 0;
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+        color: #ffffff;
+      }
+      .t2b-splash-brand span {
+        color: #e2a944;
+      }
+      .t2b-splash-tagline {
+        margin: 6px 0 0;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: rgba(247, 242, 225, 0.84);
+      }
+      .t2b-splash-bar {
+        margin-top: 28px;
+        width: 136px;
+        height: 4px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.16);
+        overflow: hidden;
+      }
+      .t2b-splash-bar-fill {
+        width: 46%;
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #d0b56e 0%, #f7ecc4 50%, #e2a944 100%);
+        animation: t2b-bar-slide 1.25s ease-in-out infinite;
+      }
+      @keyframes t2b-logo-pop {
+        from {
+          opacity: 0.7;
+          transform: scale(0.92);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      @keyframes t2b-bar-slide {
+        0% {
+          transform: translateX(-110%);
+        }
+        50% {
+          transform: translateX(130%);
+        }
+        100% {
+          transform: translateX(240%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .t2b-splash-logo-wrap,
+        .t2b-splash-bar-fill {
+          animation: none;
+        }
+        .t2b-splash-bar-fill {
+          width: 100%;
+          opacity: 0.65;
+        }
+        #t2b-boot-splash {
+          transition: opacity 200ms ease-out;
+        }
+        #t2b-boot-splash.t2b-splash-hidden {
+          transform: none;
+        }
+      }
+    </style>
   </head>
   <body class="bg-[#f5f5ef] text-[#0f172a] antialiased selection:bg-[#095c44]/20">
+    <div id="t2b-boot-splash" role="status" aria-label="Chargement de Tee2Beer">
+      <div class="t2b-splash-logo-wrap">
+        <img
+          src="/icon-192.png"
+          alt="Logo Tee2Beer"
+          width="124"
+          height="124"
+          class="t2b-splash-logo"
+          decoding="sync"
+        />
+      </div>
+      <p class="t2b-splash-brand">Tee<span>2</span>Beer</p>
+      <p class="t2b-splash-tagline">Du fairway au 19e trou</p>
+      <div class="t2b-splash-bar" aria-hidden="true">
+        <div class="t2b-splash-bar-fill"></div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tee2beer-static-v4';
+const CACHE_NAME = 'tee2beer-static-v5';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
