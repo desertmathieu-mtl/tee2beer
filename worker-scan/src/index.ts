@@ -4,6 +4,7 @@ import {
   normalizeScannedScorecard,
   type CourseLookupSource,
 } from './schema';
+import { pingSupabaseKeepAlive } from './keepalive';
 
 interface ScanWorkerEnv extends Env {
   GEMINI_API_KEY: string;
@@ -856,5 +857,12 @@ export default {
     }
 
     return jsonResponse({ error: 'Service introuvable.' }, 404, corsHeaders);
+  },
+
+  async scheduled(controller: ScheduledController, env: ScanWorkerEnv): Promise<void> {
+    await pingSupabaseKeepAlive(env, {
+      cron: controller.cron,
+      scheduledTime: controller.scheduledTime,
+    });
   },
 };
