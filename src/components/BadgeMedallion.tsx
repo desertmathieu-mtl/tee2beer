@@ -1,4 +1,5 @@
 import type { BadgeCode, BadgePolarity } from '../lib/database.types';
+import { BadgeEmblemSvg } from '../lib/badgeEmblems';
 import { getBadgeVisual } from '../lib/iconRegistry';
 
 export type BadgeMedallionSize = 'xs' | 'sm' | 'md' | 'lg';
@@ -14,39 +15,28 @@ interface BadgeMedallionProps {
   className?: string;
 }
 
-const SIZE_STYLES: Record<
-  BadgeMedallionSize,
-  { disc: string; icon: string; ring: string; pill: string }
-> = {
+const SIZE_STYLES: Record<BadgeMedallionSize, { disc: string; pill: string }> = {
   xs: {
-    disc: 'h-6 w-6',
-    icon: 'h-3.5 w-3.5',
-    ring: 'ring-[1.5px]',
+    disc: 'h-7 w-7',
     pill: '-right-1 -top-1 min-h-[16px] min-w-[16px] px-1 text-[9px]',
   },
   sm: {
     disc: 'h-10 w-10',
-    icon: 'h-5 w-5',
-    ring: 'ring-2',
     pill: '-right-1 -top-1 min-h-[20px] min-w-[20px] px-1 text-[10px]',
   },
   md: {
-    disc: 'h-12 w-12 sm:h-14 sm:w-14',
-    icon: 'h-5 w-5 sm:h-6 sm:w-6',
-    ring: 'ring-2',
+    disc: 'h-13 w-13 sm:h-15 sm:w-15',
     pill: '-right-1 -top-1 min-h-[22px] min-w-[22px] px-1.5 text-[10px]',
   },
   lg: {
-    disc: 'h-16 w-16 sm:h-[68px] sm:w-[68px]',
-    icon: 'h-7 w-7',
-    ring: 'ring-[3px]',
+    disc: 'h-16 w-16 sm:h-[70px] sm:w-[70px]',
     pill: '-right-1 -top-1 min-h-[24px] min-w-[24px] px-1.5 text-[11px]',
   },
 };
 
 /**
- * Médaillon rond frappé (Style 2 — 3 Métaux Club-House, ou grisé si verrouillé) partagé entre
- * Parties, Profil et Palmarès. Toutes les icônes et palettes proviennent d'`iconRegistry.tsx`.
+ * Médaillon illustré façon sceau du logo Tee2Beer (ou grisé si verrouillé) partagé entre
+ * Parties, Profil, Palmarès et Scan. Toutes les illustrations proviennent de `badgeEmblems.tsx`.
  */
 export function BadgeMedallion({
   code,
@@ -58,22 +48,25 @@ export function BadgeMedallion({
   className = '',
 }: BadgeMedallionProps) {
   const visual = getBadgeVisual(code, polarity);
-  const Icon = visual.icon;
   const styles = SIZE_STYLES[size];
   const showCountPill = unlocked && typeof count === 'number' && count > 0;
 
   return (
     <div className={`relative inline-flex shrink-0 items-center justify-center ${className}`}>
       <span
-        className={`flex items-center justify-center rounded-full transition-transform duration-200 ${styles.disc} ${
+        className={`flex items-center justify-center overflow-hidden rounded-full transition-transform duration-200 ${styles.disc} ${
           interactiveHover ? 'group-hover:scale-105' : ''
         } ${
           unlocked
-            ? `${visual.discClass} ${styles.ring}`
-            : 'border-2 border-dashed border-slate-300 bg-slate-100 text-slate-400 opacity-75 grayscale'
+            ? 'shadow-md shadow-[#06231b]/30'
+            : 'border-2 border-dashed border-slate-300 bg-slate-100 p-0.5 opacity-55 grayscale'
         }`}
       >
-        <Icon className={`${styles.icon} ${unlocked ? 'drop-shadow-2xs' : 'opacity-70'}`} />
+        <BadgeEmblemSvg
+          code={code}
+          polarity={polarity}
+          className={`h-full w-full ${unlocked ? '' : 'opacity-80'}`}
+        />
       </span>
 
       {showCountPill && (

@@ -1,7 +1,8 @@
 import { X } from 'lucide-react';
 import type { ManualBadgeCode, Player } from '../lib/database.types';
 import { MANUAL_MATCH_BADGES } from '../lib/format';
-import { APP_ICONS, getBadgeIcon } from '../lib/iconRegistry';
+import { APP_ICONS } from '../lib/iconRegistry';
+import { BadgeMedallion } from './BadgeMedallion';
 
 const ChaosIcon = APP_ICONS.chaosCategory;
 const HighlightIcon = APP_ICONS.highlightCategory;
@@ -15,7 +16,7 @@ interface ManualBadgesPickerProps {
 /**
  * Sélecteur ludique des 8 badges de match manuels (optionnels, 1 titulaire max par badge) :
  * - Chaos / chambrage : Bûcheron, Bac à sable, Sous-marin, Essuie-glace
- * - Coups d'éclat     : Plus long driver, Plus beau 7, L'approche, Le putter
+ * - Coups d'éclat     : Big Bertha, Lucky 7, Chirurgien, Sniper
  */
 export function ManualBadgesPicker({ players, value, onChange }: ManualBadgesPickerProps) {
   const chaosBadges = MANUAL_MATCH_BADGES.filter((b) => b.category === 'chaos');
@@ -40,7 +41,6 @@ export function ManualBadgesPicker({ players, value, onChange }: ManualBadgesPic
   const assignedCount = Object.values(value).filter(Boolean).length;
 
   function renderBadgeCard(badge: (typeof MANUAL_MATCH_BADGES)[number]) {
-    const Icon = getBadgeIcon(badge.code, badge.polarity);
     const selectedId = value[badge.code] ?? '';
     const isChaos = badge.category === 'chaos';
 
@@ -49,21 +49,18 @@ export function ManualBadgesPicker({ players, value, onChange }: ManualBadgesPic
         key={badge.code}
         className={`rounded-2xl border p-3 transition ${
           selectedId
-            ? isChaos
-              ? 'border-rose-300 bg-rose-50/70'
-              : 'border-emerald-300 bg-emerald-50/70'
-            : 'border-[var(--color-hairline)] bg-[var(--color-linen)]/60'
+            ? 'border-[#d0b56e] bg-white shadow-xs ring-1 ring-[#d0b56e]/40'
+            : 'border-[var(--color-hairline)] bg-[#fafaf8]'
         }`}
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                isChaos ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-700'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-            </span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BadgeMedallion
+              code={badge.code}
+              polarity={badge.polarity}
+              unlocked={Boolean(selectedId)}
+              size="sm"
+            />
             <div className="min-w-0">
               <p className="truncate text-xs font-extrabold text-[var(--color-ink)]">
                 {badge.label}

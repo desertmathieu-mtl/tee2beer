@@ -23,7 +23,8 @@ import {
   formatRelativePar,
   getInitials,
 } from './format';
-import { APP_ICONS, getBadgeVisual, type IconComponent } from './iconRegistry';
+import { BadgeEmblemSvg } from './badgeEmblems';
+import { APP_ICONS, type IconComponent } from './iconRegistry';
 import {
   computeMatchWinnerMargin,
   computeRoundHoleHighlights,
@@ -363,6 +364,28 @@ function renderIconToImage(
   }
 }
 
+function renderBadgeEmblemToImage(
+  code: BadgeCode,
+  size = 76
+): Promise<HTMLImageElement | null> {
+  try {
+    let markup = renderToStaticMarkup(
+      createElement(BadgeEmblemSvg, {
+        code,
+        size,
+        idPrefix: `share-${code}`,
+      })
+    );
+    if (!markup.includes('xmlns=')) {
+      markup = markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+    return loadImage(dataUrl);
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -647,10 +670,7 @@ export async function generateRoundShareImage(
       hasEagles ? renderIconToImage(APP_ICONS.eagle, '#ffffff', 52) : Promise.resolve(null),
       hasBirdies ? renderIconToImage(APP_ICONS.birdie, '#ffffff', 52) : Promise.resolve(null),
       renderIconToImage(APP_ICONS.beer, '#d0b56e', 36),
-      ...uniqueBadgeCodes.map((code) => {
-        const visual = getBadgeVisual(code);
-        return renderIconToImage(visual.icon, visual.canvasIconColor, 36);
-      }),
+      ...uniqueBadgeCodes.map((code) => renderBadgeEmblemToImage(code, 76)),
     ]);
 
   const badgeIconMap = new Map<BadgeCode, HTMLImageElement | null>();
@@ -1251,12 +1271,11 @@ export async function generateRoundShareImage(
         rowMidY + 4
       );
 
-      // Pilules neutres + médaillons Style 2 (3 Métaux Club-House) centrés dans la ligne
+      // Pilules neutres + emblèmes illustrés façon logo Tee2Beer centrés dans la ligne
       const pillsTopY = rowY + (rowH - laid.totalHeight) / 2;
       for (const p of laid.placements) {
         const px = pillsStartX + p.x;
         const py = pillsTopY + p.y;
-        const visual = getBadgeVisual(p.item.code, p.item.polarity);
 
         drawRoundedRect(ctx, px, py, p.w, badgePillH, badgePillH / 2);
         ctx.fillStyle = '#fafaf8';
@@ -1265,36 +1284,19 @@ export async function generateRoundShareImage(
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Mini médaillon frappé Style 2 avec anneau or/cuivre
+        // Emblème illustré couleur (identique au DOM)
         const mCx = px + 24;
         const mCy = py + badgePillH / 2;
-        const mR = 17;
-        const [c1, c2] = visual.canvasColors;
-        const mGrad = ctx.createLinearGradient(mCx - mR, mCy - mR, mCx + mR, mCy + mR);
-        mGrad.addColorStop(0, c1);
-        mGrad.addColorStop(1, c2);
-
-        ctx.beginPath();
-        ctx.arc(mCx, mCy, mR, 0, Math.PI * 2);
-        ctx.fillStyle = mGrad;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(mCx, mCy, mR, 0, Math.PI * 2);
-        ctx.strokeStyle = visual.canvasRing;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        const iconImg = badgeIconMap.get(p.item.code);
-        if (iconImg) {
-          ctx.drawImage(iconImg, mCx - 11, mCy - 11, 22, 22);
+        const emblemImg = badgeIconMap.get(p.item.code);
+        if (emblemImg) {
+          ctx.drawImage(emblemImg, mCx - 19, mCy - 19, 38, 38);
         }
 
         // Titre court neutre uniquement (zéro 3e ligne)
         ctx.textBaseline = 'middle';
         ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
         ctx.fillStyle = '#0f172a';
-        ctx.fillText(truncateText(ctx, p.item.label, p.w - 60), px + 48, py + badgePillH / 2 + 1);
+        ctx.fillText(truncateText(ctx, p.item.label, p.w - 60), px + 50, py + badgePillH / 2 + 1);
       }
 
       rowY += rowH;
