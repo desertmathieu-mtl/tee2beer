@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoundBadge, RoundPlayer, RoundScore } from './database.types';
 import {
+  computeMatchPlayHoleWinners,
   computeMatchPlaySoloWins,
   computeMatchWinnerMargin,
   computeRoundHoleHighlights,
@@ -42,8 +43,8 @@ const participants: RoundPlayer[] = [
   },
 ];
 
-describe('computeMatchPlaySoloWins', () => {
-  it('counts only holes won outright among at least 2 players', () => {
+describe('computeMatchPlayHoleWinners & computeMatchPlaySoloWins', () => {
+  it('identifies outright hole winners and counts solo wins among at least 2 players', () => {
     const scores: RoundScore[] = [
       // Trou 1 : p1 gagne seul (3 vs 4 vs 5)
       { round_id: 'r1', player_id: 'p1', hole_number: 1, par: 4, strokes: 3 },
@@ -61,6 +62,7 @@ describe('computeMatchPlaySoloWins', () => {
       { round_id: 'r1', player_id: 'p1', hole_number: 4, par: 4, strokes: 3 },
     ];
 
+    expect(computeMatchPlayHoleWinners(scores)).toEqual({ 1: 'p1', 3: 'p2' });
     expect(computeMatchPlaySoloWins(scores)).toEqual({ p1: 1, p2: 1 });
   });
 });

@@ -37,10 +37,10 @@ function buildParticipantOrder(participants: RoundPlayer[]): Map<string, number>
 }
 
 /**
- * Compte le nombre de trous remportés seul (score strictement le plus bas sur un trou
- * joué par au moins 2 joueurs), à l'identique du calcul SQL Match Play.
+ * Identifie le vainqueur solo de chaque trou (score strictement le plus bas parmi
+ * au moins 2 joueurs ayant joué ce trou), à l'identique du calcul SQL Match Play.
  */
-export function computeMatchPlaySoloWins(scores: RoundScore[]): Record<string, number> {
+export function computeMatchPlayHoleWinners(scores: RoundScore[]): Record<number, string> {
   const byHole = new Map<number, RoundScore[]>();
   for (const s of scores) {
     if (s.strokes <= 0) continue;
@@ -49,8 +49,8 @@ export function computeMatchPlaySoloWins(scores: RoundScore[]): Record<string, n
     else byHole.set(s.hole_number, [s]);
   }
 
-  const wins: Record<string, number> = {};
-  for (const holeScores of byHole.values()) {
+  const winners: Record<number, string> = {};
+  for (const [holeNumber, holeScores] of byHole.entries()) {
     if (holeScores.length < 2) continue;
     let minStrokes = Infinity;
     for (const s of holeScores) {
@@ -58,9 +58,21 @@ export function computeMatchPlaySoloWins(scores: RoundScore[]): Record<string, n
     }
     const leaders = holeScores.filter((s) => s.strokes === minStrokes);
     if (leaders.length === 1) {
-      const pid = leaders[0].player_id;
-      wins[pid] = (wins[pid] ?? 0) + 1;
+      winners[holeNumber] = leaders[0].player_id;
     }
+  }
+  return winners;
+}
+
+/**
+ * Compte le nombre de trous remportés seul (score strictement le plus bas sur un trou
+ * joué par au moins 2 joueurs), à l'identique du calcul SQL Match Play.
+ */
+export function computeMatchPlaySoloWins(scores: RoundScore[]): Record<string, number> {
+  const holeWinners = computeMatchPlayHoleWinners(scores);
+  const wins: Record<string, number> = {};
+  for (const pid of Object.values(holeWinners)) {
+    wins[pid] = (wins[pid] ?? 0) + 1;
   }
   return wins;
 }

@@ -26,6 +26,8 @@ import {
 import { resolvePlayerAvatar } from '../../lib/avatar';
 import { APP_ICONS } from '../../lib/iconRegistry';
 import {
+  computeMatchPlayHoleWinners,
+  computeMatchPlaySoloWins,
   computeMatchWinnerMargin,
   computeRoundHoleHighlights,
   computeStrokeWinnerDiffVsSecond,
@@ -157,6 +159,12 @@ export function RoundDetailSheet({
     () => computeMatchWinnerMargin(participants, scores, round.hole_play_winner_id),
     [participants, scores, round.hole_play_winner_id]
   );
+
+  const matchPlayHoleWinners = useMemo(() => computeMatchPlayHoleWinners(scores), [scores]);
+
+  const matchPlayWinsByPlayer = useMemo(() => computeMatchPlaySoloWins(scores), [scores]);
+
+  const showMatchPlayColumns = participants.length >= 2;
 
   const holeHighlights = useMemo(
     () => computeRoundHoleHighlights(scores, participants),
@@ -669,14 +677,25 @@ export function RoundDetailSheet({
           {/* Classement de la partie — adaptatif mobile/desktop */}
           <div className="overflow-hidden rounded-2xl border border-[var(--color-hairline)] bg-white">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[280px] border-collapse text-xs">
+              <table className="w-full min-w-[300px] border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-hairline)] bg-[var(--color-linen)] text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
                     <th className="px-3 py-2.5 text-left">Joueur</th>
                     <th className="px-2 py-2.5 text-right">Brut</th>
                     <th className="px-2 py-2.5 text-right">Par</th>
                     <th className="px-2 py-2.5 text-right">Éq. 18</th>
-                    <th className="px-3 py-2.5 text-right">Diff.</th>
+                    <th className="px-2 py-2.5 text-right">Diff.</th>
+                    {showMatchPlayColumns && (
+                      <th
+                        className="px-3 py-2.5 text-right text-sky-700"
+                        title="Trous remportés seul en Match Play"
+                      >
+                        <span className="inline-flex items-center justify-end gap-1">
+                          <MatchPlayIcon className="h-3.5 w-3.5 shrink-0" />
+                          <span>Trous</span>
+                        </span>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-hairline)]/70">
@@ -684,6 +703,7 @@ export function RoundDetailSheet({
                     const player = playersById[rp.player_id];
                     const isWinner = round.stroke_winner_id === rp.player_id;
                     const isMatchWinner = round.hole_play_winner_id === rp.player_id;
+                    const mpWins = matchPlayWinsByPlayer[rp.player_id] ?? 0;
                     return (
                       <tr key={rp.player_id} className={isWinner ? 'bg-emerald-50/60' : ''}>
                         <td className="px-3 py-2.5">
@@ -742,9 +762,33 @@ export function RoundDetailSheet({
                         <td className="score-mono px-2 py-2.5 text-right font-bold text-[var(--color-ink)]">
                           {formatDecimal(rp.equiv_18, 1)}
                         </td>
-                        <td className="score-mono px-3 py-2.5 text-right font-extrabold text-emerald-700">
+                        <td className="score-mono px-2 py-2.5 text-right font-extrabold text-emerald-700">
                           {formatDecimal(rp.score_differential, 1)}
                         </td>
+                        {showMatchPlayColumns && (
+                          <td
+                            data-testid={`recap-mp-wins-${rp.player_id}`}
+                            className="score-mono px-3 py-2.5 text-right"
+                          >
+                            {scores.length === 0 ? (
+                              <span className="text-[var(--color-muted)]">—</span>
+                            ) : isMatchWinner ? (
+                              <span className="inline-flex items-center justify-center rounded-full bg-sky-100 px-2 py-0.5 text-xs font-extrabold text-sky-800">
+                                {mpWins}
+                              </span>
+                            ) : (
+                              <span
+                                className={
+                                  mpWins > 0
+                                    ? 'font-extrabold text-sky-700'
+                                    : 'font-semibold text-[var(--color-muted)]'
+                                }
+                              >
+                                {mpWins}
+                              </span>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -759,7 +803,7 @@ export function RoundDetailSheet({
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-muted)]">
                 Carte trou par trou
               </p>
-              <div className="flex items-center gap-2.5 text-[10px] font-semibold text-[var(--color-muted)]">
+              <div className="flex flex-wrap items-center gap-2.5 text-[10px] font-semibold text-[var(--color-muted)]">
                 <span className="inline-flex items-center gap-1">
                   <span className="h-2.5 w-2.5 rounded-full border-2 border-emerald-600 bg-emerald-100" />
                   Birdie
@@ -768,6 +812,14 @@ export function RoundDetailSheet({
                   <span className="h-2.5 w-2.5 rounded-[3px] border-2 border-rose-500 bg-rose-100" />
                   Double+
                 </span>
+                {showMatchPlayColumns && (
+                  <span className="inline-flex items-center gap-1 font-bold text-sky-700">
+                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-sky-600 text-white">
+                      <MatchPlayIcon className="h-2.5 w-2.5" />
+                    </span>
+                    Trou gagné
+                  </span>
+                )}
               </div>
             </div>
 
@@ -794,9 +846,24 @@ export function RoundDetailSheet({
                         IN
                       </th>
                     )}
-                    <th className="score-mono rounded-tr-xl bg-emerald-600 px-2.5 py-2 text-white">
+                    <th
+                      className={`score-mono bg-emerald-600 px-2.5 py-2 text-white ${
+                        showMatchPlayColumns ? '' : 'rounded-tr-xl'
+                      }`}
+                    >
                       TOT
                     </th>
+                    {showMatchPlayColumns && (
+                      <th
+                        className="score-mono rounded-tr-xl bg-sky-700 px-2 py-2 text-white"
+                        title="Trous gagnés seul en Match Play"
+                      >
+                        <span className="inline-flex items-center justify-center gap-0.5">
+                          <MatchPlayIcon className="h-3 w-3 shrink-0" />
+                          <span>MP</span>
+                        </span>
+                      </th>
+                    )}
                   </tr>
                   <tr className="border-b border-[var(--color-hairline)] bg-[var(--color-linen)]/60 text-[11px] font-bold text-[var(--color-muted)]">
                     <td className="sticky left-0 z-10 bg-[#f5f5ef] py-1.5 pr-3 text-left">Par</td>
@@ -821,11 +888,18 @@ export function RoundDetailSheet({
                     <td className="score-mono bg-emerald-100 px-2.5 py-1.5 font-extrabold text-emerald-800">
                       {parTotal}
                     </td>
+                    {showMatchPlayColumns && (
+                      <td className="score-mono bg-sky-50/70 px-2 py-1.5 text-[11px] font-bold text-sky-700">
+                        —
+                      </td>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-hairline)]/60">
                   {participants.map((rp) => {
                     const player = playersById[rp.player_id];
+                    const isMatchWinner = round.hole_play_winner_id === rp.player_id;
+                    const mpWins = matchPlayWinsByPlayer[rp.player_id] ?? 0;
                     const frontSum = frontHoles.reduce(
                       (acc, h) => acc + (scoreLookup.get(`${rp.player_id}:${h}`) ?? 0),
                       0
@@ -834,40 +908,64 @@ export function RoundDetailSheet({
                       (acc, h) => acc + (scoreLookup.get(`${rp.player_id}:${h}`) ?? 0),
                       0
                     );
+                    const renderHoleScoreCell = (h: number) => {
+                      const wonHole =
+                        showMatchPlayColumns && matchPlayHoleWinners[h] === rp.player_id;
+                      return (
+                        <td
+                          key={h}
+                          className={`px-1.5 py-2 ${wonHole ? 'bg-sky-50/90' : ''}`}
+                        >
+                          <span className="relative inline-flex items-center justify-center">
+                            <ScoreCell
+                              strokes={scoreLookup.get(`${rp.player_id}:${h}`)}
+                              par={parByHole[h] ?? 4}
+                              size="sm"
+                            />
+                            {wonHole && (
+                              <span
+                                data-testid={`mp-hole-win-${rp.player_id}-${h}`}
+                                title={`Trou ${h} gagné en Match Play`}
+                                className="absolute -right-2 -top-2 inline-flex h-4 w-4 items-center justify-center rounded-full bg-sky-600 text-white shadow-2xs ring-2 ring-white"
+                              >
+                                <MatchPlayIcon className="h-2.5 w-2.5" />
+                              </span>
+                            )}
+                          </span>
+                        </td>
+                      );
+                    };
+
                     return (
                       <tr key={rp.player_id}>
                         <td className="sticky left-0 z-10 max-w-[96px] truncate bg-white py-2 pr-3 text-left text-xs font-bold text-[var(--color-ink)]">
                           {player?.display_name ?? 'Joueur'}
                         </td>
-                        {frontHoles.map((h) => (
-                          <td key={h} className="px-1 py-1.5">
-                            <ScoreCell
-                              strokes={scoreLookup.get(`${rp.player_id}:${h}`)}
-                              par={parByHole[h] ?? 4}
-                              size="sm"
-                            />
-                          </td>
-                        ))}
-                        <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 text-xs font-extrabold text-[var(--color-ink)]">
+                        {frontHoles.map(renderHoleScoreCell)}
+                        <td className="score-mono bg-[var(--color-linen)] px-2 py-2 text-xs font-extrabold text-[var(--color-ink)]">
                           {frontSum || '—'}
                         </td>
-                        {backHoles.map((h) => (
-                          <td key={h} className="px-1 py-1.5">
-                            <ScoreCell
-                              strokes={scoreLookup.get(`${rp.player_id}:${h}`)}
-                              par={parByHole[h] ?? 4}
-                              size="sm"
-                            />
-                          </td>
-                        ))}
+                        {backHoles.map(renderHoleScoreCell)}
                         {backHoles.length > 0 && (
-                          <td className="score-mono bg-[var(--color-linen)] px-2 py-1.5 text-xs font-extrabold text-[var(--color-ink)]">
+                          <td className="score-mono bg-[var(--color-linen)] px-2 py-2 text-xs font-extrabold text-[var(--color-ink)]">
                             {backSum || '—'}
                           </td>
                         )}
-                        <td className="score-mono bg-emerald-100 px-2.5 py-1.5 text-xs font-extrabold text-emerald-800">
+                        <td className="score-mono bg-emerald-100 px-2.5 py-2 text-xs font-extrabold text-emerald-800">
                           {rp.total_strokes}
                         </td>
+                        {showMatchPlayColumns && (
+                          <td
+                            data-testid={`scorecard-mp-wins-${rp.player_id}`}
+                            className={`score-mono px-2 py-2 text-xs font-extrabold ${
+                              isMatchWinner
+                                ? 'bg-sky-100 text-sky-800'
+                                : 'bg-sky-50/60 text-sky-700/85'
+                            }`}
+                          >
+                            {scores.length === 0 ? '—' : mpWins}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
