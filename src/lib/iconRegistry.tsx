@@ -325,6 +325,156 @@ export function RollercoasterPeaksIcon(props: SvgIconProps) {
   );
 }
 
+/* ============================================================================
+ * ICÔNES ILLUSTRÉES DU MENU PRINCIPAL (1A, 2A, 3A, 4A, 5A — STYLE LOGO TEE2BEER)
+ * Réutilisent les dégradés mutualisés de `<BadgeEmblemSharedDefs />` (0 <defs> dupliqués).
+ * ============================================================================ */
+
+const MENU_INK = '#11221a';
+
+type MenuIconProps = SVGProps<SVGSVGElement> & { strokeWidth?: number | string };
+
+/** 1A — Parties : Carte de score & crayon de golf. */
+export function MenuRoundsIcon({ strokeWidth: _sw, ...props }: MenuIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" {...props}>
+      <rect x="6" y="6" width="26" height="32" rx="4.5" fill="url(#t2b-sh-foam)" stroke={MENU_INK} strokeWidth="2.2" />
+      <rect x="6" y="6" width="26" height="9" rx="3.5" fill="url(#t2b-sh-bg-green)" stroke={MENU_INK} strokeWidth="2" />
+      <path d="M11 21 H26 M11 27 H23 M11 33 H20" stroke="#9aa8a0" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="13" cy="21" r="2.2" fill="#095c44" />
+      <circle cx="13" cy="27" r="2.2" fill="#d18a2a" />
+      <path
+        d="M25 32 L38 15 L43 19 L30 36 L23 39 Z"
+        fill="url(#t2b-sh-gold)"
+        stroke={MENU_INK}
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path d="M36 17 L41 21" stroke="url(#t2b-sh-red)" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** 2A — Parcours : Pin GPS Golf & drapeau rouge. */
+export function MenuCoursesIcon({ strokeWidth: _sw, ...props }: MenuIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M24 43 C24 43 9 30.5 9 19.5 C9 11.2 15.7 5 24 5 C32.3 5 39 11.2 39 19.5 C39 30.5 24 43 24 43 Z"
+        fill="url(#t2b-sh-bg-green)"
+        stroke={MENU_INK}
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="24" cy="19.5" r="10.5" fill="url(#t2b-sh-foam)" stroke="url(#t2b-sh-gold)" strokeWidth="2.2" />
+      <path d="M22 27 V12.5" stroke={MENU_INK} strokeWidth="2.2" strokeLinecap="round" />
+      <path
+        d="M22.5 13 L31 16.5 L22.5 20 Z"
+        fill="url(#t2b-sh-red)"
+        stroke={MENU_INK}
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <ellipse cx="22" cy="27" rx="3.2" ry="1.3" fill="url(#t2b-sh-turf)" />
+    </svg>
+  );
+}
+
+/** 3A — Scanner : Appareil photo Club-House & étincelle IA. */
+export function MenuScanIcon({ strokeWidth: _sw, ...props }: MenuIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M8 16 H14 L17 11 H31 L34 16 H40 C42.2 16 44 17.8 44 20 V36 C44 38.2 42.2 40 40 40 H8 C5.8 40 4 38.2 4 36 V20 C4 17.8 5.8 16 8 16 Z"
+        fill="url(#t2b-sh-foam)"
+        stroke={MENU_INK}
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="24" cy="28" r="8.5" fill="url(#t2b-sh-gold)" stroke={MENU_INK} strokeWidth="2" />
+      <circle cx="24" cy="28" r="5.2" fill="url(#t2b-sh-bg-green)" stroke={MENU_INK} strokeWidth="1.6" />
+      <circle cx="22.2" cy="26.2" r="1.6" fill="#ffffff" opacity="0.85" />
+      <path
+        d="M38 7 L39.6 10.4 L43 12 L39.6 13.6 L38 17 L36.4 13.6 L33 12 L36.4 10.4 Z"
+        fill="#fff0b3"
+        stroke={MENU_INK}
+        strokeWidth="1.2"
+      />
+    </svg>
+  );
+}
+
+/** 4A — Palmarès : Coupe dorée & ruban rouge. */
+export function MenuStatsIcon({ strokeWidth: _sw, ...props }: MenuIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M14 12 H8 C8 20 11 24 16 25 M34 12 H40 C40 20 37 24 32 25"
+        fill="none"
+        stroke="url(#t2b-sh-gold)"
+        strokeWidth="3.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M14 9 H34 V20 C34 26.5 29.8 30.5 24 30.5 C18.2 30.5 14 26.5 14 20 Z"
+        fill="url(#t2b-sh-gold)"
+        stroke={MENU_INK}
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <rect x="21" y="30" width="6" height="6" fill="url(#t2b-sh-gold)" stroke={MENU_INK} strokeWidth="1.8" />
+      <rect x="14" y="36" width="20" height="6" rx="2" fill="url(#t2b-sh-red)" stroke={MENU_INK} strokeWidth="2" />
+      <path
+        d="M24 14 L25.6 17.5 L29.4 18 L26.6 20.5 L27.3 24.2 L24 22.4 L20.7 24.2 L21.4 20.5 L18.6 18 L22.4 17.5 Z"
+        fill="#fff7d6"
+        stroke={MENU_INK}
+        strokeWidth="1.1"
+      />
+    </svg>
+  );
+}
+
+/** 5A — Golfeur : Golfeur en plein swing & arc doré. */
+export function MenuProfileIcon({ strokeWidth: _sw, ...props }: MenuIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M11 26 C9 14 19 6 33 10"
+        fill="none"
+        stroke="url(#t2b-sh-gold)"
+        strokeWidth="3"
+        strokeDasharray="4 3"
+        strokeLinecap="round"
+      />
+      <circle cx="24" cy="14" r="4.5" fill="url(#t2b-sh-foam)" stroke={MENU_INK} strokeWidth="2" />
+      <path
+        d="M20 12 C22 9.5 27 9.5 29 12 L32 13 C27 13.5 22 13.5 19.5 12.5 Z"
+        fill="url(#t2b-sh-bg-green)"
+        stroke={MENU_INK}
+        strokeWidth="1.4"
+      />
+      <path
+        d="M18 28 L23 20 H27 L31 28 L28 41 H25 L24 31 L20 41 H17 Z"
+        fill="url(#t2b-sh-bg-green)"
+        stroke={MENU_INK}
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path d="M28 21 L38 11" stroke="url(#t2b-sh-steel)" strokeWidth="2.6" strokeLinecap="round" />
+      <ellipse
+        cx="39.5"
+        cy="10"
+        rx="3.4"
+        ry="2.1"
+        transform="rotate(-35 39.5 10)"
+        fill="url(#t2b-sh-gold)"
+        stroke={MENU_INK}
+        strokeWidth="1.5"
+      />
+    </svg>
+  );
+}
+
 /**
  * ============================================================================
  * SOURCE UNIQUE DE VÉRITÉ DES ICÔNES MÉTIER TEE2BEER
@@ -343,7 +493,14 @@ export const APP_ICONS = {
   birdie: BirdieScoreIcon,
   par: GolfBallTeeIcon,
 
-  // Navigation principale & sections
+  // Icônes illustrées couleur du menu principal (Desktop & Mobile — 1A..5A)
+  menuRounds: MenuRoundsIcon,
+  menuCourses: MenuCoursesIcon,
+  menuScan: MenuScanIcon,
+  menuStats: MenuStatsIcon,
+  menuProfile: MenuProfileIcon,
+
+  // Navigation & sections (glyphes compacts pour textes, formulaires et cartes)
   navRounds: Flag,
   navCourses: MapPin,
   navScan: Camera,

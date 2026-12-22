@@ -38,11 +38,11 @@ export const NAV_ITEMS: Array<{
   icon: IconComponent;
   featured?: boolean;
 }> = [
-  { id: 'rounds', label: 'Parties', icon: APP_ICONS.navRounds },
-  { id: 'courses', label: 'Parcours', icon: APP_ICONS.navCourses },
-  { id: 'scan', label: 'Scanner', icon: APP_ICONS.navScan, featured: true },
-  { id: 'stats', label: 'Palmarès', icon: APP_ICONS.navStats },
-  { id: 'profile', label: 'Golfeur', icon: APP_ICONS.navProfile },
+  { id: 'rounds', label: 'Parties', icon: APP_ICONS.menuRounds },
+  { id: 'courses', label: 'Parcours', icon: APP_ICONS.menuCourses },
+  { id: 'scan', label: 'Scanner', icon: APP_ICONS.menuScan, featured: true },
+  { id: 'stats', label: 'Palmarès', icon: APP_ICONS.menuStats },
+  { id: 'profile', label: 'Golfeur', icon: APP_ICONS.menuProfile },
 ];
 
 /**
@@ -173,13 +173,13 @@ export function AppHeader({
                   type="button"
                   onClick={() => onChange(id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-extrabold transition ${
+                  className={`group inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-extrabold transition ${
                     isActive
                       ? 'hero-beer text-slate-950 shadow-md shadow-amber-500/25'
                       : 'hero-fairway text-white shadow-sm hover:brightness-105'
                   }`}
                 >
-                  <Icon className="h-4 w-4" strokeWidth={2.3} />
+                  <Icon className="h-6 w-6 shrink-0 transition-transform duration-150 group-hover:scale-105" />
                   {label}
                 </button>
               );
@@ -192,13 +192,19 @@ export function AppHeader({
                 type="button"
                 onClick={() => onChange(id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-bold transition ${
+                className={`group inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-extrabold transition ${
                   isActive
-                    ? 'bg-emerald-100 text-emerald-800'
+                    ? 'bg-emerald-100/90 text-emerald-900 ring-1 ring-emerald-700/15'
                     : 'text-[var(--color-muted)] hover:bg-slate-100 hover:text-[var(--color-ink)]'
                 }`}
               >
-                <Icon className="h-4 w-4" strokeWidth={isActive ? 2.4 : 2} />
+                <Icon
+                  className={`h-6 w-6 shrink-0 transition-all duration-150 ${
+                    isActive
+                      ? 'scale-105 opacity-100'
+                      : 'opacity-85 group-hover:scale-105 group-hover:opacity-100'
+                  }`}
+                />
                 {label}
               </button>
             );
@@ -457,7 +463,7 @@ export function BottomNav({ activeTab, onChange }: NavProps) {
                       : 'hero-fairway text-white shadow-emerald-600/30 group-active:scale-95'
                   }`}
                 >
-                  <Icon className="h-5 w-5" strokeWidth={2.3} />
+                  <Icon className="h-7 w-7 shrink-0" />
                 </span>
                 <span
                   className={`mt-1 text-[10px] font-extrabold tracking-tight sm:text-[11px] ${
@@ -477,18 +483,22 @@ export function BottomNav({ activeTab, onChange }: NavProps) {
               type="button"
               onClick={() => onChange(id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-h-[48px] flex-col items-center justify-center py-1 transition-colors ${
+              className={`group flex min-h-[48px] flex-col items-center justify-center py-1 transition-colors ${
                 isActive
-                  ? 'text-emerald-700'
+                  ? 'text-emerald-800'
                   : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
               }`}
             >
               <span
-                className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                  isActive ? 'bg-emerald-100' : ''
+                className={`flex h-8 w-12 items-center justify-center rounded-2xl transition-colors ${
+                  isActive ? 'bg-emerald-100/90 ring-1 ring-emerald-700/15' : ''
                 }`}
               >
-                <Icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.4 : 2} />
+                <Icon
+                  className={`h-6 w-6 shrink-0 transition-all duration-150 ${
+                    isActive ? 'scale-105 opacity-100' : 'opacity-85 group-active:scale-95'
+                  }`}
+                />
               </span>
               <span
                 className={`mt-0.5 text-[10px] sm:text-[11px] ${

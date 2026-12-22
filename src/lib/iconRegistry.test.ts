@@ -14,6 +14,11 @@ import {
   GolfFlagHoleIcon,
   HouseOfCardsIcon,
   IronSevenIcon,
+  MenuCoursesIcon,
+  MenuProfileIcon,
+  MenuRoundsIcon,
+  MenuScanIcon,
+  MenuStatsIcon,
   MetronomeIcon,
   PeriscopeIcon,
   PhoenixComebackIcon,
@@ -111,5 +116,13 @@ describe('iconRegistry (source unique de vérité des icônes)', () => {
   it('retourne les icônes de secours cohérentes si le code badge est absent', () => {
     expect(getBadgeVisual(undefined, 'bonus').icon).toBe(APP_ICONS.strokePlay);
     expect(getBadgeVisual(undefined, 'malus').icon).toBe(APP_ICONS.malusFallback);
+  });
+
+  it('enregistre les 5 icônes illustrées couleur du menu principal (1A..5A)', () => {
+    expect(APP_ICONS.menuRounds).toBe(MenuRoundsIcon);
+    expect(APP_ICONS.menuCourses).toBe(MenuCoursesIcon);
+    expect(APP_ICONS.menuScan).toBe(MenuScanIcon);
+    expect(APP_ICONS.menuStats).toBe(MenuStatsIcon);
+    expect(APP_ICONS.menuProfile).toBe(MenuProfileIcon);
   });
 });
