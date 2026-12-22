@@ -11,6 +11,8 @@ import {
   getSplashMinDurationMs,
   shouldDismissSplash,
 } from './lib/splash';
+import { clearAllPersistentDataCaches } from './lib/localDataCache';
+import { clearPhotoBlobCache } from './lib/photoCache';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { AppHeader, BottomNav } from './components/BottomNav';
@@ -266,6 +268,7 @@ export function App() {
       setIsDemo(false);
       return;
     }
+    await Promise.all([clearAllPersistentDataCaches(), clearPhotoBlobCache()]);
     if (supabase) {
       await supabase.auth.signOut();
     }
@@ -319,7 +322,7 @@ export function App() {
         onOpenProfileSection={handleOpenProfileSection}
         onOpenPwaInstall={pwaInstall.openModal}
         onSignOut={() => void handleSignOut()}
-        onRefresh={() => void data.refresh()}
+        onRefresh={() => void data.refresh(undefined, { force: true })}
         onExitDemo={() => {
           setViewingPlayerId(null);
           setIsDemo(false);
@@ -370,7 +373,7 @@ export function App() {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => void data.refresh()}
+                onClick={() => void data.refresh(undefined, { force: true })}
                 className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 font-bold text-rose-700 shadow-2xs ring-1 ring-rose-200 hover:bg-rose-100"
               >
                 <RefreshCw className="h-3.5 w-3.5" />

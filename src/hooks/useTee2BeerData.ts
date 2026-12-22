@@ -30,6 +30,23 @@ import {
   type PlayerAvatarConfig,
 } from '../lib/avatar';
 import { BADGE_META } from '../lib/format';
+import {
+  clearAllPersistentDataCaches,
+  deleteCachedRoundScores,
+  diffSyncVersions,
+  findStaleScoreRoundIds,
+  readAllCachedRoundScoresForGroup,
+  readCachedGroupSnapshot,
+  readCachedRoundScores,
+  readLastActiveGroupId,
+  writeCachedGroupSnapshot,
+  writeCachedRoundScoresBatch,
+  writeLastActiveGroupId,
+  type CachedGroupSnapshot,
+  type CachedRoundScoresEntry,
+  type GroupSyncVersions,
+} from '../lib/localDataCache';
+import { clearPhotoBlobCache } from '../lib/photoCache';
 import { invalidateRoundSocialCache } from './useRoundSocial';
 
 const EMPTY_DUELS_BY_SEASON: Record<number, HeadToHeadDuel[]> = {};
@@ -47,7 +64,7 @@ const SELECT_HOLE = 'id, course_id, hole_number, par, stroke_index, distance_yar
 const SELECT_REVIEW =
   'id, group_id, course_id, player_id, price_per_person, accessibility, course_quality, greens_quality, difficulty, practice_rating, location_rating, value_rating, beer_rating, play_again, comment, updated_at';
 const SELECT_ROUND =
-  'id, group_id, course_id, played_on, holes_played, stroke_winner_id, hole_play_winner_id, remontada_player_id, house_of_cards_player_id';
+  'id, group_id, course_id, played_on, holes_played, stroke_winner_id, hole_play_winner_id, remontada_player_id, house_of_cards_player_id, updated_at';
 const SELECT_ROUND_PLAYER =
   'round_id, player_id, holes_completed, total_strokes, par_total, equiv_18, score_differential, is_whs_exact';
 const SELECT_ROUND_SCORE = 'round_id, player_id, hole_number, par, strokes';
@@ -168,14 +185,119 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
   const refreshSeqRef = useRef(0);
   const derivedRequestsRef = useRef<Set<string>>(new Set());
   const holesLoadedRef = useRef(false);
+  const holesVersionRef = useRef<string | null>(null);
   const holesInFlightRef = useRef<Promise<void> | null>(null);
   const allScoresGroupRef = useRef<string | null>(null);
   const allScoresInFlightRef = useRef<Promise<void> | null>(null);
   const loadedScoreRoundIdsRef = useRef<Set<string>>(new Set());
   const scoreRoundInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
+  const syncVersionsRef = useRef<GroupSyncVersions | null>(null);
   const sessionRef = useRef<Session | null>(session);
   sessionRef.current = session;
   const sessionUserId = session?.user?.id ?? null;
+
+  const latestStateRef = useRef({
+    currentPlayer,
+    groups,
+    members,
+    courses,
+    holes,
+    reviews,
+    courseWishlist,
+    courseWishlistVotes,
+    rounds,
+    roundPlayers,
+    roundBadges,
+    playerStats,
+    duelsBySeason,
+    seasonTitlesByYear,
+  });
+  latestStateRef.current = {
+    currentPlayer,
+    groups,
+    members,
+    courses,
+    holes,
+    reviews,
+    courseWishlist,
+    courseWishlistVotes,
+    rounds,
+    roundPlayers,
+    roundBadges,
+    playerStats,
+    duelsBySeason,
+    seasonTitlesByYear,
+  };
+
+  const fetchSyncVersions = useCallback(
+    async (groupId: string): Promise<GroupSyncVersions | null> => {
+      if (isDemo || !supabase) return null;
+      try {
+        const { data, error: verErr } = await supabase
+          .rpc('get_group_sync_versions', { p_group_id: groupId })
+          .maybeSingle();
+        if (verErr || !data) return null;
+        return data as GroupSyncVersions;
+      } catch {
+        return null;
+      }
+    },
+    [isDemo]
+  );
+
+  const persistSnapshot = useCallback(
+    async (
+      groupId: string,
+      overrides?: Partial<Omit<CachedGroupSnapshot, 'key' | 'schemaVersion' | 'savedAt' | 'userId' | 'groupId'>>
+    ) => {
+      if (isDemo || !sessionUserId || !groupId) return;
+      const cur = latestStateRef.current;
+      const resolvedPlayer = overrides?.currentPlayer ?? cur.currentPlayer;
+      if (!resolvedPlayer) return;
+
+      await writeCachedGroupSnapshot({
+        userId: sessionUserId,
+        groupId,
+        versions: overrides?.versions !== undefined ? overrides.versions : syncVersionsRef.current,
+        currentPlayer: resolvedPlayer,
+        groups: overrides?.groups ?? cur.groups,
+        members: overrides?.members ?? cur.members,
+        courses: overrides?.courses ?? cur.courses,
+        holes: overrides?.holes ?? cur.holes,
+        holesVersion:
+          overrides?.holesVersion !== undefined ? overrides.holesVersion : holesVersionRef.current,
+        reviews: overrides?.reviews ?? cur.reviews,
+        courseWishlist: overrides?.courseWishlist ?? cur.courseWishlist,
+        courseWishlistVotes: overrides?.courseWishlistVotes ?? cur.courseWishlistVotes,
+        rounds: overrides?.rounds ?? cur.rounds,
+        roundPlayers: overrides?.roundPlayers ?? cur.roundPlayers,
+        roundBadges: overrides?.roundBadges ?? cur.roundBadges,
+        playerStats: overrides?.playerStats ?? cur.playerStats,
+        duelsBySeason: overrides?.duelsBySeason ?? cur.duelsBySeason,
+        seasonTitlesByYear: overrides?.seasonTitlesByYear ?? cur.seasonTitlesByYear,
+      });
+      await writeLastActiveGroupId(sessionUserId, groupId);
+    },
+    [isDemo, sessionUserId]
+  );
+
+  const syncCacheAfterMutation = useCallback(
+    async (
+      groupId: string,
+      overrides?: Partial<Omit<CachedGroupSnapshot, 'key' | 'schemaVersion' | 'savedAt' | 'userId' | 'groupId'>>
+    ) => {
+      if (isDemo || !sessionUserId || !groupId) return;
+      const freshVersions = await fetchSyncVersions(groupId);
+      if (freshVersions) {
+        syncVersionsRef.current = freshVersions;
+      }
+      await persistSnapshot(groupId, {
+        ...overrides,
+        versions: freshVersions ?? syncVersionsRef.current,
+      });
+    },
+    [isDemo, sessionUserId, fetchSyncVersions, persistSnapshot]
+  );
 
   const activeGroup = useMemo(
     () => groups.find((g) => g.id === activeGroupId) ?? groups[0] ?? null,
@@ -208,8 +330,16 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         .select(SELECT_HOLE)
         .order('hole_number', { ascending: true });
       if (!holesErr && data) {
+        const rows = data as Hole[];
         holesLoadedRef.current = true;
-        setHoles(data as Hole[]);
+        holesVersionRef.current = syncVersionsRef.current?.courses_version ?? null;
+        setHoles(rows);
+        if (activeGroupIdRef.current) {
+          void persistSnapshot(activeGroupIdRef.current, {
+            holes: rows,
+            holesVersion: holesVersionRef.current,
+          });
+        }
       }
     })().finally(() => {
       holesInFlightRef.current = null;
@@ -217,7 +347,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
     holesInFlightRef.current = task;
     return task;
-  }, [isDemo]);
+  }, [isDemo, persistSnapshot]);
 
   const ensureRoundScores = useCallback(
     async (roundId: string) => {
@@ -234,6 +364,23 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       const sb = supabase;
       const task = (async () => {
+        const roundMeta = latestStateRef.current.rounds.find((r) => r.id === roundId);
+        const expectedStamp = roundMeta?.updated_at ?? roundMeta?.created_at ?? null;
+
+        // Niveau 3 : vérifie le cache persistant IndexedDB par round_id avant de requêter Supabase
+        if (sessionUserId) {
+          const cached = await readCachedRoundScores(sessionUserId, roundId);
+          const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+          if (cached && (isOffline || !expectedStamp || cached.updatedAt === expectedStamp)) {
+            loadedScoreRoundIdsRef.current.add(roundId);
+            setRoundScores((prev) => [
+              ...prev.filter((s) => s.round_id !== roundId),
+              ...cached.scores,
+            ]);
+            return;
+          }
+        }
+
         const { data, error: scErr } = await sb
           .from('round_scores')
           .select(SELECT_ROUND_SCORE)
@@ -244,6 +391,17 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           loadedScoreRoundIdsRef.current.add(roundId);
           const rows = data as RoundScore[];
           setRoundScores((prev) => [...prev.filter((s) => s.round_id !== roundId), ...rows]);
+          if (sessionUserId && currentGroupId) {
+            void writeCachedRoundScoresBatch([
+              {
+                userId: sessionUserId,
+                groupId: currentGroupId,
+                roundId,
+                updatedAt: expectedStamp,
+                scores: rows,
+              },
+            ]);
+          }
         }
       })().finally(() => {
         scoreRoundInFlightRef.current.delete(roundId);
@@ -252,7 +410,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       scoreRoundInFlightRef.current.set(roundId, task);
       return task;
     },
-    [isDemo]
+    [isDemo, sessionUserId]
   );
 
   const ensureAllRoundScores = useCallback(async () => {
@@ -263,6 +421,92 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
     const sb = supabase;
     const task = (async () => {
+      const groupRounds = latestStateRef.current.rounds.filter((r) => r.group_id === targetGroupId);
+      const roundStampById = new Map<string, string | null>();
+      for (const r of groupRounds) {
+        roundStampById.set(r.id, r.updated_at ?? r.created_at ?? null);
+      }
+
+      // Niveau 3 : lit d'abord les scores déjà persistés en IndexedDB et ne télécharge que le delta
+      const cachedMap: Record<string, CachedRoundScoresEntry> = sessionUserId
+        ? await readAllCachedRoundScoresForGroup(sessionUserId, targetGroupId)
+        : {};
+      const staleIds =
+        groupRounds.length > 0 ? findStaleScoreRoundIds(groupRounds, cachedMap) : [];
+      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+
+      if (groupRounds.length > 0 && (staleIds.length === 0 || isOffline)) {
+        const mergedFromCache: RoundScore[] = [];
+        for (const r of groupRounds) {
+          const entry = cachedMap[r.id];
+          if (entry) {
+            mergedFromCache.push(...entry.scores);
+            loadedScoreRoundIdsRef.current.add(r.id);
+          }
+        }
+        if (activeGroupIdRef.current !== targetGroupId) return;
+        allScoresGroupRef.current = targetGroupId;
+        setRoundScores(mergedFromCache);
+        return;
+      }
+
+      // Delta léger (<= 40 parties manquantes ou modifiées) : ne télécharge que ces parties !
+      if (staleIds.length > 0 && staleIds.length <= 40) {
+        const fetched: RoundScore[] = [];
+        const pageSize = 1000;
+        for (let from = 0; ; from += pageSize) {
+          const { data: batch, error: batchErr } = await sb
+            .from('round_scores')
+            .select(SELECT_ROUND_SCORE)
+            .in('round_id', staleIds)
+            .order('round_id', { ascending: true })
+            .order('player_id', { ascending: true })
+            .order('hole_number', { ascending: true })
+            .range(from, from + pageSize - 1);
+          if (batchErr) return;
+          const rows = (batch ?? []) as RoundScore[];
+          fetched.push(...rows);
+          if (rows.length < pageSize) break;
+        }
+
+        if (activeGroupIdRef.current !== targetGroupId) return;
+
+        const fetchedByRound = new Map<string, RoundScore[]>();
+        for (const id of staleIds) fetchedByRound.set(id, []);
+        for (const s of fetched) {
+          const list = fetchedByRound.get(s.round_id);
+          if (list) list.push(s);
+          else fetchedByRound.set(s.round_id, [s]);
+        }
+
+        if (sessionUserId) {
+          void writeCachedRoundScoresBatch(
+            staleIds.map((rid) => ({
+              userId: sessionUserId,
+              groupId: targetGroupId,
+              roundId: rid,
+              updatedAt: roundStampById.get(rid) ?? null,
+              scores: fetchedByRound.get(rid) ?? [],
+            }))
+          );
+        }
+
+        const mergedAll: RoundScore[] = [];
+        const staleSet = new Set(staleIds);
+        for (const r of groupRounds) {
+          if (staleSet.has(r.id)) {
+            mergedAll.push(...(fetchedByRound.get(r.id) ?? []));
+          } else if (cachedMap[r.id]) {
+            mergedAll.push(...cachedMap[r.id].scores);
+          }
+          loadedScoreRoundIdsRef.current.add(r.id);
+        }
+        allScoresGroupRef.current = targetGroupId;
+        setRoundScores(mergedAll);
+        return;
+      }
+
+      // Premier chargement complet (appareil neuf avec > 40 parties) : pagination via rounds!inner() (zéro risque 414)
       const pageSize = 1000;
       const all: RoundScore[] = [];
       for (let from = 0; ; from += pageSize) {
@@ -282,9 +526,27 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       if (activeGroupIdRef.current !== targetGroupId) return;
       allScoresGroupRef.current = targetGroupId;
+
+      const grouped = new Map<string, RoundScore[]>();
       for (const s of all) {
         loadedScoreRoundIdsRef.current.add(s.round_id);
+        const list = grouped.get(s.round_id);
+        if (list) list.push(s);
+        else grouped.set(s.round_id, [s]);
       }
+
+      if (sessionUserId) {
+        void writeCachedRoundScoresBatch(
+          groupRounds.map((r) => ({
+            userId: sessionUserId,
+            groupId: targetGroupId,
+            roundId: r.id,
+            updatedAt: roundStampById.get(r.id) ?? null,
+            scores: grouped.get(r.id) ?? [],
+          }))
+        );
+      }
+
       setRoundScores(all);
     })().finally(() => {
       allScoresInFlightRef.current = null;
@@ -292,7 +554,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
     allScoresInFlightRef.current = task;
     return task;
-  }, [isDemo]);
+  }, [isDemo, sessionUserId]);
 
   const loadSeasonDerived = useCallback(
     async (groupId: string, seasonYear: number, force = false) => {
@@ -335,25 +597,36 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           return;
         }
 
-        setDuelsBySeason((prev) => ({
-          ...prev,
-          [seasonYear]:
-            !duelsRes.error && Array.isArray(duelsRes.data)
-              ? (duelsRes.data as HeadToHeadDuel[])
-              : prev[seasonYear] ?? [],
-        }));
-        setSeasonTitlesByYear((prev) => ({
-          ...prev,
-          [seasonYear]:
-            !titlesRes.error && Array.isArray(titlesRes.data)
-              ? (titlesRes.data as SeasonTitle[])
-              : prev[seasonYear] ?? [],
-        }));
+        const nextDuelsList =
+          !duelsRes.error && Array.isArray(duelsRes.data)
+            ? (duelsRes.data as HeadToHeadDuel[])
+            : latestStateRef.current.duelsBySeason[seasonYear] ?? [];
+        const nextTitlesList =
+          !titlesRes.error && Array.isArray(titlesRes.data)
+            ? (titlesRes.data as SeasonTitle[])
+            : latestStateRef.current.seasonTitlesByYear[seasonYear] ?? [];
+
+        const nextDuelsMap = {
+          ...latestStateRef.current.duelsBySeason,
+          [seasonYear]: nextDuelsList,
+        };
+        const nextTitlesMap = {
+          ...latestStateRef.current.seasonTitlesByYear,
+          [seasonYear]: nextTitlesList,
+        };
+
+        setDuelsBySeason(nextDuelsMap);
+        setSeasonTitlesByYear(nextTitlesMap);
+
+        void persistSnapshot(groupId, {
+          duelsBySeason: nextDuelsMap,
+          seasonTitlesByYear: nextTitlesMap,
+        });
       } catch {
         derivedRequestsRef.current.delete(requestKey);
       }
     },
-    [isDemo]
+    [isDemo, persistSnapshot]
   );
 
   /**
@@ -364,49 +637,67 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
     async (groupId: string, updatedRoundId?: string, deletedRoundId?: string) => {
       if (isDemo || !supabase) return;
       const sb = supabase;
-      const [roundsRes, rpRes, rbRes, statsRes, updatedScoresRes] = await Promise.all([
-        sb
-          .from('rounds')
-          .select(SELECT_ROUND)
-          .eq('group_id', groupId)
-          .order('played_on', { ascending: false }),
-        sb
-          .from('round_players')
-          .select(`${SELECT_ROUND_PLAYER}, rounds!inner()`)
-          .eq('rounds.group_id', groupId),
-        sb
-          .from('round_badges')
-          .select(`${SELECT_ROUND_BADGE}, rounds!inner()`)
-          .eq('rounds.group_id', groupId),
-        sb.from('player_stats').select(SELECT_PLAYER_STAT).eq('group_id', groupId),
-        updatedRoundId
-          ? sb
-              .from('round_scores')
-              .select(SELECT_ROUND_SCORE)
-              .eq('round_id', updatedRoundId)
-              .order('player_id', { ascending: true })
-              .order('hole_number', { ascending: true })
-          : Promise.resolve({ data: null, error: null }),
-      ]);
+      const [roundsRes, rpRes, rbRes, statsRes, updatedScoresRes, freshVersions] =
+        await Promise.all([
+          sb
+            .from('rounds')
+            .select(SELECT_ROUND)
+            .eq('group_id', groupId)
+            .order('played_on', { ascending: false }),
+          sb
+            .from('round_players')
+            .select(`${SELECT_ROUND_PLAYER}, rounds!inner()`)
+            .eq('rounds.group_id', groupId),
+          sb
+            .from('round_badges')
+            .select(`${SELECT_ROUND_BADGE}, rounds!inner()`)
+            .eq('rounds.group_id', groupId),
+          sb.from('player_stats').select(SELECT_PLAYER_STAT).eq('group_id', groupId),
+          updatedRoundId
+            ? sb
+                .from('round_scores')
+                .select(SELECT_ROUND_SCORE)
+                .eq('round_id', updatedRoundId)
+                .order('player_id', { ascending: true })
+                .order('hole_number', { ascending: true })
+            : Promise.resolve({ data: null, error: null }),
+          fetchSyncVersions(groupId),
+        ]);
 
       if (activeGroupIdRef.current !== groupId) return;
 
-      if (!roundsRes.error && roundsRes.data) {
-        setRounds(roundsRes.data as Round[]);
-      }
-      if (!rpRes.error && rpRes.data) {
-        setRoundPlayers(rpRes.data as unknown as RoundPlayer[]);
-      }
-      if (!rbRes.error && rbRes.data) {
-        setRoundBadges(rbRes.data as unknown as RoundBadge[]);
-      }
-      if (!statsRes.error && statsRes.data) {
-        setPlayerStats(statsRes.data as PlayerStat[]);
+      const nextRounds =
+        !roundsRes.error && roundsRes.data
+          ? (roundsRes.data as Round[])
+          : latestStateRef.current.rounds;
+      const nextRp =
+        !rpRes.error && rpRes.data
+          ? (rpRes.data as unknown as RoundPlayer[])
+          : latestStateRef.current.roundPlayers;
+      const nextRb =
+        !rbRes.error && rbRes.data
+          ? (rbRes.data as unknown as RoundBadge[])
+          : latestStateRef.current.roundBadges;
+      const nextStats =
+        !statsRes.error && statsRes.data
+          ? (statsRes.data as PlayerStat[])
+          : latestStateRef.current.playerStats;
+
+      setRounds(nextRounds);
+      setRoundPlayers(nextRp);
+      setRoundBadges(nextRb);
+      setPlayerStats(nextStats);
+
+      if (freshVersions) {
+        syncVersionsRef.current = freshVersions;
       }
 
       if (deletedRoundId) {
         loadedScoreRoundIdsRef.current.delete(deletedRoundId);
         setRoundScores((prev) => prev.filter((s) => s.round_id !== deletedRoundId));
+        if (sessionUserId) {
+          void deleteCachedRoundScores(sessionUserId, deletedRoundId);
+        }
       } else if (updatedRoundId && !updatedScoresRes.error && updatedScoresRes.data) {
         loadedScoreRoundIdsRef.current.add(updatedRoundId);
         const freshScores = updatedScoresRes.data as RoundScore[];
@@ -414,16 +705,36 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           ...prev.filter((s) => s.round_id !== updatedRoundId),
           ...freshScores,
         ]);
+        if (sessionUserId) {
+          const updatedMeta = nextRounds.find((r) => r.id === updatedRoundId);
+          void writeCachedRoundScoresBatch([
+            {
+              userId: sessionUserId,
+              groupId,
+              roundId: updatedRoundId,
+              updatedAt: updatedMeta?.updated_at ?? updatedMeta?.created_at ?? null,
+              scores: freshScores,
+            },
+          ]);
+        }
       }
+
+      void persistSnapshot(groupId, {
+        versions: freshVersions ?? syncVersionsRef.current,
+        rounds: nextRounds,
+        roundPlayers: nextRp,
+        roundBadges: nextRb,
+        playerStats: nextStats,
+      });
 
       derivedRequestsRef.current.clear();
       void loadSeasonDerived(groupId, 0, true);
     },
-    [isDemo, loadSeasonDerived]
+    [isDemo, sessionUserId, fetchSyncVersions, persistSnapshot, loadSeasonDerived]
   );
 
   const refresh = useCallback(
-    async (overrideGroupId?: string) => {
+    async (overrideGroupId?: string, options?: { force?: boolean }) => {
       if (isDemo) {
         const demo = await import('../lib/demoData');
         setCurrentPlayer((prev) => prev ?? demo.DEMO_PLAYERS[0]);
@@ -478,7 +789,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         allScoresGroupRef.current = null;
         loadedScoreRoundIdsRef.current.clear();
         holesLoadedRef.current = false;
+        holesVersionRef.current = null;
+        syncVersionsRef.current = null;
         invalidateRoundSocialCache();
+        void clearAllPersistentDataCaches();
+        void clearPhotoBlobCache();
         setCurrentPlayer(null);
         setGroups([]);
         setActiveGroupId(null);
@@ -492,9 +807,323 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return;
       }
 
+      const force = Boolean(options?.force);
       const seq = ++refreshSeqRef.current;
-      const desiredGroupId = overrideGroupId ?? activeGroupIdRef.current;
+      const desiredGroupId =
+        overrideGroupId ??
+        activeGroupIdRef.current ??
+        (await readLastActiveGroupId(sessionUserId));
 
+      if (seq !== refreshSeqRef.current) return;
+
+      // -----------------------------------------------------------------------
+      // NIVEAU 1 : Stale-While-Revalidate + validation par empreinte (~260 o)
+      // -----------------------------------------------------------------------
+      let cachedSnap: CachedGroupSnapshot | null = null;
+      if (desiredGroupId) {
+        cachedSnap = await readCachedGroupSnapshot(sessionUserId, desiredGroupId);
+        if (seq !== refreshSeqRef.current) return;
+
+        if (cachedSnap) {
+          // Affichage instantané depuis IndexedDB avant tout appel réseau
+          const serverDistances = sanitizeClubDistances(cachedSnap.currentPlayer.club_distances);
+          const mergedDistances =
+            Object.keys(serverDistances).length > 0
+              ? serverDistances
+              : readLocalClubDistances(cachedSnap.currentPlayer.id);
+          const hydratedCachedPlayer: Player = {
+            ...cachedSnap.currentPlayer,
+            club_distances: mergedDistances,
+          };
+
+          activeGroupIdRef.current = cachedSnap.groupId;
+          loadedGroupIdRef.current = cachedSnap.groupId;
+          syncVersionsRef.current = cachedSnap.versions;
+          holesVersionRef.current = cachedSnap.holesVersion;
+          holesLoadedRef.current =
+            cachedSnap.holes.length > 0 &&
+            (!cachedSnap.versions ||
+              cachedSnap.holesVersion === cachedSnap.versions.courses_version);
+
+          setCurrentPlayer(hydratedCachedPlayer);
+          setGroups(cachedSnap.groups);
+          setActiveGroupId((prev) =>
+            prev === cachedSnap!.groupId ? prev : cachedSnap!.groupId
+          );
+          setMembers(cachedSnap.members);
+          setCourses(cachedSnap.courses);
+          if (cachedSnap.holes.length > 0) {
+            setHoles(cachedSnap.holes);
+          }
+          setReviews(cachedSnap.reviews);
+          setCourseWishlist(cachedSnap.courseWishlist);
+          setCourseWishlistVotes(cachedSnap.courseWishlistVotes);
+          setRounds(cachedSnap.rounds);
+          setRoundPlayers(cachedSnap.roundPlayers);
+          setRoundBadges(cachedSnap.roundBadges);
+          setPlayerStats(cachedSnap.playerStats);
+          if (Object.keys(cachedSnap.duelsBySeason).length > 0) {
+            setDuelsBySeason(cachedSnap.duelsBySeason);
+            for (const yr of Object.keys(cachedSnap.duelsBySeason)) {
+              derivedRequestsRef.current.add(`${cachedSnap.groupId}:${yr}`);
+            }
+          }
+          if (Object.keys(cachedSnap.seasonTitlesByYear).length > 0) {
+            setSeasonTitlesByYear(cachedSnap.seasonTitlesByYear);
+          }
+          setError(null);
+          setInitialLoadSettled(true);
+        }
+      }
+
+      // Hors-ligne avec cache local valide : reste consultable sans erreur réseau
+      if (cachedSnap && typeof navigator !== 'undefined' && !navigator.onLine) {
+        setLoading(false);
+        return;
+      }
+
+      // Voie rapide : 1 seule micro-RPC compare les 5 empreintes et ne recharge que les blocs modifiés
+      if (!force && cachedSnap && cachedSnap.versions) {
+        setLoading(true);
+        try {
+          const remoteVersions = await fetchSyncVersions(cachedSnap.groupId);
+          if (seq !== refreshSeqRef.current) return;
+
+          if (remoteVersions) {
+            const diff = diffSyncVersions(cachedSnap.versions, remoteVersions);
+
+            // Cas optimal (~85 % des ouvertures) : 0 changement → 0 requête table !
+            if (!diff.anyChanged) {
+              syncVersionsRef.current = remoteVersions;
+              if (
+                !cachedSnap.duelsBySeason[0] ||
+                !cachedSnap.seasonTitlesByYear[0]
+              ) {
+                void loadSeasonDerived(cachedSnap.groupId, 0, false);
+              }
+              return;
+            }
+
+            // Rechargement delta : uniquement les tranches dont l'empreinte a changé
+            const sb = supabase;
+            const targetGroupId = cachedSnap.groupId;
+
+            let nextPlayer = cachedSnap.currentPlayer;
+            let nextGroups = cachedSnap.groups;
+            let nextMembers = cachedSnap.members;
+            let nextCourses = cachedSnap.courses;
+            let nextHoles = cachedSnap.holes;
+            let nextHolesVersion = cachedSnap.holesVersion;
+            let nextReviews = cachedSnap.reviews;
+            let nextWishlist = cachedSnap.courseWishlist;
+            let nextWishlistVotes = cachedSnap.courseWishlistVotes;
+            let nextRounds = cachedSnap.rounds;
+            let nextRoundPlayers = cachedSnap.roundPlayers;
+            let nextRoundBadges = cachedSnap.roundBadges;
+            let nextPlayerStats = cachedSnap.playerStats;
+
+            const deltaTasks: Promise<void>[] = [];
+            let groupStillAccessible = true;
+
+            if (diff.userGroups) {
+              deltaTasks.push(
+                (async () => {
+                  const { data: pRow, error: pErr } = await sb
+                    .from('players')
+                    .select(SELECT_SELF_PLAYER)
+                    .eq('auth_user_id', sessionUserId)
+                    .maybeSingle();
+                  if (pErr || !pRow) return;
+                  const hydratedP = pRow as Player;
+                  const srvDist = sanitizeClubDistances(hydratedP.club_distances);
+                  nextPlayer = {
+                    ...hydratedP,
+                    club_distances:
+                      Object.keys(srvDist).length > 0
+                        ? srvDist
+                        : readLocalClubDistances(hydratedP.id),
+                  };
+                  const { data: memRows, error: memErr } = await sb
+                    .from('group_members')
+                    .select(`group_id, role, groups(${SELECT_GROUP})`)
+                    .eq('player_id', hydratedP.id);
+                  if (!memErr && memRows) {
+                    nextGroups = memRows
+                      .map((row) => (row as unknown as { groups: Group | null }).groups)
+                      .filter((g): g is Group => Boolean(g));
+                    if (!nextGroups.some((g) => g.id === targetGroupId)) {
+                      groupStillAccessible = false;
+                    }
+                  }
+                })()
+              );
+            }
+
+            if (diff.members) {
+              deltaTasks.push(
+                (async () => {
+                  const { data, error: mErr } = await sb
+                    .from('group_members')
+                    .select(
+                      `group_id, player_id, role, joined_at, player:players(${SELECT_MEMBER_PLAYER})`
+                    )
+                    .eq('group_id', targetGroupId);
+                  if (!mErr && data) {
+                    nextMembers = data as unknown as GroupMember[];
+                  }
+                })()
+              );
+            }
+
+            if (diff.courses) {
+              deltaTasks.push(
+                (async () => {
+                  const { data, error: cErr } = await sb
+                    .from('courses')
+                    .select(SELECT_COURSE)
+                    .order('name', { ascending: true });
+                  if (!cErr && data) {
+                    nextCourses = data as Course[];
+                    holesLoadedRef.current = false;
+                    nextHoles = [];
+                    nextHolesVersion = null;
+                    holesVersionRef.current = null;
+                  }
+                })()
+              );
+            }
+
+            if (diff.reviews) {
+              deltaTasks.push(
+                (async () => {
+                  const [revRes, wishRes, voteRes] = await Promise.all([
+                    sb
+                      .from('course_reviews')
+                      .select(SELECT_REVIEW)
+                      .eq('group_id', targetGroupId),
+                    sb
+                      .from('group_course_wishlist')
+                      .select(SELECT_WISHLIST)
+                      .eq('group_id', targetGroupId)
+                      .order('created_at', { ascending: false }),
+                    sb
+                      .from('group_course_wishlist_votes')
+                      .select(SELECT_WISHLIST_VOTE)
+                      .eq('group_id', targetGroupId),
+                  ]);
+                  if (!revRes.error && revRes.data) {
+                    nextReviews = revRes.data as CourseReview[];
+                  }
+                  if (!wishRes.error && wishRes.data) {
+                    nextWishlist = wishRes.data as CourseWishlistItem[];
+                  }
+                  if (!voteRes.error && voteRes.data) {
+                    nextWishlistVotes = voteRes.data as CourseWishlistVote[];
+                  }
+                })()
+              );
+            }
+
+            if (diff.rounds) {
+              deltaTasks.push(
+                (async () => {
+                  const [rRes, rpRes, rbRes, stRes] = await Promise.all([
+                    sb
+                      .from('rounds')
+                      .select(SELECT_ROUND)
+                      .eq('group_id', targetGroupId)
+                      .order('played_on', { ascending: false }),
+                    sb
+                      .from('round_players')
+                      .select(`${SELECT_ROUND_PLAYER}, rounds!inner()`)
+                      .eq('rounds.group_id', targetGroupId),
+                    sb
+                      .from('round_badges')
+                      .select(`${SELECT_ROUND_BADGE}, rounds!inner()`)
+                      .eq('rounds.group_id', targetGroupId),
+                    sb
+                      .from('player_stats')
+                      .select(SELECT_PLAYER_STAT)
+                      .eq('group_id', targetGroupId),
+                  ]);
+                  if (!rRes.error && rRes.data) nextRounds = rRes.data as Round[];
+                  if (!rpRes.error && rpRes.data) {
+                    nextRoundPlayers = rpRes.data as unknown as RoundPlayer[];
+                  }
+                  if (!rbRes.error && rbRes.data) {
+                    nextRoundBadges = rbRes.data as unknown as RoundBadge[];
+                  }
+                  if (!stRes.error && stRes.data) {
+                    nextPlayerStats = stRes.data as PlayerStat[];
+                  }
+                })()
+              );
+            }
+
+            await Promise.all(deltaTasks);
+            if (seq !== refreshSeqRef.current) return;
+
+            if (groupStillAccessible) {
+              if (diff.userGroups) {
+                setCurrentPlayer(nextPlayer);
+                setGroups(nextGroups);
+              }
+              if (diff.members) setMembers(nextMembers);
+              if (diff.courses) {
+                setCourses(nextCourses);
+                setHoles(nextHoles);
+              }
+              if (diff.reviews) {
+                setReviews(nextReviews);
+                setCourseWishlist(nextWishlist);
+                setCourseWishlistVotes(nextWishlistVotes);
+              }
+              if (diff.rounds) {
+                setRounds(nextRounds);
+                setRoundPlayers(nextRoundPlayers);
+                setRoundBadges(nextRoundBadges);
+                setPlayerStats(nextPlayerStats);
+                allScoresGroupRef.current = null;
+                loadedScoreRoundIdsRef.current.clear();
+                derivedRequestsRef.current.clear();
+                void loadSeasonDerived(targetGroupId, 0, true);
+              }
+
+              syncVersionsRef.current = remoteVersions;
+              void persistSnapshot(targetGroupId, {
+                versions: remoteVersions,
+                currentPlayer: nextPlayer,
+                groups: nextGroups,
+                members: nextMembers,
+                courses: nextCourses,
+                holes: nextHoles,
+                holesVersion: nextHolesVersion,
+                reviews: nextReviews,
+                courseWishlist: nextWishlist,
+                courseWishlistVotes: nextWishlistVotes,
+                rounds: nextRounds,
+                roundPlayers: nextRoundPlayers,
+                roundBadges: nextRoundBadges,
+                playerStats: nextPlayerStats,
+              });
+              return;
+            }
+          }
+        } catch {
+          // En cas d'échec réseau temporaire alors que le cache est hydraté, on garde le cache
+          if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            return;
+          }
+        } finally {
+          if (seq === refreshSeqRef.current) {
+            setLoading(false);
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Chargement complet (1re ouverture sur l'appareil, force: true, ou repli)
+      // -----------------------------------------------------------------------
       setLoading(true);
       setError(null);
 
@@ -541,10 +1170,11 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           Object.keys(serverDistances).length > 0
             ? serverDistances
             : readLocalClubDistances(hydratedPlayer.id);
-        setCurrentPlayer({
+        const finalPlayer: Player = {
           ...hydratedPlayer,
           club_distances: mergedDistances,
-        });
+        };
+        setCurrentPlayer(finalPlayer);
 
         const { data: membershipRows, error: memErr } = await supabase
           .from('group_members')
@@ -583,8 +1213,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           return;
         }
 
-        // Vague unique parallèle : jointure rounds!inner() évite tout .in('round_id', ...) (zéro risque 414)
-        // et diffère le chargement de round_scores + holes à la demande pour un démarrage ultra-léger.
+        // Vague unique parallèle + empreintes de synchronisation pour les prochaines ouvertures
         const [
           membersRes,
           coursesRes,
@@ -595,6 +1224,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           statsRes,
           wishlistRes,
           wishlistVotesRes,
+          freshVersions,
         ] = await Promise.all([
           supabase
             .from('group_members')
@@ -625,6 +1255,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
             .from('group_course_wishlist_votes')
             .select(SELECT_WISHLIST_VOTE)
             .eq('group_id', targetGroupId),
+          fetchSyncVersions(targetGroupId),
         ]);
 
         if (membersRes.error) throw membersRes.error;
@@ -635,21 +1266,53 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         if (statsRes.error) throw statsRes.error;
         if (seq !== refreshSeqRef.current) return;
 
-        setMembers((membersRes.data ?? []) as unknown as GroupMember[]);
-        setCourses((coursesRes.data ?? []) as Course[]);
-        setReviews((reviewsRes.data ?? []) as CourseReview[]);
-        setCourseWishlist(
-          !wishlistRes.error ? ((wishlistRes.data ?? []) as CourseWishlistItem[]) : []
-        );
-        setCourseWishlistVotes(
-          !wishlistVotesRes.error ? ((wishlistVotesRes.data ?? []) as CourseWishlistVote[]) : []
-        );
+        const loadedMembers = (membersRes.data ?? []) as unknown as GroupMember[];
+        const loadedCourses = (coursesRes.data ?? []) as Course[];
+        const loadedReviews = (reviewsRes.data ?? []) as CourseReview[];
+        const loadedWishlist = !wishlistRes.error
+          ? ((wishlistRes.data ?? []) as CourseWishlistItem[])
+          : [];
+        const loadedWishlistVotes = !wishlistVotesRes.error
+          ? ((wishlistVotesRes.data ?? []) as CourseWishlistVote[])
+          : [];
+        const loadedRounds = (roundsRes.data ?? []) as Round[];
+        const loadedRp = (rpRes.data ?? []) as unknown as RoundPlayer[];
+        const loadedRb = !rbRes.error ? ((rbRes.data ?? []) as unknown as RoundBadge[]) : [];
+        const loadedStats = (statsRes.data ?? []) as PlayerStat[];
 
-        setRounds((roundsRes.data ?? []) as Round[]);
-        setRoundPlayers((rpRes.data ?? []) as unknown as RoundPlayer[]);
-        setRoundBadges(!rbRes.error ? ((rbRes.data ?? []) as unknown as RoundBadge[]) : []);
+        syncVersionsRef.current = freshVersions;
+        if (force) {
+          holesLoadedRef.current = false;
+          holesVersionRef.current = null;
+        }
+
+        setMembers(loadedMembers);
+        setCourses(loadedCourses);
+        setReviews(loadedReviews);
+        setCourseWishlist(loadedWishlist);
+        setCourseWishlistVotes(loadedWishlistVotes);
+        setRounds(loadedRounds);
+        setRoundPlayers(loadedRp);
+        setRoundBadges(loadedRb);
         setRoundScores([]);
-        setPlayerStats((statsRes.data ?? []) as PlayerStat[]);
+        setPlayerStats(loadedStats);
+
+        void persistSnapshot(targetGroupId, {
+          versions: freshVersions,
+          currentPlayer: finalPlayer,
+          groups: userGroups,
+          members: loadedMembers,
+          courses: loadedCourses,
+          holes: force ? [] : latestStateRef.current.holes,
+          holesVersion: force ? null : holesVersionRef.current,
+          reviews: loadedReviews,
+          courseWishlist: loadedWishlist,
+          courseWishlistVotes: loadedWishlistVotes,
+          rounds: loadedRounds,
+          roundPlayers: loadedRp,
+          roundBadges: loadedRb,
+          playerStats: loadedStats,
+        });
 
         // Charge les duels et titres en arrière-plan sans bloquer le premier affichage des parties
         void loadSeasonDerived(targetGroupId, 0, true);
@@ -668,7 +1331,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         }
       }
     },
-    [isDemo, sessionUserId, loadSeasonDerived]
+    [isDemo, sessionUserId, fetchSyncVersions, persistSnapshot, loadSeasonDerived]
   );
 
   // Chargement initial ou changement de session / mode démo
@@ -966,10 +1629,12 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         .select(SELECT_REVIEW)
         .eq('group_id', activeGroup.id);
       if (freshReviews) {
-        setReviews(freshReviews as CourseReview[]);
+        const nextReviews = freshReviews as CourseReview[];
+        setReviews(nextReviews);
+        void syncCacheAfterMutation(activeGroup.id, { reviews: nextReviews });
       }
     },
-    [activeGroup, currentPlayer, isDemo]
+    [activeGroup, currentPlayer, isDemo, syncCacheAfterMutation]
   );
 
   const createCourseWithHoles = useCallback(
@@ -1039,20 +1704,30 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       }
 
       const createdCourse = courseRow as Course;
-      setCourses((prev) =>
-        [...prev.filter((c) => c.id !== createdCourse.id), createdCourse].sort((a, b) =>
-          a.name.localeCompare(b.name, 'fr')
-        )
-      );
+      const nextCourses = [
+        ...latestStateRef.current.courses.filter((c) => c.id !== createdCourse.id),
+        createdCourse,
+      ].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+      setCourses(nextCourses);
+
+      let nextHoles = latestStateRef.current.holes;
       if (insertedHoles.length > 0) {
-        setHoles((prev) => [
-          ...prev.filter((h) => h.course_id !== createdCourse.id),
+        nextHoles = [
+          ...latestStateRef.current.holes.filter((h) => h.course_id !== createdCourse.id),
           ...insertedHoles,
-        ]);
+        ];
+        setHoles(nextHoles);
+      }
+
+      if (activeGroupIdRef.current) {
+        void syncCacheAfterMutation(activeGroupIdRef.current, {
+          courses: nextCourses,
+          holes: nextHoles,
+        });
       }
       return createdCourse;
     },
-    [isDemo]
+    [isDemo, syncCacheAfterMutation]
   );
 
   const updateCourseGeo = useCallback(
@@ -1091,23 +1766,25 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         .eq('id', courseId);
       if (updErr) throw updErr;
 
-      setCourses((prev) =>
-        prev.map((c) =>
-          c.id === courseId
-            ? {
-                ...c,
-                latitude: payload.latitude,
-                longitude: payload.longitude,
-                address: payload.address !== undefined ? payload.address : c.address,
-                city: payload.city !== undefined ? payload.city : c.city,
-                website_url:
-                  payload.website_url !== undefined ? payload.website_url : c.website_url,
-              }
-            : c
-        )
+      const nextCourses = latestStateRef.current.courses.map((c) =>
+        c.id === courseId
+          ? {
+              ...c,
+              latitude: payload.latitude,
+              longitude: payload.longitude,
+              address: payload.address !== undefined ? payload.address : c.address,
+              city: payload.city !== undefined ? payload.city : c.city,
+              website_url:
+                payload.website_url !== undefined ? payload.website_url : c.website_url,
+            }
+          : c
       );
+      setCourses(nextCourses);
+      if (activeGroupIdRef.current) {
+        void syncCacheAfterMutation(activeGroupIdRef.current, { courses: nextCourses });
+      }
     },
-    [isDemo]
+    [isDemo, syncCacheAfterMutation]
   );
 
   const addCourseToWishlist = useCallback(
@@ -1221,8 +1898,9 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           ];
         });
       }
+      void syncCacheAfterMutation(activeGroup.id);
     },
-    [activeGroup, currentPlayer, isDemo]
+    [activeGroup, currentPlayer, isDemo, syncCacheAfterMutation]
   );
 
   const removeCourseFromWishlist = useCallback(
@@ -1231,12 +1909,14 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       const prevWishlist = courseWishlist;
       const prevVotes = courseWishlistVotes;
-      setCourseWishlist((curr) =>
-        curr.filter((w) => !(w.group_id === activeGroup.id && w.course_id === courseId))
+      const nextWishlist = courseWishlist.filter(
+        (w) => !(w.group_id === activeGroup.id && w.course_id === courseId)
       );
-      setCourseWishlistVotes((curr) =>
-        curr.filter((v) => !(v.group_id === activeGroup.id && v.course_id === courseId))
+      const nextVotes = courseWishlistVotes.filter(
+        (v) => !(v.group_id === activeGroup.id && v.course_id === courseId)
       );
+      setCourseWishlist(nextWishlist);
+      setCourseWishlistVotes(nextVotes);
 
       if (isDemo || !supabase) return;
 
@@ -1251,8 +1931,13 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         setCourseWishlistVotes(prevVotes);
         throw new Error('Impossible de retirer ce parcours de la liste « À faire ».');
       }
+
+      void syncCacheAfterMutation(activeGroup.id, {
+        courseWishlist: nextWishlist,
+        courseWishlistVotes: nextVotes,
+      });
     },
-    [activeGroup, courseWishlist, courseWishlistVotes, isDemo]
+    [activeGroup, courseWishlist, courseWishlistVotes, isDemo, syncCacheAfterMutation]
   );
 
   const toggleCourseWishlistVote = useCallback(
@@ -1267,9 +1952,8 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       );
 
       const prevVotes = courseWishlistVotes;
-      if (alreadyVoted) {
-        setCourseWishlistVotes((curr) =>
-          curr.filter(
+      const nextVotes = alreadyVoted
+        ? courseWishlistVotes.filter(
             (v) =>
               !(
                 v.group_id === activeGroup.id &&
@@ -1277,18 +1961,16 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
                 v.player_id === currentPlayer.id
               )
           )
-        );
-      } else {
-        setCourseWishlistVotes((curr) => [
-          ...curr,
-          {
-            group_id: activeGroup.id,
-            course_id: courseId,
-            player_id: currentPlayer.id,
-            created_at: new Date().toISOString(),
-          },
-        ]);
-      }
+        : [
+            ...courseWishlistVotes,
+            {
+              group_id: activeGroup.id,
+              course_id: courseId,
+              player_id: currentPlayer.id,
+              created_at: new Date().toISOString(),
+            },
+          ];
+      setCourseWishlistVotes(nextVotes);
 
       if (isDemo || !supabase) return;
 
@@ -1299,7 +1981,10 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           .eq('group_id', activeGroup.id)
           .eq('course_id', courseId)
           .eq('player_id', currentPlayer.id);
-        if (delErr) setCourseWishlistVotes(prevVotes);
+        if (delErr) {
+          setCourseWishlistVotes(prevVotes);
+          return;
+        }
       } else {
         const { error: insErr } = await supabase
           .from('group_course_wishlist_votes')
@@ -1308,10 +1993,15 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
             course_id: courseId,
             player_id: currentPlayer.id,
           });
-        if (insErr) setCourseWishlistVotes(prevVotes);
+        if (insErr) {
+          setCourseWishlistVotes(prevVotes);
+          return;
+        }
       }
+
+      void syncCacheAfterMutation(activeGroup.id, { courseWishlistVotes: nextVotes });
     },
-    [activeGroup, courseWishlistVotes, currentPlayer, isDemo]
+    [activeGroup, courseWishlistVotes, currentPlayer, isDemo, syncCacheAfterMutation]
   );
 
   const completeFirstPasswordChange = useCallback(
@@ -1482,10 +2172,12 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         .select(`group_id, player_id, role, joined_at, player:players(${SELECT_MEMBER_PLAYER})`)
         .eq('group_id', activeGroup.id);
       if (freshMembers) {
-        setMembers(freshMembers as unknown as GroupMember[]);
+        const nextMembers = freshMembers as unknown as GroupMember[];
+        setMembers(nextMembers);
+        void syncCacheAfterMutation(activeGroup.id, { members: nextMembers });
       }
     },
-    [activeGroup, isDemo]
+    [activeGroup, isDemo, syncCacheAfterMutation]
   );
 
   const removeMemberFromGroup = useCallback(
@@ -1522,11 +2214,13 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         }
       }
 
-      setMembers((prev) =>
-        prev.filter((m) => !(m.group_id === groupId && m.player_id === playerId))
+      const nextMembers = latestStateRef.current.members.filter(
+        (m) => !(m.group_id === groupId && m.player_id === playerId)
       );
+      setMembers(nextMembers);
+      void syncCacheAfterMutation(groupId, { members: nextMembers });
     },
-    [currentPlayer, isDemo]
+    [currentPlayer, isDemo, syncCacheAfterMutation]
   );
 
   const leaveGroup = useCallback(
@@ -1568,7 +2262,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       loadedGroupIdRef.current = nextGroupId;
       setGroups(remainingGroups);
       setActiveGroupId(nextGroupId);
-      await refresh(nextGroupId ?? undefined);
+      await refresh(nextGroupId ?? undefined, { force: true });
     },
     [currentPlayer, groups, isDemo, refresh]
   );
@@ -1605,14 +2299,20 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
           (data as Record<string, unknown> | null) ?? cleaned
         );
         writeLocalClubDistances(currentPlayer.id, persisted);
-        setCurrentPlayer((prev) => (prev ? { ...prev, club_distances: persisted } : prev));
-        setMembers((prev) =>
-          prev.map((m) =>
-            m.player_id === currentPlayer.id && m.player
-              ? { ...m, player: { ...m.player, club_distances: persisted } }
-              : m
-          )
+        const nextPlayer: Player = { ...currentPlayer, club_distances: persisted };
+        const nextMembers = latestStateRef.current.members.map((m) =>
+          m.player_id === currentPlayer.id && m.player
+            ? { ...m, player: { ...m.player, club_distances: persisted } }
+            : m
         );
+        setCurrentPlayer(nextPlayer);
+        setMembers(nextMembers);
+        if (activeGroupIdRef.current) {
+          void syncCacheAfterMutation(activeGroupIdRef.current, {
+            currentPlayer: nextPlayer,
+            members: nextMembers,
+          });
+        }
         return { persistedToServer: true };
       }
 
@@ -1632,7 +2332,7 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
 
       throw rpcErr;
     },
-    [currentPlayer, isDemo]
+    [currentPlayer, isDemo, syncCacheAfterMutation]
   );
 
   // Synchronise l'avatar personnalisé (public.players.avatar_config > user_metadata Auth > localStorage)
@@ -1667,21 +2367,20 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
       writeLocalAvatar(currentPlayer.id, cleanAvatar);
       setAvatarConfig(cleanAvatar);
 
-      const applyLocally = () => {
-        setCurrentPlayer((prev) =>
-          prev ? { ...prev, display_name: cleanName, avatar_config: cleanAvatar } : prev
-        );
-        setMembers((prev) =>
-          prev.map((m) =>
-            m.player_id === currentPlayer.id && m.player
-              ? { ...m, player: { ...m.player, display_name: cleanName, avatar_config: cleanAvatar } }
-              : m
-          )
-        );
+      const nextPlayer: Player = {
+        ...currentPlayer,
+        display_name: cleanName,
+        avatar_config: cleanAvatar,
       };
+      const nextMembers = latestStateRef.current.members.map((m) =>
+        m.player_id === currentPlayer.id && m.player
+          ? { ...m, player: { ...m.player, display_name: cleanName, avatar_config: cleanAvatar } }
+          : m
+      );
 
       if (isDemo) {
-        applyLocally();
+        setCurrentPlayer(nextPlayer);
+        setMembers(nextMembers);
         return;
       }
 
@@ -1693,9 +2392,16 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         .eq('id', currentPlayer.id);
       if (playerErr) throw playerErr;
 
-      applyLocally();
+      setCurrentPlayer(nextPlayer);
+      setMembers(nextMembers);
+      if (activeGroupIdRef.current) {
+        void syncCacheAfterMutation(activeGroupIdRef.current, {
+          currentPlayer: nextPlayer,
+          members: nextMembers,
+        });
+      }
     },
-    [currentPlayer, isDemo]
+    [currentPlayer, isDemo, syncCacheAfterMutation]
   );
 
   const toggleDemoFirstLoginModal = useCallback(() => {

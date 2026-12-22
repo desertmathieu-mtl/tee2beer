@@ -126,6 +126,7 @@ export interface Round {
   remontada_player_id: string | null;
   house_of_cards_player_id: string | null;
   created_at?: string;
+  updated_at?: string | null;
 }
 
 export interface RoundScore {

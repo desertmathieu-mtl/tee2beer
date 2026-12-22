@@ -10,6 +10,12 @@ import {
   optimizeRoundPhoto,
   type OptimizedPhotoResult,
 } from '../lib/photoOptimize';
+import {
+  cachePhotoBlob,
+  deleteCachedPhoto,
+  getCachedPhotoBlobUrl,
+  resolvePersistentPhotoUrl,
+} from '../lib/photoCache';
 import { supabase } from '../lib/supabase';
 
 const PHOTO_BUCKET = 'round-photos';
@@ -287,25 +293,42 @@ export function useRoundSocial({
           loadedReactions = (reactionsRes.data ?? []) as RoundCommentReaction[];
         }
 
-        // URLs signées en un seul appel groupé (conservées 45 min en cache pour le cache HTTP navigateur)
+        // 1. Vérifie d'abord le cache persistant navigateur (Cache API par storage_path → 0 egress Storage)
         let hydratedPhotos = loadedPhotos;
         if (loadedPhotos.length > 0) {
-          const paths = loadedPhotos.map((p) => p.storage_path);
-          const signedRes = await sb.storage
-            .from(PHOTO_BUCKET)
-            .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
-          if (!signedRes.error && signedRes.data) {
-            const urlByPath = new Map<string, string>();
-            for (const item of signedRes.data) {
-              if (item.path && item.signedUrl) {
-                urlByPath.set(item.path, item.signedUrl);
+          const cachedUrls = await Promise.all(
+            loadedPhotos.map((p) => getCachedPhotoBlobUrl(p.storage_path))
+          );
+          const uncachedPaths = loadedPhotos
+            .filter((_p, idx) => !cachedUrls[idx])
+            .map((p) => p.storage_path);
+
+          const signedByPath = new Map<string, string>();
+          if (uncachedPaths.length > 0) {
+            const signedRes = await sb.storage
+              .from(PHOTO_BUCKET)
+              .createSignedUrls(uncachedPaths, SIGNED_URL_TTL_SECONDS);
+            if (!signedRes.error && signedRes.data) {
+              for (const item of signedRes.data) {
+                if (item.path && item.signedUrl) {
+                  signedByPath.set(item.path, item.signedUrl);
+                }
               }
             }
-            hydratedPhotos = loadedPhotos.map((p) => ({
-              ...p,
-              signed_url: urlByPath.get(p.storage_path),
-            }));
           }
+
+          hydratedPhotos = await Promise.all(
+            loadedPhotos.map(async (p, idx) => {
+              const localHit = cachedUrls[idx];
+              if (localHit) {
+                return { ...p, signed_url: localHit };
+              }
+              const remoteSigned = signedByPath.get(p.storage_path);
+              if (!remoteSigned) return p;
+              const persistentUrl = await resolvePersistentPhotoUrl(p.storage_path, remoteSigned);
+              return { ...p, signed_url: persistentUrl };
+            })
+          );
         }
 
         writeRoundSocialCache(roundId, {
@@ -613,18 +636,14 @@ export function useRoundSocial({
           throw new Error("Impossible d'enregistrer la photo sur cette partie.");
         }
 
-        // URL signée fraîche (ou preview locale en repli immédiat)
-        const signed = await sb.storage
-          .from(PHOTO_BUCKET)
-          .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
+        // Met en cache le blob localement immédiatement (0 egress Storage sur l'upload)
+        const cachedBlobUrl = await cachePhotoBlob(storagePath, optimized.blob);
+        URL.revokeObjectURL(optimized.previewUrl);
 
         const createdPhoto: RoundPhoto = {
           ...(row as RoundPhoto),
-          signed_url: signed.data?.signedUrl ?? optimized.previewUrl,
+          signed_url: cachedBlobUrl,
         };
-        if (signed.data?.signedUrl) {
-          URL.revokeObjectURL(optimized.previewUrl);
-        }
 
         setPhotos((prev) => [createdPhoto, ...prev]);
         patchRoundSocialCache(roundId, (prev) => ({
@@ -679,7 +698,8 @@ export function useRoundSocial({
         photos: prev.photos.filter((p) => p.id !== photo.id),
       }));
 
-      // Libère immédiatement l'espace disque associé
+      // Libère immédiatement le cache local et l'espace disque serveur associé
+      void deleteCachedPhoto(photo.storage_path);
       await supabase.storage.from(PHOTO_BUCKET).remove([photo.storage_path]);
     },
     [isDemo, photos, roundId]
