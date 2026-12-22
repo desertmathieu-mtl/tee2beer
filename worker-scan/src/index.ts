@@ -415,6 +415,7 @@ async function handleScanScorecard(
         'IMPORTANT — CARTE 18 TROUS EN 2 PHOTOS :',
         '- La Photo 1 montre l’ALLER (Front 9, trous 1 à 9).',
         '- La Photo 2 montre le RETOUR (Back 9, trous 10 à 18) de la MÊME partie.',
+        '- Les scores et pars lus sur la Photo 2 doivent OBLIGATOIREMENT porter les numéros de trous 10 à 18 (même si la carte imprime 1 à 9 sur le deuxième 9 trous).',
         '- Fusionne les deux photos en UNE SEULE carte unifiée de 18 trous (holes 1..18, holes_played = 18 sauf si certains trous finaux n’ont pas été joués).',
         '- Unifie chaque joueur sur UNE SEULE entrée dans players avec ses scores des trous 1 à 18 : même si les noms ne sont écrits que sur l’Aller ou abrégés différemment sur le Retour, associe les lignes correspondantes dans l’ordre.',
       ].join('\n')
@@ -879,6 +880,7 @@ export default {
           service: 'tee2beer-scan',
           auth_enforced: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
           scan_ready: Boolean(env.GEMINI_API_KEY),
+          multi_photo: true,
         },
         200,
         corsHeaders

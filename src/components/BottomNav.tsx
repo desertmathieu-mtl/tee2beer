@@ -268,7 +268,7 @@ export function AppHeader({
                   id="user-context-menu"
                   role="menu"
                   aria-label="Menu utilisateur"
-                  className="absolute right-0 top-full z-50 mt-2 w-64 origin-top-right overflow-hidden rounded-2xl border border-[var(--color-hairline)] bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5"
+                  className="absolute right-0 top-full z-50 mt-2 w-56 origin-top-right overflow-hidden rounded-2xl border border-[var(--color-hairline)] bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5"
                 >
                   {/* Identité en tête du menu */}
                   <div className="flex items-center gap-2.5 border-b border-[var(--color-hairline)]/80 px-2.5 py-2">
@@ -294,7 +294,7 @@ export function AppHeader({
                       type="button"
                       role="menuitem"
                       onClick={() => handleSelectSection('account')}
-                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold transition ${
                         activeTab === 'profile' && activeProfileSection === 'account'
                           ? 'bg-emerald-50 text-emerald-900'
                           : 'text-[var(--color-ink)] hover:bg-[var(--color-linen)]'
@@ -303,12 +303,7 @@ export function AppHeader({
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100/80 text-emerald-700">
                         <AccountSettingsIcon className="h-4 w-4" />
                       </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-extrabold">Mon profil</span>
-                        <span className="block truncate text-[11px] text-[var(--color-muted)]">
-                          Avatar, nom &amp; mot de passe
-                        </span>
-                      </span>
+                      <span className="truncate">Mon profil</span>
                     </button>
 
                     <button
@@ -316,7 +311,7 @@ export function AppHeader({
                       type="button"
                       role="menuitem"
                       onClick={() => handleSelectSection('golfer')}
-                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold transition ${
                         activeTab === 'profile' && activeProfileSection === 'golfer'
                           ? 'bg-emerald-50 text-emerald-900'
                           : 'text-[var(--color-ink)] hover:bg-[var(--color-linen)]'
@@ -325,12 +320,7 @@ export function AppHeader({
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700">
                         <AwardsIcon className="h-4 w-4" />
                       </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-extrabold">Golfeur</span>
-                        <span className="block truncate text-[11px] text-[var(--color-muted)]">
-                          Stats, badges, sac &amp; duels
-                        </span>
-                      </span>
+                      <span className="truncate">Golfeur</span>
                     </button>
 
                     <button
@@ -338,7 +328,7 @@ export function AppHeader({
                       type="button"
                       role="menuitem"
                       onClick={() => handleSelectSection('groups')}
-                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold transition ${
                         activeTab === 'profile' && activeProfileSection === 'groups'
                           ? 'bg-emerald-50 text-emerald-900'
                           : 'text-[var(--color-ink)] hover:bg-[var(--color-linen)]'
@@ -347,12 +337,7 @@ export function AppHeader({
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100/80 text-sky-700">
                         <GroupsIcon className="h-4 w-4" />
                       </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-extrabold">Mes groupes</span>
-                        <span className="block truncate text-[11px] text-[var(--color-muted)]">
-                          Groupes, codes &amp; membres ({groups.length})
-                        </span>
-                      </span>
+                      <span className="truncate">Mes groupes</span>
                     </button>
 
                     <button
@@ -360,7 +345,7 @@ export function AppHeader({
                       type="button"
                       role="menuitem"
                       onClick={() => handleSelectSection('about')}
-                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold transition ${
                         activeTab === 'profile' && activeProfileSection === 'about'
                           ? 'bg-emerald-50 text-emerald-900'
                           : 'text-[var(--color-ink)] hover:bg-[var(--color-linen)]'
@@ -369,12 +354,7 @@ export function AppHeader({
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
                         <Info className="h-4 w-4" />
                       </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-extrabold">À propos</span>
-                        <span className="block truncate text-[11px] text-[var(--color-muted)]">
-                          Guide des badges &amp; LH Studio
-                        </span>
-                      </span>
+                      <span className="truncate">À propos</span>
                     </button>
                   </div>
 
@@ -389,17 +369,12 @@ export function AppHeader({
                           setMenuOpen(false);
                           onOpenPwaInstall();
                         }}
-                        className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[var(--color-ink)] transition hover:bg-emerald-50"
+                        className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-[var(--color-ink)] transition hover:bg-emerald-50"
                       >
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
                           <InstallAppIcon className="h-4 w-4" />
                         </span>
-                        <span className="min-w-0">
-                          <span className="block text-xs font-extrabold">Installer l&apos;app</span>
-                          <span className="block truncate text-[11px] text-[var(--color-muted)]">
-                            Ajouter sur l&apos;écran d&apos;accueil
-                          </span>
-                        </span>
+                        <span className="truncate">Installer l&apos;app</span>
                       </button>
                     </div>
                   )}
@@ -411,7 +386,7 @@ export function AppHeader({
                       type="button"
                       role="menuitem"
                       onClick={handleSignOutClick}
-                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-extrabold text-rose-600 transition hover:bg-rose-50"
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-rose-600 transition hover:bg-rose-50"
                     >
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-100/80 text-rose-600">
                         <LogOut className="h-4 w-4" />
