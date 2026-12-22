@@ -1,4 +1,47 @@
-import type { Round } from './database.types';
+import type { Round, RoundPlayer } from './database.types';
+
+export type RoundsScope = 'mine' | 'group';
+
+/**
+ * Filtre les parties selon la portée choisie :
+ * - 'mine' : uniquement les parties auxquelles le joueur actif a participé
+ * - 'group' : toutes les parties du groupe
+ * Si aucun joueur actif n'est connu, retourne toutes les parties du groupe.
+ */
+export function filterRoundsByScope(
+  rounds: Round[],
+  roundPlayers: Pick<RoundPlayer, 'round_id' | 'player_id'>[],
+  currentPlayerId: string | null,
+  scope: RoundsScope
+): Round[] {
+  if (scope === 'group' || !currentPlayerId) return rounds;
+  const participatedIds = new Set<string>();
+  for (const rp of roundPlayers) {
+    if (rp.player_id === currentPlayerId) {
+      participatedIds.add(rp.round_id);
+    }
+  }
+  return rounds.filter((r) => participatedIds.has(r.id));
+}
+
+/**
+ * Calcule la sélection initiale de joueurs dans l'éditeur de partie :
+ * - En édition (scores existants) : conserve exactement les joueurs de la partie.
+ * - En création : pré-sélectionne uniquement le joueur connecté (jamais les autres membres).
+ */
+export function getInitialRoundEditorPlayerIds(
+  existingScores: Pick<{ player_id: string }, 'player_id'>[],
+  players: Pick<{ id: string }, 'id'>[],
+  currentPlayerId: string | null
+): string[] {
+  if (existingScores.length > 0) {
+    return Array.from(new Set(existingScores.map((s) => s.player_id)));
+  }
+  if (currentPlayerId && players.some((p) => p.id === currentPlayerId)) {
+    return [currentPlayerId];
+  }
+  return [];
+}
 
 export interface CalendarMonthBucket {
   /** Clé triable YYYY-MM (ex: "2026-09") */

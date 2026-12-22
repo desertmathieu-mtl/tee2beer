@@ -16,10 +16,12 @@ import { APP_ICONS } from '../../lib/iconRegistry';
 import { computeStrokeWinnerDiffVsSecond, formatSignedDiff } from '../../lib/roundHighlights';
 import {
   buildCalendarMonths,
+  filterRoundsByScope,
   formatFullMonthFr,
   formatShortDayMonthFr,
   formatShortMonthFr,
   parseIsoDay,
+  type RoundsScope,
 } from '../../lib/roundsCalendar';
 import { scrollPageToTop } from '../../lib/scroll';
 import { PlayerAvatar } from '../../components/PlayerAvatar';
@@ -113,6 +115,7 @@ export function RoundsTab({
   onDeleteRound,
   onSelectPlayer,
 }: RoundsTabProps) {
+  const [roundScope, setRoundScope] = useState<RoundsScope>('mine');
   const [selectedSeason, setSelectedSeason] = useState<number>(0);
   const [selectedRoundId, setSelectedRoundId] = useState<string | null>(initialRoundId ?? null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -120,13 +123,28 @@ export function RoundsTab({
   const [activeMonthKey, setActiveMonthKey] = useState<string | null>(null);
   const [selectedCalDay, setSelectedCalDay] = useState<number | null>(null);
 
+  const myRounds = useMemo(
+    () => filterRoundsByScope(rounds, roundPlayers, currentPlayerId, 'mine'),
+    [rounds, roundPlayers, currentPlayerId]
+  );
+
+  const effectiveScope: RoundsScope = currentPlayerId ? roundScope : 'group';
+
+  const scopeRounds = useMemo(
+    () => (effectiveScope === 'mine' ? myRounds : rounds),
+    [effectiveScope, myRounds, rounds]
+  );
+
   useEffect(() => {
     if (!initialRoundId) return;
+    if (currentPlayerId && !myRounds.some((r) => r.id === initialRoundId)) {
+      setRoundScope('group');
+    }
     setSelectedSeason(0);
     setEditorOpen(false);
     setSelectedRoundId(initialRoundId);
     onConsumeInitialRound?.();
-  }, [initialRoundId, onConsumeInitialRound]);
+  }, [initialRoundId, onConsumeInitialRound, currentPlayerId, myRounds]);
 
   useEffect(() => {
     if (selectedRoundId) {
@@ -150,17 +168,26 @@ export function RoundsTab({
 
   const seasons = useMemo(() => {
     const yrs = new Set<number>();
-    for (const r of rounds) {
+    for (const r of scopeRounds) {
       const y = Number(r.played_on.slice(0, 4));
       if (!Number.isNaN(y)) yrs.add(y);
     }
     return [0, ...Array.from(yrs).sort((a, b) => b - a)];
-  }, [rounds]);
+  }, [scopeRounds]);
+
+  const effectiveSeason = seasons.includes(selectedSeason) ? selectedSeason : 0;
 
   const filteredRounds = useMemo(() => {
-    if (selectedSeason === 0) return rounds;
-    return rounds.filter((r) => Number(r.played_on.slice(0, 4)) === selectedSeason);
-  }, [rounds, selectedSeason]);
+    if (effectiveSeason === 0) return scopeRounds;
+    return scopeRounds.filter((r) => Number(r.played_on.slice(0, 4)) === effectiveSeason);
+  }, [scopeRounds, effectiveSeason]);
+
+  function selectScope(nextScope: RoundsScope) {
+    setRoundScope(nextScope);
+    setSelectedSeason(0);
+    setActiveMonthKey(null);
+    setSelectedCalDay(null);
+  }
 
   const calendarMonths = useMemo(() => buildCalendarMonths(filteredRounds), [filteredRounds]);
 
@@ -312,6 +339,7 @@ export function RoundsTab({
             courses={courses}
             holes={holes}
             players={players}
+            currentPlayerId={currentPlayerId}
             existingRound={editingRound}
             existingScores={editingRound ? roundScoresMap.get(editingRound.id) ?? [] : []}
             existingBadges={editingRound ? roundBadgesMap.get(editingRound.id) ?? [] : []}
@@ -411,30 +439,87 @@ export function RoundsTab({
           </button>
         </div>
 
-        {/* Filtres de saison intégrés */}
-        {seasons.length > 1 && (
-          <div className="no-scrollbar relative mt-3.5 flex gap-1.5 overflow-x-auto pb-0.5">
-            {seasons.map((yr) => {
-              const active = selectedSeason === yr;
-              return (
+        {/* Sélecteur Mes parties / Groupe + Filtres de saison intégrés */}
+        {(Boolean(currentPlayerId) || seasons.length > 1) && (
+          <div className="relative mt-3.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            {currentPlayerId && (
+              <div
+                role="group"
+                aria-label="Portée des parties"
+                className="inline-flex w-full shrink-0 rounded-2xl bg-black/20 p-1 ring-1 ring-white/15 sm:w-auto"
+              >
                 <button
-                  key={yr}
                   type="button"
-                  onClick={() => {
-                    setSelectedSeason(yr);
-                    setActiveMonthKey(null);
-                    setSelectedCalDay(null);
-                  }}
-                  className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-xs font-extrabold transition sm:min-h-[44px] sm:px-4 ${
-                    active
-                      ? 'bg-white text-emerald-800 shadow-xs'
-                      : 'bg-white/15 text-emerald-50 hover:bg-white/25'
+                  data-testid="rounds-scope-mine"
+                  aria-pressed={effectiveScope === 'mine'}
+                  onClick={() => selectScope('mine')}
+                  className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold transition sm:flex-none sm:min-h-[40px] sm:px-3.5 ${
+                    effectiveScope === 'mine'
+                      ? 'bg-white text-emerald-900 shadow-xs'
+                      : 'text-emerald-50/90 hover:text-white'
                   }`}
                 >
-                  {yr === 0 ? `Toutes (${rounds.length})` : yr}
+                  <span>Mes parties</span>
+                  <span
+                    className={`score-mono rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      effectiveScope === 'mine'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-white/15 text-emerald-50'
+                    }`}
+                  >
+                    {myRounds.length}
+                  </span>
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  data-testid="rounds-scope-group"
+                  aria-pressed={effectiveScope === 'group'}
+                  onClick={() => selectScope('group')}
+                  className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold transition sm:flex-none sm:min-h-[40px] sm:px-3.5 ${
+                    effectiveScope === 'group'
+                      ? 'bg-white text-emerald-900 shadow-xs'
+                      : 'text-emerald-50/90 hover:text-white'
+                  }`}
+                >
+                  <span>Groupe</span>
+                  <span
+                    className={`score-mono rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      effectiveScope === 'group'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-white/15 text-emerald-50'
+                    }`}
+                  >
+                    {rounds.length}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {seasons.length > 1 && (
+              <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+                {seasons.map((yr) => {
+                  const active = effectiveSeason === yr;
+                  return (
+                    <button
+                      key={yr}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSeason(yr);
+                        setActiveMonthKey(null);
+                        setSelectedCalDay(null);
+                      }}
+                      className={`min-h-[38px] shrink-0 rounded-full px-3.5 text-xs font-extrabold transition sm:min-h-[40px] sm:px-4 ${
+                        active
+                          ? 'bg-white text-emerald-800 shadow-xs'
+                          : 'bg-white/15 text-emerald-50 hover:bg-white/25'
+                      }`}
+                    >
+                      {yr === 0 ? `Toutes (${scopeRounds.length})` : yr}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </header>
@@ -443,11 +528,25 @@ export function RoundsTab({
         <div className="fun-card rounded-3xl border-dashed p-8 text-center">
           <RoundsFlagIcon className="mx-auto h-9 w-9 text-emerald-500/60" />
           <p className="mt-3 text-sm font-bold text-[var(--color-ink)]">
-            Aucune partie enregistrée
+            {effectiveScope === 'mine' && rounds.length > 0
+              ? 'Aucune de tes parties enregistrée'
+              : 'Aucune partie enregistrée'}
           </p>
           <p className="mt-1 text-xs text-[var(--color-muted)]">
-            Scanne une carte de score papier ou saisis une partie manuellement.
+            {effectiveScope === 'mine' && rounds.length > 0
+              ? `Scanne une carte ou consulte les ${rounds.length} ${rounds.length > 1 ? 'parties' : 'partie'} du groupe.`
+              : 'Scanne une carte de score papier ou saisis une partie manuellement.'}
           </p>
+          {effectiveScope === 'mine' && rounds.length > 0 && (
+            <button
+              type="button"
+              data-testid="rounds-switch-to-group-btn"
+              onClick={() => selectScope('group')}
+              className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-2xl bg-emerald-700 px-4 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
+            >
+              Voir les {rounds.length} {rounds.length > 1 ? 'parties' : 'partie'} du groupe
+            </button>
+          )}
         </div>
       ) : (
         <>

@@ -12,12 +12,14 @@ import type {
 } from '../../lib/database.types';
 import type { SaveRoundPayload } from '../../hooks/useTee2BeerData';
 import { MANUAL_MATCH_BADGES } from '../../lib/format';
+import { getInitialRoundEditorPlayerIds } from '../../lib/roundsCalendar';
 import { ManualBadgesPicker } from '../../components/ManualBadgesPicker';
 
 interface RoundEditorModalProps {
   courses: Course[];
   holes: Hole[];
   players: Player[];
+  currentPlayerId: string | null;
   existingRound: Round | null;
   existingScores: RoundScore[];
   existingBadges?: RoundBadge[];
@@ -32,6 +34,7 @@ export function RoundEditorModal({
   courses,
   holes,
   players,
+  currentPlayerId,
   existingRound,
   existingScores,
   existingBadges = [],
@@ -49,12 +52,19 @@ export function RoundEditorModal({
       18
   );
 
-  const initialPlayerIds = useMemo(() => {
-    if (existingScores.length > 0) {
-      return Array.from(new Set(existingScores.map((s) => s.player_id)));
-    }
-    return players.slice(0, Math.min(3, players.length)).map((p) => p.id);
-  }, [existingScores, players]);
+  const orderedPlayers = useMemo(() => {
+    if (!currentPlayerId) return players;
+    return [...players].sort((a, b) => {
+      if (a.id === currentPlayerId) return -1;
+      if (b.id === currentPlayerId) return 1;
+      return a.display_name.localeCompare(b.display_name, 'fr');
+    });
+  }, [players, currentPlayerId]);
+
+  const initialPlayerIds = useMemo(
+    () => getInitialRoundEditorPlayerIds(existingScores, players, currentPlayerId),
+    [existingScores, players, currentPlayerId]
+  );
 
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>(initialPlayerIds);
 
@@ -279,7 +289,7 @@ export function RoundEditorModal({
                 Joueurs présents
               </span>
               <div className="mt-2 flex flex-wrap gap-2">
-                {players.map((p) => {
+                {orderedPlayers.map((p) => {
                   const active = selectedPlayerIds.includes(p.id);
                   return (
                     <button
