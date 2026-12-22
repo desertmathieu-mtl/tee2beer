@@ -49,6 +49,7 @@ self.addEventListener('fetch', (event) => {
   const isHashedAsset = url.pathname.startsWith('/assets/');
   const isAppIconOrManifest =
     url.pathname === '/logo-96.png' ||
+    url.pathname === '/lh-studio-logo.png' ||
     url.pathname === '/icon-192.png' ||
     url.pathname === '/icon-512.png' ||
     url.pathname === '/icon-512-maskable.png' ||

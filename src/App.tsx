@@ -16,8 +16,10 @@ import { clearPhotoBlobCache } from './lib/photoCache';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { AppHeader, BottomNav } from './components/BottomNav';
+import { StudioFooter } from './components/StudioFooter';
 import { BadgeEmblemSharedDefs } from './lib/badgeEmblems';
-import { RoundsTab } from './features/rounds/RoundsTab';
+import { ProfileTab } from './features/profile/ProfileTab';
+import { PlayerProfileView } from './features/profile/PlayerProfileView';
 
 const APP_BOOT_AT_MS = Date.now();
 
@@ -32,6 +34,9 @@ const ForcePasswordChangeModal = lazy(() =>
     default: m.ForcePasswordChangeModal,
   }))
 );
+const RoundsTab = lazy(() =>
+  import('./features/rounds/RoundsTab').then((m) => ({ default: m.RoundsTab }))
+);
 const ScanTab = lazy(() =>
   import('./features/scan/ScanTab').then((m) => ({ default: m.ScanTab }))
 );
@@ -40,12 +45,6 @@ const CoursesTab = lazy(() =>
 );
 const StatsTab = lazy(() =>
   import('./features/stats/StatsTab').then((m) => ({ default: m.StatsTab }))
-);
-const ProfileTab = lazy(() =>
-  import('./features/profile/ProfileTab').then((m) => ({ default: m.ProfileTab }))
-);
-const PlayerProfileView = lazy(() =>
-  import('./features/profile/PlayerProfileView').then((m) => ({ default: m.PlayerProfileView }))
 );
 const GroupOnboardingCard = lazy(() =>
   import('./components/GroupOnboardingCard').then((m) => ({ default: m.GroupOnboardingCard }))
@@ -64,7 +63,7 @@ export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [isDemo, setIsDemo] = useState(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('rounds');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('profile');
   const [profileSection, setProfileSection] = useState<ProfileSection>('golfer');
   const [viewingPlayerId, setViewingPlayerId] = useState<string | null>(null);
   const [pendingRoundId, setPendingRoundId] = useState<string | null>(null);
@@ -264,6 +263,8 @@ export function App() {
 
   async function handleSignOut() {
     setViewingPlayerId(null);
+    setActiveTab('profile');
+    setProfileSection('golfer');
     if (isDemo) {
       setIsDemo(false);
       return;
@@ -325,6 +326,8 @@ export function App() {
         onRefresh={() => void data.refresh(undefined, { force: true })}
         onExitDemo={() => {
           setViewingPlayerId(null);
+          setActiveTab('profile');
+          setProfileSection('golfer');
           setIsDemo(false);
         }}
       />
@@ -399,7 +402,10 @@ export function App() {
             <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
             <p className="mt-3">Chargement du club-house…</p>
           </div>
-        ) : data.currentPlayer && !data.loading && data.groups.length === 0 && activeTab !== 'profile' ? (
+        ) : data.currentPlayer &&
+          !data.loading &&
+          data.groups.length === 0 &&
+          (activeTab !== 'profile' || profileSection === 'golfer') ? (
           <Suspense fallback={<ScreenFallback />}>
             <GroupOnboardingCard
               playerName={data.currentPlayer.display_name}
@@ -539,6 +545,8 @@ export function App() {
             )}
           </Suspense>
         )}
+
+        <StudioFooter className="mt-8 border-t border-[var(--color-hairline)]/70 pt-5" />
       </main>
 
       <BottomNav activeTab={activeTab} onChange={handleChangeTab} />
