@@ -166,13 +166,19 @@ export function RoundsTab({
     }
   }, [selectedRoundId, editorOpen]);
 
-  const seasons = useMemo(() => {
-    const yrs = new Set<number>();
+  const { seasons, seasonCounts } = useMemo(() => {
+    const counts: Record<number, number> = { 0: scopeRounds.length };
     for (const r of scopeRounds) {
       const y = Number(r.played_on.slice(0, 4));
-      if (!Number.isNaN(y)) yrs.add(y);
+      if (!Number.isNaN(y)) {
+        counts[y] = (counts[y] ?? 0) + 1;
+      }
     }
-    return [0, ...Array.from(yrs).sort((a, b) => b - a)];
+    const years = Object.keys(counts)
+      .map(Number)
+      .filter((y) => y !== 0)
+      .sort((a, b) => b - a);
+    return { seasons: [0, ...years], seasonCounts: counts };
   }, [scopeRounds]);
 
   const effectiveSeason = seasons.includes(selectedSeason) ? selectedSeason : 0;
@@ -499,22 +505,34 @@ export function RoundsTab({
               <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
                 {seasons.map((yr) => {
                   const active = effectiveSeason === yr;
+                  const count = seasonCounts[yr] ?? 0;
                   return (
                     <button
                       key={yr}
                       type="button"
+                      data-testid={yr === 0 ? 'rounds-season-all' : `rounds-season-${yr}`}
+                      aria-pressed={active}
                       onClick={() => {
                         setSelectedSeason(yr);
                         setActiveMonthKey(null);
                         setSelectedCalDay(null);
                       }}
-                      className={`min-h-[38px] shrink-0 rounded-full px-3.5 text-xs font-extrabold transition sm:min-h-[40px] sm:px-4 ${
+                      className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-extrabold transition sm:min-h-[40px] sm:px-3.5 ${
                         active
-                          ? 'bg-white text-emerald-800 shadow-xs'
+                          ? 'bg-white text-emerald-900 shadow-xs'
                           : 'bg-white/15 text-emerald-50 hover:bg-white/25'
                       }`}
                     >
-                      {yr === 0 ? `Toutes (${scopeRounds.length})` : yr}
+                      <span>{yr === 0 ? 'Toutes' : yr}</span>
+                      <span
+                        className={`score-mono rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                          active
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-white/15 text-emerald-50'
+                        }`}
+                      >
+                        {count}
+                      </span>
                     </button>
                   );
                 })}
