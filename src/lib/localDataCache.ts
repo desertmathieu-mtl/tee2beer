@@ -137,6 +137,8 @@ export function findStaleScoreRoundIds(
   return stale;
 }
 
+const IDB_TIMEOUT_MS = 1800;
+
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
 function openCacheDb(): Promise<IDBDatabase | null> {
@@ -144,6 +146,16 @@ function openCacheDb(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
 
   dbPromise = new Promise((resolve) => {
+    let settled = false;
+    const finish = (db: IDBDatabase | null) => {
+      if (settled) return;
+      settled = true;
+      globalThis.clearTimeout(timer);
+      if (!db) dbPromise = null;
+      resolve(db);
+    };
+    const timer = globalThis.setTimeout(() => finish(null), IDB_TIMEOUT_MS);
+
     try {
       const req = indexedDB.open(DATA_CACHE_DB_NAME, DATA_CACHE_DB_VERSION);
       req.onupgradeneeded = () => {
@@ -165,18 +177,12 @@ function openCacheDb(): Promise<IDBDatabase | null> {
           db.close();
           dbPromise = null;
         };
-        resolve(db);
+        finish(db);
       };
-      req.onerror = () => {
-        dbPromise = null;
-        resolve(null);
-      };
-      req.onblocked = () => {
-        resolve(null);
-      };
+      req.onerror = () => finish(null);
+      req.onblocked = () => finish(null);
     } catch {
-      dbPromise = null;
-      resolve(null);
+      finish(null);
     }
   });
 
@@ -191,14 +197,24 @@ function runTx<T>(
   return openCacheDb().then((db) => {
     if (!db) return null;
     return new Promise((resolve) => {
+      let settled = false;
+      const finish = (val: T | null) => {
+        if (settled) return;
+        settled = true;
+        globalThis.clearTimeout(timer);
+        resolve(val);
+      };
+      const timer = globalThis.setTimeout(() => finish(null), IDB_TIMEOUT_MS);
+
       try {
         const tx = db.transaction(storeName, mode);
         const store = tx.objectStore(storeName);
         const req = action(store);
-        req.onsuccess = () => resolve(req.result ?? null);
-        req.onerror = () => resolve(null);
+        req.onsuccess = () => finish(req.result ?? null);
+        req.onerror = () => finish(null);
+        tx.onabort = () => finish(null);
       } catch {
-        resolve(null);
+        finish(null);
       }
     });
   });

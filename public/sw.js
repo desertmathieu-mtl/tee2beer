@@ -1,8 +1,9 @@
-const CACHE_NAME = 'tee2beer-static-v5';
+const CACHE_NAME = 'tee2beer-static-v6';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
   '/logo-96.png',
+  '/lh-studio-logo.png',
   '/icon-192.png',
 ];
 const MAX_ASSET_ENTRIES = 45;
@@ -18,7 +19,11 @@ async function trimAssetCache(cache) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => undefined)
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -57,10 +62,10 @@ self.addEventListener('fetch', (event) => {
     url.pathname === '/favicon-32.png' ||
     url.pathname === '/manifest.webmanifest';
 
-  // 1. Network-first pour HTML (toujours à jour après déploiement, repli cache hors-ligne)
+  // 1. Network-first (sans cache HTTP intermédiaire) pour HTML
   if (isNavigation) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-store' })
         .then((response) => {
           if (response.ok && response.type === 'basic') {
             const clone = response.clone();
@@ -73,14 +78,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Cache-first pour les bundles hashés /assets/* (immuables → zéro retéléchargement)
+  // 2. Cache-first pour les bundles hashés /assets/* (jamais de fallback HTML mis en cache)
   if (isHashedAsset) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
         return fetch(event.request)
           .then((response) => {
-            if (response.ok && response.type === 'basic') {
+            const ct = (response.headers.get('content-type') || '').toLowerCase();
+            if (response.ok && response.type === 'basic' && !ct.includes('text/html')) {
               const clone = response.clone();
               event.waitUntil(
                 caches.open(CACHE_NAME).then(async (cache) => {

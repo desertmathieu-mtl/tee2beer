@@ -98,23 +98,44 @@ export function App() {
     }
 
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      setAuthReady(true);
-    });
+    const readyFallbackTimer = window.setTimeout(() => {
+      if (mounted) setAuthReady(true);
+    }, 3000);
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const markReady = (nextSession: Session | null) => {
+      if (!mounted) return;
+      window.clearTimeout(readyFallbackTimer);
       setSession(nextSession);
+      setAuthReady(true);
+    };
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        markReady(data.session);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        window.clearTimeout(readyFallbackTimer);
+        setAuthReady(true);
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'SIGNED_OUT') {
+        void clearAllPersistentDataCaches();
+        void clearPhotoBlobCache();
+      }
+      markReady(nextSession);
     });
 
     return () => {
       mounted = false;
+      window.clearTimeout(readyFallbackTimer);
       listener.subscription.unsubscribe();
     };
   }, []);
 
-  const data = useTee2BeerData(session, isDemo);
+  const data = useTee2BeerData(session, isDemo, authReady);
   const pwaInstall = usePwaInstall(
     Boolean(session || isDemo) && !data.currentPlayer?.must_change_password
   );

@@ -31,7 +31,6 @@ import {
 } from '../lib/avatar';
 import { BADGE_META } from '../lib/format';
 import {
-  clearAllPersistentDataCaches,
   deleteCachedRoundScores,
   diffSyncVersions,
   findStaleScoreRoundIds,
@@ -46,7 +45,6 @@ import {
   type CachedRoundScoresEntry,
   type GroupSyncVersions,
 } from '../lib/localDataCache';
-import { clearPhotoBlobCache } from '../lib/photoCache';
 import { invalidateRoundSocialCache } from './useRoundSocial';
 
 const EMPTY_DUELS_BY_SEASON: Record<number, HeadToHeadDuel[]> = {};
@@ -156,7 +154,7 @@ export interface AddCourseWishlistPayload {
   estimatedPrice?: number | null;
 }
 
-export function useTee2BeerData(session: Session | null, isDemo: boolean) {
+export function useTee2BeerData(session: Session | null, isDemo: boolean, authReady = true) {
   const [loading, setLoading] = useState(false);
   const [initialLoadSettled, setInitialLoadSettled] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -781,6 +779,10 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         return;
       }
 
+      if (!authReady) {
+        return;
+      }
+
       const activeSession = sessionRef.current;
       if (!supabase || !sessionUserId || !activeSession?.user) {
         activeGroupIdRef.current = null;
@@ -792,8 +794,6 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         holesVersionRef.current = null;
         syncVersionsRef.current = null;
         invalidateRoundSocialCache();
-        void clearAllPersistentDataCaches();
-        void clearPhotoBlobCache();
         setCurrentPlayer(null);
         setGroups([]);
         setActiveGroupId(null);
@@ -1331,18 +1331,19 @@ export function useTee2BeerData(session: Session | null, isDemo: boolean) {
         }
       }
     },
-    [isDemo, sessionUserId, fetchSyncVersions, persistSnapshot, loadSeasonDerived]
+    [authReady, isDemo, sessionUserId, fetchSyncVersions, persistSnapshot, loadSeasonDerived]
   );
 
   // Chargement initial ou changement de session / mode démo
   useEffect(() => {
+    if (!isDemo && !authReady) return;
     loadedGroupIdRef.current = null;
     derivedRequestsRef.current.clear();
     if (sessionUserId && !isDemo) {
       setInitialLoadSettled(false);
     }
     void refresh();
-  }, [refresh, sessionUserId, isDemo]);
+  }, [refresh, sessionUserId, isDemo, authReady]);
 
   // Bascule vers un autre groupe sélectionné par l'utilisateur
   useEffect(() => {
