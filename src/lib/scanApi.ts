@@ -135,9 +135,16 @@ export async function compressScorecardImage(
   }
 }
 
-export async function scanScorecardWithWorker(params: {
-  imageBase64: string;
+export interface ScanImageInput {
+  base64: string;
   mimeType: string;
+  label?: 'aller' | 'retour';
+}
+
+export async function scanScorecardWithWorker(params: {
+  images?: ScanImageInput[];
+  imageBase64?: string;
+  mimeType?: string;
   knownPlayers: string[];
   knownCourses: string[];
   accessToken?: string;
@@ -148,6 +155,17 @@ export async function scanScorecardWithWorker(params: {
     );
   }
 
+  const normalizedImages: ScanImageInput[] =
+    params.images && params.images.length > 0
+      ? params.images
+      : params.imageBase64
+        ? [{ base64: params.imageBase64, mimeType: params.mimeType ?? 'image/jpeg' }]
+        : [];
+
+  if (normalizedImages.length === 0) {
+    throw new Error('Ajoute au moins une photo de la carte de score.');
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
@@ -155,12 +173,18 @@ export async function scanScorecardWithWorker(params: {
     headers.Authorization = `Bearer ${params.accessToken}`;
   }
 
+  const first = normalizedImages[0];
   const response = await fetch(`${workerBaseUrl}/api/scan-scorecard`, {
     method: 'POST',
     headers,
     body: JSON.stringify({
-      image_base64: params.imageBase64,
-      mime_type: params.mimeType,
+      image_base64: first.base64,
+      mime_type: first.mimeType,
+      images: normalizedImages.map((img) => ({
+        image_base64: img.base64,
+        mime_type: img.mimeType,
+        label: img.label,
+      })),
       known_players: params.knownPlayers,
       known_courses: params.knownCourses,
     }),

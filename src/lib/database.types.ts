@@ -273,5 +273,5 @@ export interface CourseWishlistVote {
 }
 
 export type ActiveTab = 'rounds' | 'scan' | 'courses' | 'stats' | 'profile';
-export type ProfileSection = 'golfer' | 'groups' | 'account';
+export type ProfileSection = 'golfer' | 'groups' | 'account' | 'about';
 

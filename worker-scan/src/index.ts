@@ -1,6 +1,7 @@
 import {
   extractJsonObjectFromText,
   normalizeCourseLookupResult,
+  normalizeScanImagesPayload,
   normalizeScannedScorecard,
   type CourseLookupSource,
 } from './schema';
@@ -13,7 +14,8 @@ interface ScanWorkerEnv extends Env {
   SUPABASE_ANON_KEY?: string;
 }
 
-const MAX_IMAGE_BASE64_BYTES = 8 * 1024 * 1024; // 8 Mo max
+const MAX_IMAGE_BASE64_BYTES = 8 * 1024 * 1024; // 8 Mo max par photo
+const MAX_TOTAL_SCAN_BASE64_BYTES = 14 * 1024 * 1024; // 14 Mo max (Aller + Retour)
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
   'image/jpg',
@@ -367,13 +369,14 @@ async function handleScanScorecard(
   }
 
   const contentLength = Number(request.headers.get('Content-Length') ?? '0');
-  if (contentLength > MAX_IMAGE_BASE64_BYTES + 65536) {
-    return jsonResponse({ error: 'Photo trop volumineuse (max 8 Mo).' }, 413, corsHeaders);
+  if (contentLength > MAX_TOTAL_SCAN_BASE64_BYTES + 131_072) {
+    return jsonResponse({ error: 'Photos trop volumineuses (max 14 Mo au total).' }, 413, corsHeaders);
   }
 
   let body: {
     image_base64?: string;
     mime_type?: string;
+    images?: Array<{ image_base64?: string; mime_type?: string; label?: string }>;
     known_players?: string[];
     known_courses?: string[];
   };
@@ -383,20 +386,21 @@ async function handleScanScorecard(
     return jsonResponse({ error: 'Requête invalide.' }, 400, corsHeaders);
   }
 
-  if (!body.image_base64 || typeof body.image_base64 !== 'string') {
-    return jsonResponse({ error: 'Aucune photo reçue pour la lecture.' }, 400, corsHeaders);
+  const normalizedImages = normalizeScanImagesPayload(body, {
+    maxImages: 2,
+    maxSingleBytes: MAX_IMAGE_BASE64_BYTES,
+    maxTotalBytes: MAX_TOTAL_SCAN_BASE64_BYTES,
+    allowedMimeTypes: ALLOWED_IMAGE_MIME_TYPES,
+  });
+  if (!normalizedImages.ok) {
+    return jsonResponse(
+      { error: normalizedImages.error },
+      normalizedImages.status,
+      corsHeaders
+    );
   }
-  if (body.image_base64.length > MAX_IMAGE_BASE64_BYTES) {
-    return jsonResponse({ error: 'Photo trop volumineuse.' }, 413, corsHeaders);
-  }
-
-  const normalizedMime =
-    typeof body.mime_type === 'string' ? body.mime_type.trim().toLowerCase() : 'image/jpeg';
-  const mimeType = ALLOWED_IMAGE_MIME_TYPES.has(normalizedMime)
-    ? normalizedMime === 'image/jpg'
-      ? 'image/jpeg'
-      : normalizedMime
-    : 'image/jpeg';
+  const scanImages = normalizedImages.images;
+  const isSplitAllerRetour = scanImages.length === 2;
 
   const knownPlayers = sanitizeHintList(body.known_players);
   const knownCourses = sanitizeHintList(body.known_courses);
@@ -406,9 +410,21 @@ async function handleScanScorecard(
   const knownCoursesHint =
     knownCourses.length > 0 ? `Parcours connus du groupe : ${knownCourses.join(', ')}.` : '';
 
+  const splitHint = isSplitAllerRetour
+    ? [
+        'IMPORTANT — CARTE 18 TROUS EN 2 PHOTOS :',
+        '- La Photo 1 montre l’ALLER (Front 9, trous 1 à 9).',
+        '- La Photo 2 montre le RETOUR (Back 9, trous 10 à 18) de la MÊME partie.',
+        '- Fusionne les deux photos en UNE SEULE carte unifiée de 18 trous (holes 1..18, holes_played = 18 sauf si certains trous finaux n’ont pas été joués).',
+        '- Unifie chaque joueur sur UNE SEULE entrée dans players avec ses scores des trous 1 à 18 : même si les noms ne sont écrits que sur l’Aller ou abrégés différemment sur le Retour, associe les lignes correspondantes dans l’ordre.',
+      ].join('\n')
+    : '';
+
   const prompt = [
     'Tu es un expert en lecture de cartes de score de golf (Québec / francophone / anglophone).',
-    'Extrais fidèlement toutes les informations visibles sur cette photo de carte de score :',
+    isSplitAllerRetour
+      ? 'Extrais et fusionne fidèlement toutes les informations visibles sur ces deux photos (Aller puis Retour) de la même carte de score :'
+      : 'Extrais fidèlement toutes les informations visibles sur cette photo de carte de score :',
     '- course_name : nom du club / parcours si lisible, sinon null.',
     '- course_address : adresse postale du club si imprimée sur la carte, sinon null.',
     '- course_city : ville du club si visible, sinon null.',
@@ -419,11 +435,43 @@ async function handleScanScorecard(
     '- players : pour chaque ligne de joueur manuscrite ou imprimée, son nom (raw_name) et son score brut par numéro de trou.',
     '- confidence_notes : liste brève en français de tout chiffre ambigu ou rature à faire vérifier par l’utilisateur.',
     'Ne jamais inventer de scores manquants : omettre un trou illisible et le signaler dans confidence_notes.',
+    splitHint,
     knownPlayersHint,
     knownCoursesHint,
   ]
     .filter(Boolean)
     .join('\n');
+
+  const geminiParts: Array<
+    { text: string } | { inline_data: { mime_type: string; data: string } }
+  > = [{ text: prompt }];
+
+  if (isSplitAllerRetour) {
+    scanImages.forEach((img, idx) => {
+      const sideLabel =
+        img.label === 'aller'
+          ? 'Photo 1 — ALLER (trous 1 à 9) :'
+          : img.label === 'retour'
+            ? 'Photo 2 — RETOUR (trous 10 à 18) :'
+            : idx === 0
+              ? 'Photo 1 — ALLER (trous 1 à 9) :'
+              : 'Photo 2 — RETOUR (trous 10 à 18) :';
+      geminiParts.push({ text: sideLabel });
+      geminiParts.push({
+        inline_data: {
+          mime_type: img.mimeType,
+          data: img.base64,
+        },
+      });
+    });
+  } else {
+    geminiParts.push({
+      inline_data: {
+        mime_type: scanImages[0].mimeType,
+        data: scanImages[0].base64,
+      },
+    });
+  }
 
   const candidateModels = Array.from(
     new Set([
@@ -435,7 +483,7 @@ async function handleScanScorecard(
   );
 
   const startedAt = Date.now();
-  const attemptTimeoutMs = 18_000;
+  const attemptTimeoutMs = isSplitAllerRetour ? 22_000 : 18_000;
   let parsedRaw: unknown = null;
   let usedModel: string | null = null;
   let lastStatus = 0;
@@ -459,15 +507,7 @@ async function handleScanScorecard(
           contents: [
             {
               role: 'user',
-              parts: [
-                { text: prompt },
-                {
-                  inline_data: {
-                    mime_type: mimeType,
-                    data: body.image_base64,
-                  },
-                },
-              ],
+              parts: geminiParts,
             },
           ],
           generationConfig: {
@@ -484,6 +524,7 @@ async function handleScanScorecard(
         JSON.stringify({
           event: 'gemini_scan_timeout_or_network',
           model,
+          images_count: scanImages.length,
           duration_ms: Date.now() - attemptStartedAt,
           detail: err instanceof Error ? err.message : 'network error',
         })
@@ -500,6 +541,7 @@ async function handleScanScorecard(
         JSON.stringify({
           event: 'gemini_scan_model_fallback',
           model,
+          images_count: scanImages.length,
           status: geminiRes.status,
           duration_ms: Date.now() - attemptStartedAt,
           detail: errText.slice(0, 320),
@@ -532,6 +574,7 @@ async function handleScanScorecard(
       JSON.stringify({
         event: 'gemini_scan_parse_fallback',
         model,
+        images_count: scanImages.length,
         duration_ms: Date.now() - attemptStartedAt,
       })
     );
@@ -542,6 +585,7 @@ async function handleScanScorecard(
       JSON.stringify({
         event: 'gemini_scan_all_models_failed',
         models_tried: candidateModels,
+        images_count: scanImages.length,
         last_status: lastStatus,
         had_timeout: hadTimeout,
         had_quota: hadQuota,
@@ -590,6 +634,7 @@ async function handleScanScorecard(
     JSON.stringify({
       event: 'scorecard_scanned',
       model: usedModel,
+      images_count: scanImages.length,
       duration_ms: Date.now() - startedAt,
       holes_played: scorecard.holes_played,
       players_detected: scorecard.players.length,

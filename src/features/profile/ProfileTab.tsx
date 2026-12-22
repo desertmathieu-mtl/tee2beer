@@ -37,6 +37,7 @@ import {
 import { formatAuthErrorFr, getInitials } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { PlayerAvatar } from '../../components/PlayerAvatar';
+import { AboutSection } from './AboutSection';
 import { PlayerProfileView } from './PlayerProfileView';
 
 interface ProfileTabProps {
@@ -74,6 +75,7 @@ interface ProfileTabProps {
 const SECTION_TITLE: Record<Exclude<ProfileSection, 'golfer'>, string> = {
   groups: 'Mes groupes',
   account: 'Mon profil',
+  about: 'À propos',
 };
 
 export function ProfileTab({
@@ -987,6 +989,9 @@ export function ProfileTab({
           </div>
         </div>
       )}
+
+      {/* VUE 4 : À PROPOS (Guide des badges & créateur LH Studio) */}
+      {section === 'about' && <AboutSection />}
     </section>
   );
 }

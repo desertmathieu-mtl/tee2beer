@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogOut, RefreshCw } from 'lucide-react';
+import { ChevronDown, Info, LogOut, RefreshCw } from 'lucide-react';
 import type { ActiveTab, Group, Player, ProfileSection } from '../lib/database.types';
 import type { PlayerAvatarConfig } from '../lib/avatar';
 import { APP_ICONS, type IconComponent } from '../lib/iconRegistry';
@@ -351,6 +351,28 @@ export function AppHeader({
                         <span className="block text-xs font-extrabold">Mes groupes</span>
                         <span className="block truncate text-[11px] text-[var(--color-muted)]">
                           Groupes, codes &amp; membres ({groups.length})
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      id="menu-opt-about"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectSection('about')}
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                        activeTab === 'profile' && activeProfileSection === 'about'
+                          ? 'bg-emerald-50 text-emerald-900'
+                          : 'text-[var(--color-ink)] hover:bg-[var(--color-linen)]'
+                      }`}
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                        <Info className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-extrabold">À propos</span>
+                        <span className="block truncate text-[11px] text-[var(--color-muted)]">
+                          Guide des badges &amp; LH Studio
                         </span>
                       </span>
                     </button>

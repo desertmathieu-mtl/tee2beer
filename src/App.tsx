@@ -16,7 +16,6 @@ import { clearPhotoBlobCache } from './lib/photoCache';
 import { useTee2BeerData } from './hooks/useTee2BeerData';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { AppHeader, BottomNav } from './components/BottomNav';
-import { StudioFooter } from './components/StudioFooter';
 import { BadgeEmblemSharedDefs } from './lib/badgeEmblems';
 import { ProfileTab } from './features/profile/ProfileTab';
 import { PlayerProfileView } from './features/profile/PlayerProfileView';
@@ -566,8 +565,6 @@ export function App() {
             )}
           </Suspense>
         )}
-
-        <StudioFooter className="mt-8 border-t border-[var(--color-hairline)]/70 pt-5" />
       </main>
 
       <BottomNav activeTab={activeTab} onChange={handleChangeTab} />

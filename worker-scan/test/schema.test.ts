@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractJsonObjectFromText,
   normalizeCourseLookupResult,
+  normalizeScanImagesPayload,
   normalizeScannedScorecard,
 } from '../src/schema';
 
@@ -177,5 +178,63 @@ describe('normalizeCourseLookupResult', () => {
     expect(result.holes).toEqual([]);
   });
 });
+
+describe('normalizeScanImagesPayload', () => {
+  it('supports legacy single-photo payload and normalizes image/jpg to image/jpeg', () => {
+    const res = normalizeScanImagesPayload({
+      image_base64: 'AAAA',
+      mime_type: 'image/jpg',
+    });
+    expect(res).toEqual({
+      ok: true,
+      images: [{ base64: 'AAAA', mimeType: 'image/jpeg', label: null }],
+    });
+  });
+
+  it('supports Aller + Retour 2-photo payload with labels', () => {
+    const res = normalizeScanImagesPayload({
+      images: [
+        { image_base64: 'FRONT9', mime_type: 'image/jpeg', label: 'aller' },
+        { image_base64: 'BACK9', mime_type: 'image/webp', label: 'retour' },
+      ],
+    });
+    expect(res).toEqual({
+      ok: true,
+      images: [
+        { base64: 'FRONT9', mimeType: 'image/jpeg', label: 'aller' },
+        { base64: 'BACK9', mimeType: 'image/webp', label: 'retour' },
+      ],
+    });
+  });
+
+  it('rejects more than 2 photos, empty payloads, and oversized totals', () => {
+    const tooMany = normalizeScanImagesPayload({
+      images: [
+        { image_base64: 'A' },
+        { image_base64: 'B' },
+        { image_base64: 'C' },
+      ],
+    });
+    expect(tooMany.ok).toBe(false);
+    if (!tooMany.ok) expect(tooMany.status).toBe(400);
+
+    const empty = normalizeScanImagesPayload({});
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) expect(empty.status).toBe(400);
+
+    const tooBig = normalizeScanImagesPayload(
+      {
+        images: [
+          { image_base64: '123456', label: 'aller' },
+          { image_base64: '123456', label: 'retour' },
+        ],
+      },
+      { maxSingleBytes: 10, maxTotalBytes: 10 }
+    );
+    expect(tooBig.ok).toBe(false);
+    if (!tooBig.ok) expect(tooBig.status).toBe(413);
+  });
+});
+
 
 

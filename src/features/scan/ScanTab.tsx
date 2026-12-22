@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Save,
   Upload,
+  X,
 } from 'lucide-react';
 import { APP_ICONS } from '../../lib/iconRegistry';
 
@@ -35,7 +36,16 @@ import {
   geocodeCourseWithWorker,
   isScanWorkerConfigured,
   scanScorecardWithWorker,
+  type ScanImageInput,
 } from '../../lib/scanApi';
+
+interface ScanPhotoSlot {
+  base64: string;
+  mimeType: string;
+  previewUrl: string;
+}
+
+type PendingPickerSlot = 'single' | 'aller' | 'retour' | 'append_retour';
 
 interface ScanTabProps {
   courses: Course[];
@@ -58,24 +68,34 @@ export function ScanTab({
 }: ScanTabProps) {
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingSlotRef = useRef<PendingPickerSlot>('single');
 
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [lastImagePayload, setLastImagePayload] = useState<{
-    base64: string;
-    mimeType: string;
-  } | null>(null);
+  const [scanMode, setScanMode] = useState<'single' | 'split'>('single');
+  const [allerPhoto, setAllerPhoto] = useState<ScanPhotoSlot | null>(null);
+  const [retourPhoto, setRetourPhoto] = useState<ScanPhotoSlot | null>(null);
+  const [lastScanImages, setLastScanImages] = useState<ScanImageInput[] | null>(null);
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    const url = allerPhoto?.previewUrl;
     return () => {
-      if (previewUrl && previewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(previewUrl);
+      if (url && url.startsWith('blob:')) {
+        URL.revokeObjectURL(url);
       }
     };
-  }, [previewUrl]);
+  }, [allerPhoto?.previewUrl]);
+
+  useEffect(() => {
+    const url = retourPhoto?.previewUrl;
+    return () => {
+      if (url && url.startsWith('blob:')) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [retourPhoto?.previewUrl]);
 
   // État de validation humaine après scan IA
   const [scanned, setScanned] = useState<ScannedScorecard | null>(null);
@@ -174,15 +194,24 @@ export function ScanTab({
     }
   }
 
-  async function runScanWithPayload(payload: { base64: string; mimeType: string }) {
+  function triggerPicker(source: 'camera' | 'file', slot: PendingPickerSlot) {
+    pendingSlotRef.current = slot;
+    if (source === 'camera') {
+      cameraInputRef.current?.click();
+    } else {
+      fileInputRef.current?.click();
+    }
+  }
+
+  async function runScanWithImages(images: ScanImageInput[]) {
     setError(null);
     setSuccessMsg(null);
     setScanning(true);
+    setLastScanImages(images);
 
     try {
       const card = await scanScorecardWithWorker({
-        imageBase64: payload.base64,
-        mimeType: payload.mimeType,
+        images,
         knownPlayers: players.map((p) => p.display_name),
         knownCourses: courses.map((c) => c.name),
         accessToken,
@@ -201,60 +230,122 @@ export function ScanTab({
     e.target.value = '';
     if (!file) return;
 
+    const slot = pendingSlotRef.current;
     setError(null);
     setSuccessMsg(null);
-    setScanning(true);
 
     try {
-      const { base64, mimeType, previewUrl: url } = await compressScorecardImage(file);
-      setPreviewUrl(url);
-      const payload = { base64, mimeType };
-      setLastImagePayload(payload);
-      await runScanWithPayload(payload);
+      const compressed = await compressScorecardImage(file);
+
+      if (slot === 'aller') {
+        setAllerPhoto(compressed);
+        return;
+      }
+
+      if (slot === 'retour') {
+        setRetourPhoto(compressed);
+        return;
+      }
+
+      if (slot === 'append_retour' && allerPhoto) {
+        setRetourPhoto(compressed);
+        setScanMode('split');
+        await runScanWithImages([
+          { base64: allerPhoto.base64, mimeType: allerPhoto.mimeType, label: 'aller' },
+          { base64: compressed.base64, mimeType: compressed.mimeType, label: 'retour' },
+        ]);
+        return;
+      }
+
+      // Mode 1 photo classique : lance immédiatement la lecture
+      setAllerPhoto(compressed);
+      setRetourPhoto(null);
+      await runScanWithImages([{ base64: compressed.base64, mimeType: compressed.mimeType }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de la lecture de la carte.');
       setScanning(false);
     }
   }
 
+  async function handleAnalyzeSplit() {
+    if (!allerPhoto || !retourPhoto) return;
+    await runScanWithImages([
+      { base64: allerPhoto.base64, mimeType: allerPhoto.mimeType, label: 'aller' },
+      { base64: retourPhoto.base64, mimeType: retourPhoto.mimeType, label: 'retour' },
+    ]);
+  }
+
   function runDemoScanSimulation() {
     setError(null);
     setSuccessMsg(null);
-    setPreviewUrl(null);
+    setAllerPhoto(null);
+    setRetourPhoto(null);
+
+    const frontHoles = [
+      { hole_number: 1, par: 4, distance_yards: 375, stroke_index: 5 },
+      { hole_number: 2, par: 5, distance_yards: 508, stroke_index: 1 },
+      { hole_number: 3, par: 3, distance_yards: 162, stroke_index: 15 },
+      { hole_number: 4, par: 4, distance_yards: 392, stroke_index: 7 },
+      { hole_number: 5, par: 4, distance_yards: 355, stroke_index: 11 },
+      { hole_number: 6, par: 3, distance_yards: 148, stroke_index: 17 },
+      { hole_number: 7, par: 5, distance_yards: 515, stroke_index: 3 },
+      { hole_number: 8, par: 4, distance_yards: 381, stroke_index: 9 },
+      { hole_number: 9, par: 4, distance_yards: 404, stroke_index: 13 },
+    ];
+    const backHoles = [
+      { hole_number: 10, par: 4, distance_yards: 388, stroke_index: 6 },
+      { hole_number: 11, par: 4, distance_yards: 364, stroke_index: 12 },
+      { hole_number: 12, par: 3, distance_yards: 171, stroke_index: 16 },
+      { hole_number: 13, par: 5, distance_yards: 522, stroke_index: 2 },
+      { hole_number: 14, par: 4, distance_yards: 401, stroke_index: 4 },
+      { hole_number: 15, par: 4, distance_yards: 348, stroke_index: 14 },
+      { hole_number: 16, par: 3, distance_yards: 156, stroke_index: 18 },
+      { hole_number: 17, par: 5, distance_yards: 498, stroke_index: 8 },
+      { hole_number: 18, par: 4, distance_yards: 412, stroke_index: 10 },
+    ];
+
+    const is18 = scanMode === 'split';
     const simulated: ScannedScorecard = {
       course_name: courses[0]?.name ?? 'Club de Golf Saint-Raphaël (Bleu)',
       course_address: '1111 Montée de l’Église',
       course_city: "L'Île-Bizard, QC",
       course_website: 'https://www.golfstraphael.com',
       played_on: new Date().toISOString().slice(0, 10),
-      holes_played: 9,
-      holes: [
-        { hole_number: 1, par: 4, distance_yards: 375, stroke_index: 5 },
-        { hole_number: 2, par: 5, distance_yards: 508, stroke_index: 1 },
-        { hole_number: 3, par: 3, distance_yards: 162, stroke_index: 15 },
-        { hole_number: 4, par: 4, distance_yards: 392, stroke_index: 7 },
-        { hole_number: 5, par: 4, distance_yards: 355, stroke_index: 11 },
-        { hole_number: 6, par: 3, distance_yards: 148, stroke_index: 17 },
-        { hole_number: 7, par: 5, distance_yards: 515, stroke_index: 3 },
-        { hole_number: 8, par: 4, distance_yards: 381, stroke_index: 9 },
-        { hole_number: 9, par: 4, distance_yards: 404, stroke_index: 13 },
-      ],
+      holes_played: is18 ? 18 : 9,
+      holes: is18 ? [...frontHoles, ...backHoles] : frontHoles,
       players: [
         {
           raw_name: 'Mathieu',
-          scores: { 1: 4, 2: 5, 3: 3, 4: 5, 5: 4, 6: 3, 7: 6, 8: 4, 9: 5 },
+          scores: is18
+            ? {
+                1: 4, 2: 5, 3: 3, 4: 5, 5: 4, 6: 3, 7: 6, 8: 4, 9: 5,
+                10: 5, 11: 4, 12: 3, 13: 5, 14: 5, 15: 4, 16: 3, 17: 5, 18: 4,
+              }
+            : { 1: 4, 2: 5, 3: 3, 4: 5, 5: 4, 6: 3, 7: 6, 8: 4, 9: 5 },
         },
         {
           raw_name: 'Pierre',
-          scores: { 1: 5, 2: 5, 3: 4, 4: 4, 5: 5, 6: 3, 7: 5, 8: 5, 9: 4 },
+          scores: is18
+            ? {
+                1: 5, 2: 5, 3: 4, 4: 4, 5: 5, 6: 3, 7: 5, 8: 5, 9: 4,
+                10: 4, 11: 5, 12: 3, 13: 6, 14: 4, 15: 4, 16: 4, 17: 5, 18: 5,
+              }
+            : { 1: 5, 2: 5, 3: 4, 4: 4, 5: 5, 6: 3, 7: 5, 8: 5, 9: 4 },
         },
         {
           raw_name: 'Laurence',
-          scores: { 1: 5, 2: 6, 3: 3, 4: 5, 5: 4, 6: 4, 7: 6, 8: 4, 9: 5 },
+          scores: is18
+            ? {
+                1: 5, 2: 6, 3: 3, 4: 5, 5: 4, 6: 4, 7: 6, 8: 4, 9: 5,
+                10: 5, 11: 4, 12: 4, 13: 5, 14: 5, 15: 5, 16: 3, 17: 6, 18: 5,
+              }
+            : { 1: 5, 2: 6, 3: 3, 4: 5, 5: 4, 6: 4, 7: 6, 8: 4, 9: 5 },
         },
       ],
       confidence_notes: [
-        'Aperçu démo : vérifie les scores détectés puis enregistre la partie pour mettre à jour les classements et badges.',
+        is18
+          ? 'Aperçu démo Aller + Retour (18 trous) : vérifie les scores fusionnés puis enregistre la partie.'
+          : 'Aperçu démo : vérifie les scores détectés puis enregistre la partie pour mettre à jour les classements et badges.',
       ],
     };
     hydrateValidationForm(simulated);
@@ -262,8 +353,9 @@ export function ScanTab({
 
   function resetScan() {
     setScanned(null);
-    setPreviewUrl(null);
-    setLastImagePayload(null);
+    setAllerPhoto(null);
+    setRetourPhoto(null);
+    setLastScanImages(null);
     setError(null);
     setSuccessMsg(null);
     setGeocodeMsg(null);
@@ -468,35 +560,209 @@ export function ScanTab({
             </div>
 
             <h2 className="font-display mt-4 text-lg font-extrabold text-[var(--color-ink)] sm:text-xl">
-              {scanning ? 'Lecture en cours…' : 'Photo de la carte'}
+              {scanning
+                ? scanMode === 'split' || (allerPhoto && retourPhoto)
+                  ? 'Lecture Aller + Retour en cours…'
+                  : 'Lecture en cours…'
+                : 'Photo de la carte'}
             </h2>
-            <p className="mx-auto mt-1 max-w-xs text-xs text-[var(--color-muted)]">
-              Parcours, pars et scores détectés automatiquement.
+            <p className="mx-auto mt-1 max-w-sm text-xs text-[var(--color-muted)]">
+              {scanMode === 'split'
+                ? 'Prends l’Aller (1–9) puis le Retour (10–18) : les 18 trous sont fusionnés automatiquement.'
+                : 'Parcours, pars et scores détectés automatiquement.'}
             </p>
 
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* Sélecteur 1 photo vs Aller + Retour (18 trous recto-verso) */}
+            <div
+              role="group"
+              aria-label="Format du scan"
+              className="mx-auto mt-4 inline-flex w-full max-w-sm rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-linen)] p-1"
+            >
               <button
-                id="scan-camera-btn"
                 type="button"
+                data-testid="scan-mode-single"
+                aria-pressed={scanMode === 'single'}
                 disabled={scanning}
-                onClick={() => cameraInputRef.current?.click()}
-                className="hero-fairway flex min-h-[52px] items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
+                onClick={() => {
+                  setScanMode('single');
+                  setError(null);
+                }}
+                className={`min-h-[40px] flex-1 rounded-xl px-3 text-xs font-extrabold transition ${
+                  scanMode === 'single'
+                    ? 'hero-fairway text-white shadow-xs'
+                    : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                }`}
               >
-                <Camera className="h-5 w-5" />
-                Prendre photo
+                1 photo
               </button>
-
               <button
-                id="scan-upload-btn"
                 type="button"
+                data-testid="scan-mode-split"
+                aria-pressed={scanMode === 'split'}
                 disabled={scanning}
-                onClick={() => fileInputRef.current?.click()}
-                className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border-2 border-[var(--color-hairline)] bg-[var(--color-linen)] px-4 text-sm font-extrabold text-[var(--color-ink)] transition hover:border-emerald-300 hover:bg-white active:scale-[0.99] disabled:opacity-60"
+                onClick={() => {
+                  setScanMode('split');
+                  setError(null);
+                }}
+                className={`min-h-[40px] flex-1 rounded-xl px-3 text-xs font-extrabold transition ${
+                  scanMode === 'split'
+                    ? 'hero-fairway text-white shadow-xs'
+                    : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                }`}
               >
-                <Upload className="h-5 w-5 text-emerald-600" />
-                Importer une image
+                Aller + Retour (18T)
               </button>
             </div>
+
+            {scanMode === 'single' ? (
+              <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button
+                  id="scan-camera-btn"
+                  type="button"
+                  disabled={scanning}
+                  onClick={() => triggerPicker('camera', 'single')}
+                  className="hero-fairway flex min-h-[52px] items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
+                >
+                  <Camera className="h-5 w-5" />
+                  Prendre photo
+                </button>
+
+                <button
+                  id="scan-upload-btn"
+                  type="button"
+                  disabled={scanning}
+                  onClick={() => triggerPicker('file', 'single')}
+                  className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border-2 border-[var(--color-hairline)] bg-[var(--color-linen)] px-4 text-sm font-extrabold text-[var(--color-ink)] transition hover:border-emerald-300 hover:bg-white active:scale-[0.99] disabled:opacity-60"
+                >
+                  <Upload className="h-5 w-5 text-emerald-600" />
+                  Importer une image
+                </button>
+              </div>
+            ) : (
+              <div className="mt-5 space-y-4 text-left">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {(
+                    [
+                      {
+                        slot: 'aller' as const,
+                        step: '1',
+                        title: 'Aller',
+                        subtitle: 'Trous 1 à 9',
+                        photo: allerPhoto,
+                        onClear: () => setAllerPhoto(null),
+                      },
+                      {
+                        slot: 'retour' as const,
+                        step: '2',
+                        title: 'Retour',
+                        subtitle: 'Trous 10 à 18',
+                        photo: retourPhoto,
+                        onClear: () => setRetourPhoto(null),
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <div
+                      key={item.slot}
+                      data-testid={`scan-slot-${item.slot}`}
+                      className={`rounded-2xl border p-3 transition ${
+                        item.photo
+                          ? 'border-emerald-300 bg-emerald-50/45'
+                          : 'border-dashed border-[var(--color-hairline)] bg-[var(--color-linen)]/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ${
+                              item.photo
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-white text-emerald-800 ring-1 ring-emerald-200'
+                            }`}
+                          >
+                            {item.photo ? '✓' : item.step}
+                          </span>
+                          <div>
+                            <p className="text-xs font-extrabold text-[var(--color-ink)]">
+                              {item.title}
+                            </p>
+                            <p className="text-[10px] font-semibold text-[var(--color-muted)]">
+                              {item.subtitle}
+                            </p>
+                          </div>
+                        </div>
+
+                        {item.photo && (
+                          <button
+                            type="button"
+                            disabled={scanning}
+                            onClick={item.onClear}
+                            aria-label={`Retirer la photo ${item.title}`}
+                            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[var(--color-muted)] shadow-2xs ring-1 ring-slate-200 transition hover:text-rose-600"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      {item.photo && (
+                        <div className="mt-2.5 overflow-hidden rounded-xl border border-emerald-200 bg-white">
+                          <img
+                            src={item.photo.previewUrl}
+                            alt={`Aperçu ${item.title} (${item.subtitle})`}
+                            className="h-28 w-full object-cover"
+                          />
+                        </div>
+                      )}
+
+                      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          disabled={scanning}
+                          onClick={() => triggerPicker('camera', item.slot)}
+                          className="hero-fairway inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold text-white shadow-2xs transition hover:brightness-105 disabled:opacity-60"
+                        >
+                          <Camera className="h-3.5 w-3.5 shrink-0" />
+                          {item.photo ? 'Reprendre' : 'Photo'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={scanning}
+                          onClick={() => triggerPicker('file', item.slot)}
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[var(--color-hairline)] bg-white px-2.5 text-xs font-extrabold text-[var(--color-ink)] transition hover:border-emerald-300 disabled:opacity-60"
+                        >
+                          <Upload className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          Galerie
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="scan-analyze-split-btn"
+                  disabled={scanning || !allerPhoto || !retourPhoto}
+                  onClick={() => void handleAnalyzeSplit()}
+                  className="hero-beer flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold text-slate-950 shadow-md transition hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {scanning ? (
+                    <>
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      Fusion et lecture des 18 trous…
+                    </>
+                  ) : !allerPhoto ? (
+                    'Ajoute la photo de l’Aller (1–9)'
+                  ) : !retourPhoto ? (
+                    'Ajoute la photo du Retour (10–18)'
+                  ) : (
+                    <>
+                      <Sparkles className="h-5 w-5" />
+                      Analyser la carte (18 trous)
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
 
           {!isScanWorkerConfigured && (
@@ -519,7 +785,9 @@ export function ScanTab({
                   className="hero-beer mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl text-xs font-extrabold text-slate-950 shadow-sm"
                 >
                   <Sparkles className="h-4 w-4" />
-                  Simuler un scan IA (tester la validation)
+                  {scanMode === 'split'
+                    ? 'Simuler un scan IA Aller + Retour (18T)'
+                    : 'Simuler un scan IA (tester la validation)'}
                 </button>
               )}
             </div>
@@ -533,22 +801,26 @@ export function ScanTab({
               className="hero-beer flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-105"
             >
               <Sparkles className="h-4 w-4" />
-              Simuler un scan IA (aperçu démo)
+              {scanMode === 'split'
+                ? 'Simuler un scan IA Aller + Retour (18T)'
+                : 'Simuler un scan IA (aperçu démo)'}
             </button>
           )}
 
           {error && (
             <div className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-700">
               <p>{error}</p>
-              {lastImagePayload && (
+              {lastScanImages && lastScanImages.length > 0 && (
                 <button
                   type="button"
                   disabled={scanning}
-                  onClick={() => void runScanWithPayload(lastImagePayload)}
+                  onClick={() => void runScanWithImages(lastScanImages)}
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-extrabold text-rose-800 shadow-2xs ring-1 ring-rose-200 transition hover:bg-rose-100 disabled:opacity-60"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Réessayer avec cette photo
+                  {lastScanImages.length > 1
+                    ? 'Réessayer avec ces 2 photos'
+                    : 'Réessayer avec cette photo'}
                 </button>
               )}
             </div>
@@ -559,15 +831,77 @@ export function ScanTab({
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
           {/* Colonne gauche : Aperçu + Étapes 1 & 2 */}
           <div className="space-y-4 lg:col-span-5">
-            {previewUrl && (
-              <div className="fun-card overflow-hidden rounded-3xl">
-                <img
-                  src={previewUrl}
-                  alt="Aperçu de la carte scannée"
-                  className="max-h-56 w-full object-cover"
-                />
+            {allerPhoto && retourPhoto ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="fun-card relative overflow-hidden rounded-2xl">
+                  <img
+                    src={allerPhoto.previewUrl}
+                    alt="Aperçu Aller (trous 1 à 9)"
+                    className="h-40 w-full object-cover"
+                  />
+                  <span className="absolute left-2 top-2 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[10px] font-extrabold text-white backdrop-blur-xs">
+                    Aller (1–9)
+                  </span>
+                </div>
+                <div className="fun-card relative overflow-hidden rounded-2xl">
+                  <img
+                    src={retourPhoto.previewUrl}
+                    alt="Aperçu Retour (trous 10 à 18)"
+                    className="h-40 w-full object-cover"
+                  />
+                  <span className="absolute left-2 top-2 rounded-full bg-slate-950/75 px-2.5 py-0.5 text-[10px] font-extrabold text-white backdrop-blur-xs">
+                    Retour (10–18)
+                  </span>
+                </div>
               </div>
-            )}
+            ) : allerPhoto ? (
+              <div className="space-y-2.5">
+                <div className="fun-card overflow-hidden rounded-3xl">
+                  <img
+                    src={allerPhoto.previewUrl}
+                    alt="Aperçu de la carte scannée"
+                    className="max-h-56 w-full object-cover"
+                  />
+                </div>
+
+                {effectiveHoleCount <= 12 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-emerald-950">
+                        Carte 18 trous recto-verso ?
+                      </p>
+                      <p className="text-[11px] font-medium text-emerald-800/90">
+                        Ajoute le Retour (10–18) pour fusionner les 18 trous.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={scanning}
+                        onClick={() => triggerPicker('camera', 'append_retour')}
+                        className="hero-fairway inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-[11px] font-extrabold text-white shadow-2xs disabled:opacity-60"
+                      >
+                        {scanning ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Camera className="h-3.5 w-3.5" />
+                        )}
+                        Scanner Retour
+                      </button>
+                      <button
+                        type="button"
+                        disabled={scanning}
+                        onClick={() => triggerPicker('file', 'append_retour')}
+                        aria-label="Importer la photo du Retour"
+                        className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-emerald-300 bg-white px-2.5 text-emerald-800 shadow-2xs transition hover:bg-emerald-50 disabled:opacity-60"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : null}
 
             {scanned.confidence_notes && scanned.confidence_notes.length > 0 && (
               <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950">

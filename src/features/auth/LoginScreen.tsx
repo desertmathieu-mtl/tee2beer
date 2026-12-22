@@ -8,7 +8,6 @@ import {
 import { APP_ICONS } from '../../lib/iconRegistry';
 import { formatAuthErrorFr } from '../../lib/format';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
-import { StudioFooter } from '../../components/StudioFooter';
 
 const {
   beer: Beer,
@@ -388,7 +387,9 @@ export function LoginScreen({ onEnterDemo }: LoginScreenProps) {
             </div>
           )}
 
-          <StudioFooter className="mt-5" />
+          <p className="mt-5 text-center text-[11px] font-medium text-[var(--color-muted)]">
+            Tee2Beer • Suivi des parties, index WHS, badges &amp; avis de parcours
+          </p>
         </section>
       </div>
     </main>

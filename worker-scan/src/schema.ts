@@ -332,3 +332,115 @@ export function normalizeCourseLookupResult(
   };
 }
 
+export interface ScanImagePayload {
+  base64: string;
+  mimeType: string;
+  label: 'aller' | 'retour' | null;
+}
+
+const DEFAULT_ALLOWED_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+
+function normalizeScanMimeType(value: unknown, allowed: Set<string>): string {
+  const raw = typeof value === 'string' ? value.trim().toLowerCase() : 'image/jpeg';
+  if (!allowed.has(raw)) return 'image/jpeg';
+  return raw === 'image/jpg' ? 'image/jpeg' : raw;
+}
+
+function normalizeScanLabel(value: unknown): 'aller' | 'retour' | null {
+  if (typeof value !== 'string') return null;
+  const v = value.trim().toLowerCase();
+  if (v === 'aller' || v === 'front') return 'aller';
+  if (v === 'retour' || v === 'back') return 'retour';
+  return null;
+}
+
+/**
+ * Valide et normalise le payload photo du scan de carte :
+ * - Format multi-photos (`images: [{ image_base64, mime_type, label }]`, 1 à 2 photos Aller/Retour)
+ * - Format historique 1 photo (`image_base64` + `mime_type`)
+ */
+export function normalizeScanImagesPayload(
+  body: unknown,
+  limits?: {
+    maxImages?: number;
+    maxSingleBytes?: number;
+    maxTotalBytes?: number;
+    allowedMimeTypes?: Set<string>;
+  }
+):
+  | { ok: true; images: ScanImagePayload[] }
+  | { ok: false; status: 400 | 413; error: string } {
+  const maxImages = limits?.maxImages ?? 2;
+  const maxSingleBytes = limits?.maxSingleBytes ?? 8 * 1024 * 1024;
+  const maxTotalBytes = limits?.maxTotalBytes ?? 14 * 1024 * 1024;
+  const allowedMimes = limits?.allowedMimeTypes ?? DEFAULT_ALLOWED_MIMES;
+
+  const obj = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const rawList: Array<{ base64: unknown; mime: unknown; label: unknown }> = [];
+
+  if (Array.isArray(obj.images) && obj.images.length > 0) {
+    if (obj.images.length > maxImages) {
+      return {
+        ok: false,
+        status: 400,
+        error: `Maximum ${maxImages} photos par analyse (Aller + Retour).`,
+      };
+    }
+    for (const item of obj.images) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      rawList.push({
+        base64: rec.image_base64,
+        mime: rec.mime_type,
+        label: rec.label,
+      });
+    }
+  } else if (typeof obj.image_base64 === 'string' && obj.image_base64.length > 0) {
+    rawList.push({
+      base64: obj.image_base64,
+      mime: obj.mime_type,
+      label: null,
+    });
+  }
+
+  const images: ScanImagePayload[] = [];
+  let totalBytes = 0;
+
+  for (const entry of rawList) {
+    if (typeof entry.base64 !== 'string' || entry.base64.trim().length === 0) {
+      continue;
+    }
+    const base64 = entry.base64;
+    if (base64.length > maxSingleBytes) {
+      return { ok: false, status: 413, error: 'Photo trop volumineuse (max 8 Mo).' };
+    }
+    totalBytes += base64.length;
+    if (totalBytes > maxTotalBytes) {
+      return {
+        ok: false,
+        status: 413,
+        error: 'Les photos réunies sont trop volumineuses (max 14 Mo).',
+      };
+    }
+    images.push({
+      base64,
+      mimeType: normalizeScanMimeType(entry.mime, allowedMimes),
+      label: normalizeScanLabel(entry.label),
+    });
+  }
+
+  if (images.length === 0) {
+    return { ok: false, status: 400, error: 'Aucune photo reçue pour la lecture.' };
+  }
+
+  return { ok: true, images };
+}
+
+
